@@ -785,6 +785,29 @@
     });
   }
 
+  // ---------- the logo's triangle ----------
+  // The triangle replaces the "A" in UPBEAT. To match the letters exactly in
+  // whatever font and size is showing, measure a real "A" and copy its size,
+  // where it sits on the line, and the space around it.
+  function alignLogoArrow() {
+    const arrow = document.querySelector('.logo-arrow');
+    if (!arrow) return;
+    const style = getComputedStyle(arrow.parentElement);
+    const ruler = document.createElement('canvas').getContext('2d');
+    ruler.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    const a = ruler.measureText('A');
+    if (!a.actualBoundingBoxAscent) return; // older browser: keep the CSS sizes
+    const left = a.actualBoundingBoxLeft;                 // usually 0 or negative
+    const inkWidth = a.actualBoundingBoxRight + left;
+    const inkHeight = a.actualBoundingBoxAscent + a.actualBoundingBoxDescent;
+    const spacing = parseFloat(style.letterSpacing) || 0;
+    arrow.style.width = `${inkWidth}px`;
+    arrow.style.height = `${inkHeight}px`;
+    arrow.style.verticalAlign = `${-a.actualBoundingBoxDescent}px`; // bottom of the A's ink
+    arrow.style.marginLeft = `${-left}px`;
+    arrow.style.marginRight = `${a.width - inkWidth + left + spacing}px`;
+  }
+
   // ---------- wire up the buttons ----------
   function init() {
     setupSettings();
@@ -805,7 +828,11 @@
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(layoutLobby, 120);
     });
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(layoutLobby);
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => { alignLogoArrow(); layoutLobby(); });
+    }
+    alignLogoArrow();
+    window.addEventListener('resize', alignLogoArrow);
     // Keep the countdowns fresh (and roll over to the new daily at midnight).
     setInterval(() => {
       if (!$('screen-title').hidden) updateTitle();
