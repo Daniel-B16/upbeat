@@ -1,8 +1,10 @@
 /*
  * elevator.js — draws the 8-bit building and moves the elevator car.
  *
- * The canvas is only 144 × 192 "game pixels". CSS stretches it with
- * `image-rendering: pixelated`, which is what gives the chunky 8-bit look.
+ * The canvas is small, a couple of hundred "game pixels" across, and CSS
+ * stretches it with `image-rendering: pixelated` for the chunky 8-bit look.
+ * game.js picks its size to fill the screen (see resize() below); wider
+ * screens simply show wider rooms with more furniture.
  * Everything is drawn with plain rectangles: no image files.
  *
  * How to use it (game.js does this):
@@ -118,17 +120,30 @@ function seededRandom(seed) {
 
 function createElevator(canvas, hooks = {}) {
   const ctx = canvas.getContext('2d');
-  const W = canvas.width;              // 144
-  const H = canvas.height;             // 192
   const FLOOR_H = 32;                  // height of one floor
-  const BASE_Y = 150;                  // screen row where the car's floor sits
-  const SHAFT_X = 52;
   const SHAFT_W = 40;
-  const ROOM_R = SHAFT_X + SHAFT_W;    // where the right-hand room starts
   const CAR_W = 30;
   const CAR_H = 25;
-  const CAR_X = SHAFT_X + (SHAFT_W - CAR_W) / 2;
-  const ROOMS = [[0, SHAFT_X], [ROOM_R, W]];
+  const SLOT_W = 40;                   // each piece of furniture gets this much room
+
+  // These depend on the canvas size, so layout() sets them (and resize() changes them).
+  let W;        // canvas width in game pixels
+  let H;        // canvas height in game pixels
+  let BASE_Y;   // screen row where the car's floor sits
+  let SHAFT_X;  // left edge of the shaft (always centred)
+  let ROOM_R;   // where the right-hand room starts
+  let CAR_X;
+  let ROOMS;    // [[x0, x1], [x0, x1]]: the rooms left and right of the shaft
+  function layout(width, height) {
+    W = width;
+    H = height;
+    BASE_Y = Math.round(H * 0.76);
+    SHAFT_X = Math.round(W / 2 - SHAFT_W / 2);
+    ROOM_R = SHAFT_X + SHAFT_W;
+    CAR_X = SHAFT_X + (SHAFT_W - CAR_W) / 2;
+    ROOMS = [[0, SHAFT_X], [ROOM_R, W]];
+  }
+  layout(canvas.width, canvas.height);
 
   const reduceMotion = typeof matchMedia === 'function'
     && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -191,7 +206,7 @@ function createElevator(canvas, hooks = {}) {
     for (const [x0, x1] of ROOMS) {
       const w = x1 - x0;
       if (tier === 0) {
-        for (let i = 0; i < 2; i++) { // water stains
+        for (let i = 0; i < Math.max(2, Math.round(w / 25)); i++) { // water stains
           rect(x0 + rnd() * (w - 10), top + 4 + rnd() * 14, 4 + rnd() * 6, 3 + rnd() * 4, P.wallDark);
         }
         let cx = x0 + 4 + rnd() * (w - 8); // a crack
@@ -216,9 +231,9 @@ function createElevator(canvas, hooks = {}) {
         const wh = FLOOR_H - 12;
         rect(x0 + 2, wy, w - 4, wh, '#6fbfe8');
         rect(x0 + 2, wy + wh - 6, w - 4, 6, '#a9d8f2');
-        for (let i = 0; i < 4; i++) { // distant skyline
+        for (let bx = x0 + 3; bx < x1 - 8; bx += 12) { // distant skyline
           const bh = 2 + Math.floor(rnd() * 5);
-          rect(x0 + 3 + i * 12 + rnd() * 4, wy + wh - bh, 5, bh, '#8fb0c8');
+          rect(bx + rnd() * 4, wy + wh - bh, 5, bh, '#8fb0c8');
         }
         const cloudX = x0 + 2 + ((time * 3 + rnd() * 60) % (w - 10)); // drifting cloud
         rect(cloudX, wy + 4, 7, 2, '#ffffff');
@@ -257,8 +272,12 @@ function createElevator(canvas, hooks = {}) {
 
   // ---------- ceiling lights ----------
   function lights(tier, P, n, top) {
+    const spots = [];
     for (const [x0, x1] of ROOMS) {
-      const cx = Math.round((x0 + x1) / 2);
+      const count = Math.max(1, Math.round((x1 - x0) / 48));
+      for (let i = 0; i < count; i++) spots.push([x0, x1, Math.round(x0 + ((i + 0.5) * (x1 - x0)) / count)]);
+    }
+    for (const [x0, x1, cx] of spots) {
       if (tier === 0) {
         const flicker = seededRandom(n * 31 + Math.floor(time * 8))() < 0.15;
         rect(cx, top, 1, 4, '#222222');
@@ -267,7 +286,7 @@ function createElevator(canvas, hooks = {}) {
         rect(cx - 8, top + 1, 16, 1, '#8a8a80');
         rect(cx - 7, top + 2, 14, 1, P.light);
       } else if (tier === 2) {
-        for (const sx of [x0 + 4, x1 - 6]) {
+        for (const sx of [Math.max(x0 + 2, cx - 16), Math.min(x1 - 4, cx + 14)]) {
           rect(sx, top + 9, 2, 3, P.trim);
           rect(sx, top + 7, 2, 2, P.light);
         }
@@ -499,13 +518,21 @@ function createElevator(canvas, hooks = {}) {
     wallPattern(tier, P, top, floorY, rnd);
     lights(tier, P, n, top);
 
-    // Furniture: different picks for the left and right rooms
+    // Furniture: a row of "slots" in each room, each with a random piece
+    // (never the same piece twice in a row). Wider screens get more slots.
     const options = DECOR[tier];
-    const left = Math.floor(rnd() * options.length);
-    const right = (left + 1 + Math.floor(rnd() * (options.length - 1))) % options.length;
-    if (n === 0) lobbyDoor(4, floorY);
-    else options[left](4, floorY, P, rnd, n);
-    options[right](ROOM_R + 6, floorY, P, rnd, n);
+    const slots = [];
+    for (let x = SHAFT_X - 8 - SLOT_W + 4; x >= 2; x -= SLOT_W) slots.push(x);          // left room
+    for (let x = ROOM_R + 6; x + SLOT_W - 6 <= W; x += SLOT_W) slots.push(x);           // right room
+    const streetDoor = Math.min(...slots);
+    let previous = -1;
+    for (const x of slots) {
+      let pick = Math.floor(rnd() * options.length);
+      if (pick === previous) pick = (pick + 1) % options.length;
+      previous = pick;
+      if (n === 0 && x === streetDoor) lobbyDoor(x, floorY); // the way in from the street
+      else options[pick](x, floorY, P, rnd, n);
+    }
 
     // Floor slabs
     for (const [x0, x1] of ROOMS) {
@@ -671,6 +698,12 @@ function createElevator(canvas, hooks = {}) {
       topSpeed = fast ? 90 : 18;
     },
     reset() { shown = 0; target = 0; lastWhole = 0; },
+    // Change the canvas size (in game pixels); the building re-lays itself out.
+    resize(width, height) {
+      canvas.width = width;
+      canvas.height = height;
+      layout(width, height);
+    },
     isMoving() { return shown < target; },
   };
 }

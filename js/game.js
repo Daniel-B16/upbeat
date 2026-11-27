@@ -835,6 +835,22 @@
     });
   }
 
+  // ---------- sizing the building to fill its box ----------
+  // The building is drawn in big chunky "game pixels". Pick a whole-number
+  // scale (so every game pixel is the same size and stays crisp), then make
+  // the canvas as many game pixels as fit in the box.
+  function sizeScene() {
+    const box = $('sceneBox').getBoundingClientRect();
+    if (!box.width || !box.height) return;
+    const scale = Math.max(2, Math.floor(box.height / 190));
+    const width = Math.max(100, Math.floor(box.width / scale));
+    const height = Math.max(100, Math.floor(box.height / scale));
+    elevator.resize(width, height);
+    const canvas = $('scene');
+    canvas.style.width = `${width * scale}px`;
+    canvas.style.height = `${height * scale}px`;
+  }
+
   // ---------- the logo's triangle ----------
   // The triangle replaces the "A" in UPBEAT. To match the letters exactly in
   // whatever font and size is showing, measure a real "A" and copy its size,
@@ -861,6 +877,7 @@
   // ---------- wire up the buttons ----------
   function init() {
     setupSettings();
+    sizeScene();
     showScreen('title');
 
     $('dailyBtn').addEventListener('click', startDaily);
@@ -878,10 +895,10 @@
     let resizeTimer = null;
     window.addEventListener('resize', () => {
       clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(layoutLobby, 120);
+      resizeTimer = setTimeout(() => { sizeScene(); layoutLobby(); }, 120);
     });
     if (document.fonts && document.fonts.ready) {
-      document.fonts.ready.then(() => { alignLogoArrow(); layoutLobby(); });
+      document.fonts.ready.then(() => { alignLogoArrow(); sizeScene(); layoutLobby(); });
     }
     alignLogoArrow();
     window.addEventListener('resize', alignLogoArrow);

@@ -87,7 +87,7 @@ a { color: var(--accent); }
 .muted { color: var(--muted); }
 
 .app {
-  max-width: 1040px;
+  max-width: 1680px;
   margin: 0 auto;
   padding: 16px;
   display: flex;
@@ -152,16 +152,22 @@ body[data-tier="0"] .indicator .num { animation: flicker 3s steps(1) infinite; }
 /* ---------- layout ---------- */
 .layout {
   display: grid;
-  grid-template-columns: minmax(240px, 360px) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(340px, 440px); /* big building, panel on the right */
   gap: 20px;
   align-items: start;
 }
-.scene-wrap { position: relative; }
+.scene-wrap { position: relative; min-width: 0; }
+/* The building fills this box; game.js sizes the canvas to fit it exactly. */
+.scene-box {
+  position: relative;
+  height: calc(100vh - 190px);
+  min-height: 360px;
+  display: grid;
+  place-items: center;
+}
+.panel { max-height: calc(100vh - 150px); overflow-y: auto; min-width: 0; }
 #scene {
   display: block;
-  width: 100%;
-  height: auto;
-  aspect-ratio: 144 / 192;
   image-rendering: pixelated;   /* keep the pixels crisp when scaled up */
   image-rendering: crisp-edges;
   border: 4px solid var(--ink);
@@ -317,7 +323,8 @@ body[data-tier="0"] .indicator .num { animation: flicker 3s steps(1) infinite; }
   .indicator { min-width: 96px; padding: 6px 10px; }
   .indicator .num { font-size: 18px; }
   .layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-  #scene { width: auto; height: 30vh; margin: 0 auto; }
+  .scene-box { height: 34vh; min-height: 220px; }
+  .panel { max-height: none; overflow: visible; }
   .box { padding: 14px; }
   .row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .row-label { padding-top: 0; }

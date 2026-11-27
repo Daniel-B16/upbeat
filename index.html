@@ -30,9 +30,11 @@
     <main class="layout">
       <!-- The 8-bit building (drawn by js/elevator.js) -->
       <section class="scene-wrap" aria-label="The elevator">
-        <canvas id="scene" width="144" height="192"></canvas>
+        <div class="scene-box" id="sceneBox">
+          <canvas id="scene" width="144" height="192"></canvas>
+          <div class="scene-fx" id="sceneFx" aria-hidden="true"></div>
+        </div>
         <div class="tier-name" id="tierName">Condemned Lobby</div>
-        <div class="scene-fx" id="sceneFx" aria-hidden="true"></div>
       </section>
 
       <section class="panel box">
