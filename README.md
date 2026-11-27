@@ -2,7 +2,7 @@
 
 **Guess the song. Ride the elevator.**
 
-A hit song plays for 30 seconds. Type anything you know about it (the artist, the title, the year, who wrote it), one guess at a time. Every right answer sends the elevator up. You start in a condemned lobby with flickering bulbs; know enough and you'll ride past the Orbital Deck into the Spirit Realm.
+A hit song plays for 30 seconds. Type anything you know about it (the artist, the title, the year, who wrote it), one guess at a time. Every right answer banks floors, and when the song ends the elevator rides up with all of them. You start in a condemned lobby with flickering bulbs; know enough and you'll ride past the Orbital Deck into the Spirit Realm.
 
 | Guess | Floors |
 |---|---|
@@ -77,8 +77,8 @@ Plain HTML, CSS and JavaScript. No frameworks and no build step, so every line y
 1. **Daily ride** or **Unlimited ride** is clicked → `startGame()` in `game.js`. For a daily ride, `Daily.songOrder()` in `daily.js` turns today's date into the same song list everyone gets; then `pickSongs()` asks `itunes.js` for previews.
 2. `startRound()` turns the song into board "slots" with `buildSlots()` from `match.js`, then plays the music.
 3. Each time you press Enter → `onGuess()` → `evaluateGuess()` in `match.js` decides what you hit.
-4. Right answers call `award()`, which tells the elevator `goTo()` a higher floor. As it passes each floor, `onFloorPass()` checks whether you've reached a new zone and re-themes the page.
-5. Time runs out, you get three strikes, or you find everything → `endRound()` → `showSummary()`.
+4. Right answers call `award()`, which banks the floors (you'll see the total next to the song number). While the song plays, the elevator waits with its doors open and its speakers sending out music notes.
+5. Time runs out, you get three strikes, or you find everything → `endRound()` → `rideUp()`: the doors close, the elevator `goTo()`s the new floor with everything you banked, and the doors open again. As it passes each floor, `onFloorPass()` checks whether you've reached a new zone and re-themes the page. Then `showSummary()`.
 
 ## Good first changes to try
 

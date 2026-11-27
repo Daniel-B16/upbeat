@@ -203,6 +203,12 @@ const Sfx = (() => {
       if (tier >= 6) { tone(2637, 0.36, 0.9, 'sine', 0.03); tone(3136, 0.5, 1.1, 'sine', 0.02); } // a heavenly shimmer
     },
 
+    // Elevator doors sliding open (true) or shut (false).
+    doors(opening) {
+      if (opening) lobby.doorOpen();
+      else lobby.doorClose();
+    },
+
     // Play one of the lobby's sounds by name ("doorOpen", "piano", ...).
     lobby(name, tier, data) {
       currentGroup = 'lobby';

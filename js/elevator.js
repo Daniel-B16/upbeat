@@ -8,9 +8,14 @@
  * Everything is drawn with plain rectangles: no image files.
  *
  * How to use it (game.js does this):
- *   const elevator = createElevator(canvas, { onPass(floor) {}, onArrive(floor) {} });
- *   elevator.goTo(12);   // glide up to floor 12
+ *   const elevator = createElevator(canvas, { onPass(floor) {}, onArrive(floor) {}, onDoors(opening) {} });
+ *   elevator.goTo(12);   // close the doors, glide up to floor 12, open them again
+ *   elevator.onceSettled(fn); // call fn when it has stopped and the doors are open
+ *   elevator.setMusic(true);  // the car's speakers send out music notes
  *   elevator.reset();    // back to the ground floor
+ *
+ * While the car is standing still its doors are open, so you can see inside:
+ * a lit cabin with a speaker on each side.
  */
 
 // One colour palette per zone of the building (see TIERS in config.js).
@@ -118,6 +123,24 @@ function seededRandom(seed) {
   };
 }
 
+function reduceMotionQuery() {
+  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+// Small music notes for the car's speakers: ♪ and ♫
+const NOTE_GLYPHS = [
+  ['.cc', '.c.', 'cc.', 'cc.'],
+  ['.cccc', '.c..c', 'cc.cc', 'cc.cc'],
+  ['..cccc', '..c..c', '..c..c', '..c..c', 'ccc.cc', 'ccc.cc'],
+];
+
+// A colour, darkened: shade('#c99a36', 0.5) is half as bright.
+function shade(hex, amount) {
+  const n = parseInt(hex.slice(1), 16);
+  const ch = (v) => Math.round(v * amount).toString(16).padStart(2, '0');
+  return `#${ch(n >> 16)}${ch((n >> 8) & 255)}${ch(n & 255)}`;
+}
+
 function createElevator(canvas, hooks = {}) {
   const ctx = canvas.getContext('2d');
   const FLOOR_H = 32;                  // height of one floor
@@ -145,8 +168,7 @@ function createElevator(canvas, hooks = {}) {
   }
   layout(canvas.width, canvas.height);
 
-  const reduceMotion = typeof matchMedia === 'function'
-    && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduceMotion = reduceMotionQuery();
 
   let shown = 0;       // the floor the car is drawn at (fractional while moving)
   let target = 0;      // the floor it's heading to
@@ -155,6 +177,12 @@ function createElevator(canvas, hooks = {}) {
   let arriveGlow = 0;
   let topSpeed = 18;   // floors per second; faster when replaying a saved ride
   let lastFrame = performance.now();
+  let doors = 1;       // 0 = shut, 1 = wide open
+  const DOOR_TIME = reduceMotionQuery() ? 0.1 : 0.45; // seconds to open or close
+  let settled = [];    // callbacks waiting for the car to stop with its doors open
+  let music = false;   // is a song playing? Then the speakers send out notes
+  let notes = [];      // music notes floating out of the car: { x, y, vx, vy, age, glyph, color }
+  let nextNote = 0;
 
   // ---------- drawing helpers ----------
   function rect(x, y, w, h, color) {
@@ -562,43 +590,16 @@ function createElevator(canvas, hooks = {}) {
   }
 
   // ---------- the elevator car (it gets fancier too) ----------
-  function drawCar(tier, jitter) {
+  // The doors, shut. Each zone has its own pattern.
+  function doorFace(tier, x, doorY, doorH) {
     const P = PALETTES[tier];
-    const x = CAR_X + jitter;
-    const y = BASE_Y - CAR_H;
-
-    if (tier === 6) { // no cables in the Spirit Realm: just shimmering threads of light
-      for (let cy = Math.floor(time * 12) % 3; cy < y - 2; cy += 3) {
-        rect(x + 9, cy, 1, 1, P.cable);
-        rect(x + CAR_W - 10, cy, 1, 1, P.cable);
-      }
-    } else {
-      rect(x + 9, 0, 1, y - 2, P.cable);
-      rect(x + CAR_W - 10, 0, 1, y - 2, P.cable);
-    }
-    rect(x + 7, y - 2, CAR_W - 14, 2, P.carDark);
-
-    rect(x, y, CAR_W, CAR_H, P.carDark);
-    rect(x + 1, y + 1, CAR_W - 2, CAR_H - 2, P.car);
-    rect(x + 1, y + 1, CAR_W - 2, 1, P.carHi);
-
-    // Floor display inside the car
-    rect(x + 7, y + 2, CAR_W - 14, 7, '#000000');
-    const label = floorLabel(Math.round(shown));
-    text(label, x + CAR_W / 2 - textWidth(label) / 2, y + 3, P.digit);
-    rect(x + 3, y + 3, 3, 3, arriveGlow > 0 ? '#7fff7f' : '#224422');
-
-    // Doors
-    const doorY = y + 10;
-    const doorH = CAR_H - 11;
     rect(x + 3, doorY, 24, doorH, P.carHi);
     rect(x + 15, doorY, 1, doorH, P.carDark);
-
     if (tier === 0) { // rusty cage gate
       for (let i = 0; i < 8; i++) if (i !== 5) rect(x + 4 + i * 3, doorY, 1, doorH, P.carDark);
       rect(x + 3, doorY + 6, 24, 1, P.carDark);
-      rect(x + 22, y + 13, 3, 2, '#4a2a12');
-      rect(x + 5, y + 19, 2, 2, '#4a2a12');
+      rect(x + 22, doorY + 3, 3, 2, '#4a2a12');
+      rect(x + 5, doorY + 9, 2, 2, '#4a2a12');
     } else if (tier === 1) { // wood panels
       rect(x + 5, doorY + 2, 8, doorH - 4, P.car);
       rect(x + 18, doorY + 2, 8, doorH - 4, P.car);
@@ -608,8 +609,6 @@ function createElevator(canvas, hooks = {}) {
         rect(x + dx - 1, doorY + 5, 3, 1, P.carDark);
         rect(x + dx, doorY + 6, 1, 1, P.carDark);
       }
-      rect(x + 4, y - 4, 2, 2, P.carHi);
-      rect(x + CAR_W - 6, y - 4, 2, 2, P.carHi);
     } else if (tier === 3) { // chrome with glass windows
       rect(x + 5, doorY + 2, 8, 6, '#7ec8f0');
       rect(x + 18, doorY + 2, 8, 6, '#7ec8f0');
@@ -620,24 +619,96 @@ function createElevator(canvas, hooks = {}) {
         const on = Math.sin(time * 6 + i * 2) > 0.5;
         rect(x + 5 + i * 6, doorY + 3 + (i % 2) * 6, 1, 1, on ? '#ffffff' : P.car);
       }
+    } else if (tier === 5) { // neon stripe
+      rect(x + 5, doorY + 2, 20, 1, '#ff3ad0');
+    }
+  }
+
+  // The speakers pump in time with the music (well, at about 120 beats a minute).
+  const beat = () => music && (time * 2) % 1 < 0.3;
+
+  // Inside the car: a lit cabin with a handrail and a speaker on each side.
+  function cabin(tier, x, doorY, doorH) {
+    const P = PALETTES[tier];
+    const base = tier === 6 ? '#c8b8ff' : P.car;
+    rect(x + 3, doorY, 24, doorH, shade(base, 0.45));
+    rect(x + 3, doorY + doorH - 2, 24, 2, shade(base, 0.65));       // the floor
+    rect(x + 3, doorY + 8, 24, 1, P.trim);                         // handrail
+    rect(x + 6, doorY, 18, 1, '#ffffff');                          // ceiling light
+    ctx.globalAlpha = 0.18;
+    rect(x + 4, doorY + 1, 22, doorH - 3, P.light);
+    ctx.globalAlpha = 1;
+    const pump = beat();
+    for (const sx of [x + 4, x + 22]) {
+      rect(sx, doorY + 2, 4, 5, '#141414');
+      rect(sx + 1, doorY + 3, 2, 2, pump ? '#d8d8d8' : '#6a6a6a'); // the cone moves
+      if (pump) { rect(sx, doorY + 2, 4, 1, P.digit); rect(sx, doorY + 6, 4, 1, P.digit); }
+      rect(sx + 1, doorY + 6, 2, 1, '#3a3a3a');
+    }
+  }
+
+  function drawCar(tier, jitter) {
+    const P = PALETTES[tier];
+    const x = CAR_X + jitter;
+    const y = BASE_Y - CAR_H;
+
+    if (tier === 6) { // no cables in the Spirit Realm: just shimmering threads of light
+      for (let cy = Math.floor(time * 12) % 3; cy < y - 2; cy += 3) {
+        rect(x + 9, cy, 1, 1, P.cable);
+        rect(x + CAR_W - 10, cy, 1, 1, P.cable);
+      }
+      ctx.globalAlpha = 0.35; // a soft glow
+      rect(x - 2, y - 1, CAR_W + 4, CAR_H + 2, P.trim);
+      ctx.globalAlpha = 1;
+    } else {
+      rect(x + 9, 0, 1, y - 2, P.cable);
+      rect(x + CAR_W - 10, 0, 1, y - 2, P.cable);
+    }
+    rect(x + 7, y - 2, CAR_W - 14, 2, P.carDark);
+
+    rect(x, y, CAR_W, CAR_H, P.carDark);
+    rect(x + 1, y + 1, CAR_W - 2, CAR_H - 2, P.car);
+    if (tier !== 6) rect(x + 1, y + 1, CAR_W - 2, 1, P.carHi);
+
+    // Floor display inside the car
+    rect(x + 7, y + 2, CAR_W - 14, 7, tier === 6 ? '#120a24' : '#000000');
+    const label = floorLabel(Math.round(shown));
+    text(label, x + CAR_W / 2 - textWidth(label) / 2, y + 3, P.digit);
+    if (tier !== 6) rect(x + 3, y + 3, 3, 3, arriveGlow > 0 ? '#7fff7f' : '#224422');
+
+    // Doors: shut while moving, open while standing still. Each half slides sideways.
+    const doorY = y + 10;
+    const doorH = CAR_H - 11;
+    if (doors <= 0) {
+      doorFace(tier, x, doorY, doorH);
+    } else {
+      cabin(tier, x, doorY, doorH);
+      const shift = Math.round(doors * 12);
+      for (const dir of [-1, 1]) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x + 3, doorY, 24, doorH);
+        ctx.clip();
+        ctx.translate(dir * shift, 0);
+        ctx.beginPath();
+        ctx.rect(dir < 0 ? x + 3 : x + 15, doorY, 12, doorH);
+        ctx.clip();
+        doorFace(tier, x, doorY, doorH);
+        ctx.restore();
+      }
+    }
+
+    if (tier === 2) { // brass lamps on top
+      rect(x + 4, y - 4, 2, 2, P.carHi);
+      rect(x + CAR_W - 6, y - 4, 2, 2, P.carHi);
     } else if (tier === 5) { // space elevator: neon outline and thrusters
       rect(x - 1, y, 1, CAR_H, P.trim);
       rect(x + CAR_W, y, 1, CAR_H, P.trim);
       rect(x, y - 1, CAR_W, 1, P.trim);
-      rect(x + 5, doorY + 2, 20, 1, '#ff3ad0');
       const flame = Math.sin(time * 30) > 0 ? '#ff3ad0' : '#ffb43a';
       rect(x + 6, BASE_Y, 3, 2, flame);
       rect(x + CAR_W - 9, BASE_Y, 3, 2, flame);
-    } else { // spirit elevator: a soft glow, a halo and sparkles
-      ctx.globalAlpha = 0.35;
-      rect(x - 2, y - 1, CAR_W + 4, CAR_H + 2, P.trim);
-      ctx.globalAlpha = 1;
-      rect(x + 1, y + 1, CAR_W - 2, CAR_H - 2, P.car);
-      rect(x + 3, doorY, 24, doorH, P.carHi);
-      rect(x + 15, doorY, 1, doorH, P.carDark);
-      rect(x + 7, y + 2, CAR_W - 14, 7, '#120a24');
-      text(label, x + CAR_W / 2 - textWidth(label) / 2, y + 3, P.digit);
-      // the halo
+    } else if (tier === 6) { // the halo and sparkles
       const hy = y - 8 + Math.round(Math.sin(time * 2));
       rect(x + 10, hy, 10, 1, '#ffe08a');
       rect(x + 8, hy + 1, 2, 1, '#ffe08a');
@@ -649,11 +720,40 @@ function createElevator(canvas, hooks = {}) {
     }
   }
 
+  // The notes floating out of the speakers, drawn on top of everything.
+  function drawNotes() {
+    for (const n of notes) {
+      ctx.globalAlpha = Math.min(1, Math.max(0, 1.4 - n.age / 1.6));
+      const glyph = NOTE_GLYPHS[n.glyph];
+      const nx = Math.round(n.x + 2 * Math.sin(n.age * 4 + n.phase));
+      glyph.forEach((row, r) => [...row].forEach((ch, c) => { if (ch === 'c') rect(nx + c, Math.round(n.y) + r, 1, 1, n.color); }));
+    }
+    ctx.globalAlpha = 1;
+  }
+
   // ---------- animation ----------
   function update(dt) {
     time += dt;
     if (arriveGlow > 0) arriveGlow -= dt;
-    if (shown >= target) return;
+    updateNotes(dt);
+
+    if (shown >= target) { // standing still: open up
+      if (doors < 1) {
+        if (doors === 0 && hooks.onDoors) hooks.onDoors(true);
+        doors = Math.min(1, doors + dt / DOOR_TIME);
+      }
+      if (doors >= 1 && settled.length) {
+        const waiting = settled;
+        settled = [];
+        waiting.forEach((fn) => fn());
+      }
+      return;
+    }
+    if (doors > 0) { // close the doors before moving
+      if (doors === 1 && hooks.onDoors) hooks.onDoors(false);
+      doors = Math.max(0, doors - dt / DOOR_TIME);
+      return;
+    }
 
     const remaining = target - shown;
     const speed = reduceMotion ? 200 : Math.min(topSpeed, 2.5 + remaining * 1.2); // floors per second
@@ -670,6 +770,33 @@ function createElevator(canvas, hooks = {}) {
     }
   }
 
+  // While music plays and the doors are open, each speaker sends out a note
+  // every so often; the notes drift up and outward, then fade.
+  function updateNotes(dt) {
+    for (const n of notes) {
+      n.age += dt;
+      n.x += n.vx * dt;
+      n.y += n.vy * dt;
+    }
+    notes = notes.filter((n) => n.age < 2.2);
+    if (!music || doors < 1 || time < nextNote) return;
+    nextNote = time + 0.2 + Math.random() * 0.18;
+    const tier = tierForFloor(Math.floor(shown + 1e-6));
+    const P = PALETTES[tier];
+    const left = notes.length % 2 === 0;
+    const y = BASE_Y - CAR_H + 12;
+    notes.push({
+      x: left ? CAR_X + 3 : CAR_X + CAR_W - 7,
+      y,
+      vx: (left ? -1 : 1) * (6 + Math.random() * 10),
+      vy: -(9 + Math.random() * 8),
+      age: 0,
+      phase: Math.random() * 6,
+      glyph: [0, 0, 1, 1, 2][Math.floor(Math.random() * 5)],
+      color: [P.digit, '#ffffff', P.light][Math.floor(Math.random() * 3)],
+    });
+  }
+
   function draw() {
     rect(0, 0, W, H, '#000000');
     const moving = shown < target;
@@ -681,6 +808,7 @@ function createElevator(canvas, hooks = {}) {
       drawFloor(n, Math.round(BASE_Y + 3 + (shown - n) * FLOOR_H));
     }
     drawCar(carTier, jitter);
+    drawNotes();
   }
 
   function frame(now) {
@@ -697,13 +825,16 @@ function createElevator(canvas, hooks = {}) {
       target = Math.max(target, floor);
       topSpeed = fast ? 90 : 18;
     },
-    reset() { shown = 0; target = 0; lastWhole = 0; },
+    reset() { shown = 0; target = 0; lastWhole = 0; doors = 1; settled = []; notes = []; },
+    // Call fn once the car has stopped and its doors are open again.
+    onceSettled(fn) { settled.push(fn); },
+    setMusic(on) { music = on; },
     // Change the canvas size (in game pixels); the building re-lays itself out.
     resize(width, height) {
       canvas.width = width;
       canvas.height = height;
       layout(width, height);
     },
-    isMoving() { return shown < target; },
+    isMoving() { return shown < target || doors < 1; },
   };
 }

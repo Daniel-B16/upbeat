@@ -237,6 +237,11 @@ body[data-tier="0"] .indicator .num { animation: flicker 3s steps(1) infinite; }
 /* ---------- a round ---------- */
 .round-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
 .strikes { display: flex; gap: 6px; }
+/* Floors banked this song: they're added to the elevator when the song ends */
+.banked { display: inline-block; color: var(--muted); opacity: 0.6; }
+.banked.some { color: var(--good); opacity: 1; }
+.banked.bump { animation: bank-bump 0.35s steps(3); }
+@keyframes bank-bump { 50% { transform: scale(1.35); } }
 .strikes i { width: 14px; height: 14px; background: var(--panel-lo); border: 3px solid var(--ink); }
 .strikes i.on { background: var(--bad); box-shadow: 0 0 8px var(--bad); }
 

@@ -15,7 +15,7 @@
  * passes that on to sound.js.
  *
  * Like elevator.js, it draws tiny pixels and lets CSS scale them up.
- * It reuses PALETTES, SPRITES, GLYPHS and seededRandom from elevator.js.
+ * It reuses PALETTES, SPRITES, GLYPHS, seededRandom and shade from elevator.js.
  */
 
 // When the doors move, in seconds after the elevator arrives.
@@ -536,13 +536,6 @@ function createLobby(canvas, { onSound } = {}) {
     } else if (tier === 5) {
       rect(x + 2, y + doorH / 2, doorW - 4, 1, '#ff3ad0');
     }
-  }
-
-  // A colour, darkened: shade('#c99a36', 0.5) is half as bright.
-  function shade(hex, amount) {
-    const n = parseInt(hex.slice(1), 16);
-    const ch = (v) => Math.round(v * amount).toString(16).padStart(2, '0');
-    return `#${ch(n >> 16)}${ch((n >> 8) & 255)}${ch(n & 255)}`;
   }
 
   // Inside the elevator car, seen when the doors open: a lit box with a

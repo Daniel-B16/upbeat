@@ -50,6 +50,7 @@
   const elevator = createElevator($('scene'), {
     onPass: onFloorPass,
     onArrive: onFloorArrive,
+    onDoors: (opening) => Sfx.doors(opening),
   });
   const lobby = createLobby($('lobbyCanvas'), {
     onSound: (name, tier, data) => Sfx.lobby(name, tier, data),
@@ -143,13 +144,35 @@
     setTimeout(() => pop.remove(), 1200);
   }
 
+  // Right answers are banked during the song; the elevator only rides up
+  // when the song ends (see rideUp), carrying everything you earned.
   function award(floors) {
     if (floors <= 0) return;
     state.floor += floors;
     state.round.floors += floors;
-    $('indicator').classList.add('moving');
-    elevator.goTo(state.floor);
     floatPoints(`+${floors}`);
+    showBanked();
+  }
+
+  function showBanked() {
+    const banked = $('banked');
+    banked.textContent = `+${state.round.floors}F`;
+    banked.classList.toggle('some', state.round.floors > 0);
+    banked.classList.remove('bump');
+    void banked.offsetWidth; // restart the bump animation
+    if (state.round.floors > 0) banked.classList.add('bump');
+  }
+
+  // The song is over: doors close, the car rides up to the new floor, the
+  // doors open again, and then `done` runs.
+  function rideUp(done) {
+    if (elevator.isMoving() || state.round.floors > 0) {
+      $('indicator').classList.add('moving');
+      elevator.goTo(state.floor);
+      elevator.onceSettled(done);
+    } else {
+      done();
+    }
   }
 
   // ---------- music ----------
@@ -301,6 +324,7 @@
     const prefix = state.mode === 'daily' ? `Daily #${state.dayNumber} · ` : '';
     $('roundLabel').textContent = `${prefix}Song ${index + 1}/${state.rounds.length}`;
     renderStrikes();
+    showBanked();
     renderBoard($('board'), state.round, false);
     setTimer(CONFIG.roundSeconds);
     $('timer').classList.remove('low');
@@ -398,7 +422,7 @@
     if (pieces.length) {
       const extra = result.strike ? ` …but part of that missed. Strike ${round.strikes}/${CONFIG.maxStrikes}` : '';
       const tone = gained > 0 ? (result.strike ? 'warn' : 'good') : 'bad';
-      setFeedback(`${gained > 0 ? 'DING! ' : ''}${pieces.join(' · ')}${gained > 0 ? ` +${gained}F` : ''}${extra}`, tone);
+      setFeedback(`${gained > 0 ? 'DING! ' : ''}${pieces.join(' · ')}${gained > 0 ? ` +${gained}F banked` : ''}${extra}`, tone);
     } else if (result.already) {
       setFeedback('You already got that one!', 'info');
     } else if (result.yearAlreadyUsed) {
@@ -445,8 +469,17 @@
     });
     if (state.mode === 'daily') saveDaily('playing');
     fadeOutMusic();
+    elevator.setMusic(false);
+    // A moment to read the message, then up we go with everything banked.
     const rideId = state.rideId;
-    setTimeout(() => { if (rideId === state.rideId) showSummary(); }, 1600);
+    const ended = performance.now();
+    setTimeout(() => {
+      if (rideId !== state.rideId) return;
+      rideUp(() => {
+        const wait = Math.max(400, 1600 - (performance.now() - ended)); // at least as long as before
+        setTimeout(() => { if (rideId === state.rideId) showSummary(); }, wait);
+      });
+    }, 700);
   }
 
   // ---------- the board of facts ----------
@@ -792,6 +825,7 @@
     state.playing = false;
     clearInterval(state.timer);
     music.pause();
+    elevator.setMusic(false);
     if (state.mode === 'daily') {
       const saved = store.get(`daily.${state.dayKey}`, null);
       if (saved && saved.status !== 'done') {
@@ -937,6 +971,9 @@
     music.addEventListener('error', () => {
       if (music.src && music.src !== SILENT_WAV) onAudioError();
     });
+    // The elevator's speakers send out notes while a song is playing.
+    music.addEventListener('playing', () => elevator.setMusic(music.src !== SILENT_WAV && state.inRide));
+    music.addEventListener('pause', () => elevator.setMusic(false));
   }
 
   init();
