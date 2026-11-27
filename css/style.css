@@ -344,10 +344,9 @@ body { position: relative; }
 .lobby-bg canvas { display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
 body.in-lobby .lobby-bg { opacity: 1; }
 body.in-lobby #scene { visibility: hidden; }  /* the lobby's own elevator stands here instead */
-body.in-lobby .tier-name,
+body.in-lobby .tier-name { visibility: hidden; } /* the sign above the lobby's elevator names it instead */
 body.in-lobby .footer,
 body.in-lobby .logo-link { background: rgba(0, 0, 0, 0.72); padding: 4px 10px; }
-body.in-lobby .tier-name { width: fit-content; margin: 10px auto 0; }
 body.in-lobby .footer { padding: 8px 12px; }
 .lobby-line { color: var(--accent); }
 

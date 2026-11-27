@@ -1,8 +1,8 @@
 /*
  * lobby.js — the hotel lobby drawn behind the title screen.
  *
- * It's a front view: elevator doors in the middle, the hotel's UPBEAT sign
- * above them, a reception desk, and furniture repeating off to each side.
+ * It's a front view: elevator doors in the middle, a sign above them
+ * naming the lobby, a reception desk, and furniture repeating off to each side.
  * There are six looks, one for each zone of the building (see TIERS in
  * config.js). game.js picks the look from your most recent daily ride:
  * climb higher and your lobby gets renovated.
@@ -21,12 +21,29 @@ const LOBBY_LOOK = [
   { ceiling: '#05050f', floorA: '#101024', floorB: '#15152e', sign: '#000000', letters: '#ff3ad0' },
 ];
 
-// 3×5 letters for the hotel sign.
+// Pixel letters for the sign above the elevator. Most are 3 pixels wide;
+// M, N and W need a little more room to stay readable.
 const SIGN_GLYPHS = {
-  U: ['101', '101', '101', '101', '111'], P: ['111', '101', '111', '100', '100'],
-  B: ['110', '101', '110', '101', '110'], E: ['111', '100', '110', '100', '111'],
-  A: ['010', '101', '111', '101', '101'], T: ['111', '010', '010', '010', '010'],
+  A: ['010', '101', '111', '101', '101'], B: ['110', '101', '110', '101', '110'],
+  C: ['011', '100', '100', '100', '011'], D: ['110', '101', '101', '101', '110'],
+  E: ['111', '100', '110', '100', '111'], F: ['111', '100', '110', '100', '100'],
+  G: ['011', '100', '101', '101', '011'], H: ['101', '101', '111', '101', '101'],
+  I: ['111', '010', '010', '010', '111'], J: ['001', '001', '001', '101', '010'],
+  K: ['101', '101', '110', '101', '101'], L: ['100', '100', '100', '100', '111'],
+  M: ['10001', '11011', '10101', '10001', '10001'], N: ['1001', '1101', '1011', '1001', '1001'],
+  O: ['111', '101', '101', '101', '111'], P: ['111', '101', '111', '100', '100'],
+  Q: ['111', '101', '101', '111', '001'], R: ['110', '101', '110', '101', '101'],
+  S: ['011', '100', '111', '001', '110'], T: ['111', '010', '010', '010', '010'],
+  U: ['101', '101', '101', '101', '111'], V: ['101', '101', '101', '101', '010'],
+  W: ['10001', '10001', '10101', '11011', '10001'], X: ['101', '101', '010', '101', '101'],
+  Y: ['101', '101', '010', '010', '010'], Z: ['111', '001', '010', '100', '111'],
+  '-': ['000', '000', '111', '000', '000'], ' ': ['00', '00', '00', '00', '00'],
 };
+
+// How wide a line of sign text is, in pixels.
+function signWidth(text) {
+  return [...text].reduce((w, ch) => w + (SIGN_GLYPHS[ch] || SIGN_GLYPHS[' '])[0].length + 1, 0) - 1;
+}
 
 function createLobby(canvas) {
   const ctx = canvas.getContext('2d');
@@ -59,13 +76,16 @@ function createLobby(canvas) {
       rect(cx - half, cy + dy, half * 2 + 1, 1, color);
     }
   }
-  function letters(font, str, x, y, colorFor) {
+  // Draw a line of sign text. colorFor(i) picks each letter's colour.
+  function signText(str, x, y, colorFor) {
+    let cx = x;
     [...str].forEach((ch, i) => {
-      const glyph = font[ch];
+      const glyph = SIGN_GLYPHS[ch] || SIGN_GLYPHS[' '];
       const color = colorFor(i);
       for (let r = 0; r < 5; r++) {
-        for (let c = 0; c < 3; c++) if (glyph[r][c] === '1') rect(x + i * 4 + c, y + r, 1, 1, color);
+        for (let c = 0; c < glyph[r].length; c++) if (glyph[r][c] === '1') rect(cx + c, y + r, 1, 1, color);
       }
+      cx += glyph[0].length + 1;
     });
   }
 
@@ -367,14 +387,23 @@ function createLobby(canvas) {
     rect(x + doorW + 6, y + doorH / 2 - 2, 2, 2, Math.sin(time * 2) > 0 ? '#ffd34d' : '#6a5a20');
   }
 
-  function hotelSign(cx, y) {
+  // The sign above the elevator names the lobby, e.g. GRAND HOTEL / LOBBY.
+  function lobbySign(cx, doorTop) {
     const L = LOBBY_LOOK[tier];
-    rect(cx - 15, y - 2, 30, 9, L.sign);
-    rect(cx - 15, y - 2, 30, 1, PALETTES[tier].trim);
-    // In the condemned lobby a couple of letters have burned out.
-    letters(SIGN_GLYPHS, 'UPBEAT', cx - 12, y, (i) => {
-      if (tier === 0 && (i === 4 || (i === 1 && Math.sin(time * 9) > 0.6))) return '#3a2a1a';
-      return L.letters;
+    const name = TIERS[tier].name.toUpperCase().replace(/ LOBBY$/, '');
+    const lines = [name, 'LOBBY'];
+    const width = Math.max(...lines.map(signWidth)) + 8;
+    const top = doorTop - 33;
+    rect(cx - width / 2, top, width, 17, L.sign);
+    rect(cx - width / 2, top, width, 1, PALETTES[tier].trim);
+    lines.forEach((line, row) => {
+      const y = top + 3 + row * 7;
+      signText(line, Math.round(cx - signWidth(line) / 2), y, (i) => {
+        // In the condemned lobby a couple of letters have burned out.
+        if (tier === 0 && row === 0 && (i === 3 || (i === 6 && Math.sin(time * 9) > 0.6))) return '#3a2a1a';
+        if (tier === 0 && row === 1 && i === 2) return '#3a2a1a';
+        return L.letters;
+      });
     });
   }
 
@@ -427,7 +456,7 @@ function createLobby(canvas) {
     }
 
     elevatorDoors(cx, floorY, doorW, doorH);
-    hotelSign(cx, floorY - doorH - 25);
+    lobbySign(cx, floorY - doorH);
     floorItem(cx - doorW / 2 - 18, floorY, tier === 5 ? 1 : 0); // something beside the elevator
     frontDesk(cx + doorW / 2 + 14, floorY);
   }
