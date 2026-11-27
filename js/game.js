@@ -781,7 +781,7 @@
 
   function leaveLobby() {
     if (!document.body.classList.contains('in-lobby')) return;
-    document.body.classList.remove('in-lobby');
+    document.body.classList.remove('in-lobby', 'lobby-hover');
     lobby.stop();
     Sfx.hush('lobby'); // stop the piano (or the phone…) mid-tune
     applyTier(state.tier);
@@ -799,6 +799,30 @@
     const spot = $('scene').getBoundingClientRect();
     const focus = { x: spot.left + window.scrollX, y: spot.top + window.scrollY, width: spot.width, height: spot.height };
     lobby.layout(width, height, focus, width < 760 ? 3 : 4);
+  }
+
+  // ---------- clicking things in the lobby ----------
+  // The lobby picture sits behind the page, so clicks land on the page.
+  // Clicks on empty parts of the page are passed on to the lobby (the call
+  // button, the piano…); clicks on buttons, links and the panel are not.
+  function lobbyPoint(event) {
+    if (!document.body.classList.contains('in-lobby')) return null;
+    if (event.target.closest('button, a, input, select, textarea, label, .panel, .topbar, .footer, .modal')) return null;
+    const canvas = $('lobbyCanvas');
+    const box = canvas.getBoundingClientRect();
+    const scale = box.width / canvas.width;
+    return { x: (event.clientX - box.left) / scale, y: (event.clientY - box.top) / scale };
+  }
+
+  function onLobbyClick(event) {
+    const point = lobbyPoint(event);
+    if (point) lobby.poke(point.x, point.y);
+  }
+
+  // Show a pointing hand over things you can click.
+  function onLobbyHover(event) {
+    const point = lobbyPoint(event);
+    document.body.classList.toggle('lobby-hover', Boolean(point && lobby.hotspotAt(point.x, point.y)));
   }
 
   // ---------- leaving a ride early (UPBEAT logo) ----------
@@ -940,6 +964,8 @@
     $('compareNext').addEventListener('click', leaveCompare);
     $('compareAgainBtn').addEventListener('click', () => showCompare(state.result));
     $('logoLink').addEventListener('click', onLogoClick);
+    document.addEventListener('click', onLobbyClick);
+    document.addEventListener('mousemove', onLobbyHover);
     $('leaveGo').addEventListener('click', abandonRide);
     $('leaveStay').addEventListener('click', closeLeaveModal);
     document.addEventListener('keydown', (e) => {

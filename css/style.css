@@ -381,6 +381,7 @@ body { position: relative; }
 }
 .lobby-bg canvas { display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
 body.in-lobby .lobby-bg { opacity: 1; }
+body.lobby-hover { cursor: pointer; } /* over something clickable in the lobby */
 body.in-lobby #scene { visibility: hidden; }  /* the lobby's own elevator stands here instead */
 body.in-lobby .tier-name { visibility: hidden; }
 body.in-lobby .indicator { visibility: hidden; } /* the floor display is only for rides */ /* the sign above the lobby's elevator names it instead */

@@ -11,6 +11,10 @@
  * slide open, and a moment later they close again. Then, every so often,
  * something happens that fits the zone (see FEATURES below): a rat scurries
  * through the condemned lobby, the Grand Hotel's piano plays a waltz…
+ * You can also click things: the call button beside the elevator opens or
+ * closes its doors, and clicking the zone's special thing (the piano, the
+ * phone, the champagne…) sets it off right away. game.js turns page clicks
+ * into lobby coordinates and calls lobby.poke(x, y).
  * The lobby doesn't make sounds itself: it calls onSound(name), and game.js
  * passes that on to sound.js.
  *
@@ -97,6 +101,21 @@ function createLobby(canvas, { onSound } = {}) {
 
   // Seconds since the zone's surprise started, or -1 if nothing is happening.
   const featureTime = () => (feature ? time - feature.start : -1);
+
+  // Things you can click, collected while drawing: [{ name, x, y, w, h }]
+  // ("button" is the call button, "feature" is the zone's special thing).
+  let spots = [];
+  let pressedAt = -100; // when the call button was last pressed, to light it up
+  function spot(name, x, y, w, h, margin = 2) {
+    spots.push({ name, x: x - margin, y: y - margin, w: w + margin * 2, h: h + margin * 2 });
+  }
+
+  function startFeature() {
+    const f = FEATURES[tier];
+    feature = { start: time, length: f.length(W) };
+    sound(f.sound, feature.length);
+    nextFeature = time + feature.length + 14 + Math.random() * 10; // then again in 14–24 seconds
+  }
 
   // ---------- drawing helpers ----------
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -235,6 +254,7 @@ function createLobby(canvas, { onSound } = {}) {
       const cloudX = wx + ((time * 3 + x) % 34);
       rect(cloudX, top + 8, 8, 2, '#ffffff');
       rect(cloudX + 2, top + 7, 4, 1, '#ffffff');
+      spot('feature', wx, top + 2, 40, wh, 0); // click a window to call the helicopter
       const ft = featureTime();
       if (ft >= 0) { // the helicopter, seen only through the glass
         ctx.save();
@@ -606,9 +626,11 @@ function createLobby(canvas, { onSound } = {}) {
       }));
     });
 
-    // Call button
+    // Call button: click it to open or close the doors
+    const pressed = time - pressedAt < 0.4;
     rect(x + doorW + 5, y + doorH / 2 - 4, 4, 8, tier === 0 ? '#5e5142' : P.trim);
-    rect(x + doorW + 6, y + doorH / 2 - 2, 2, 2, Math.sin(time * 2) > 0 ? '#ffd34d' : '#6a5a20');
+    rect(x + doorW + 6, y + doorH / 2 - 2, 2, 2, pressed ? '#ffffff' : Math.sin(time * 2) > 0 ? '#ffd34d' : '#6a5a20');
+    spot('button', x + doorW + 5, y + doorH / 2 - 4, 4, 8, 3);
   }
 
   // The sign above the elevator names the lobby, e.g. GRAND HOTEL / LOBBY.
@@ -667,6 +689,7 @@ function createLobby(canvas, { onSound } = {}) {
 
   // Grand Hotel: a grand piano that plays itself, notes drifting up.
   function grandPiano(x, fy) {
+    spot('feature', x - 11, fy - 20, 22, 20);
     const wood = '#140c0a';
     for (let i = 0; i < 15; i++) rect(x - 9 + i, fy - 12 - Math.floor(i * 0.5), 1, Math.floor(i * 0.5) + 1, '#2a1a14'); // the raised lid
     for (let i = 0; i < 15; i++) rect(x - 9 + i, fy - 12 - Math.floor(i * 0.5), 1, 1, '#4a3428');
@@ -695,6 +718,7 @@ function createLobby(canvas, { onSound } = {}) {
 
   // Walk-up Offices: the desk phone. It rings in two pairs of bursts.
   function deskPhone(px, top) {
+    spot('feature', px - 2, top - 7, 11, 7, 3);
     const ft = featureTime();
     const ringing = ft >= 0 && [[0, 0.4], [0.6, 1], [2, 2.4], [2.6, 3]].some(([a, b]) => ft >= a && ft < b);
     const jiggle = ringing ? Math.floor(time * 24) % 2 : 0;
@@ -710,6 +734,7 @@ function createLobby(canvas, { onSound } = {}) {
 
   // Penthouse Suites: champagne. The bottle shakes, the cork flies, glasses clink.
   function champagne(x, top) {
+    spot('feature', x + 11, top - 13, 17, 13);
     const ft = featureTime();
     const bx = x + 24 + (ft >= 0 && ft < 0.6 ? Math.floor(time * 30) % 2 : 0);
     for (const gx of [x + 13, x + 18]) { // two flutes
@@ -760,6 +785,7 @@ function createLobby(canvas, { onSound } = {}) {
     const P = PALETTES[tier];
     const body = ['#5a4632', '#8a6038', '#5a2a18', '#e2eaf0', '#1a0f24', '#0a0a1c', '#2a1a4a'][tier];
     const top = ['#6a5642', '#b0845a', '#d6a83c', '#aeb9c2', '#f0c040', '#00f0ff', '#b8fff0'][tier];
+    if (tier === 5 || tier === 6) spot('feature', x, floorY - 30, 32, 30, 0); // the receptionist
     if (tier === 5) { // the receptionist, who chirps hello now and then
       const ft = featureTime();
       const talking = ft >= 0 && ft < 2.4;
@@ -793,6 +819,7 @@ function createLobby(canvas, { onSound } = {}) {
 
   // ---------- the whole scene ----------
   function draw() {
+    spots = [];
     const P = PALETTES[tier];
     const L = LOBBY_LOOK[tier];
     const cx = Math.round(focus.x + focus.w / 2);
@@ -830,6 +857,7 @@ function createLobby(canvas, { onSound } = {}) {
     // Something beside the elevator: in the Grand Hotel, the piano.
     if (tier === 2) grandPiano(cx - doorW / 2 - 18, floorY);
     else floorItem(cx - doorW / 2 - 18, floorY, tier >= 5 ? 1 : 0);
+    if (tier === 0) spot('feature', cx - doorW / 2 - 28, floorY - 18, 23, 18); // the rat hides in these crates
     if (tier === 0) runningRat(floorY);
     frontDesk(cx + doorW / 2 + 14, floorY);
   }
@@ -840,12 +868,7 @@ function createLobby(canvas, { onSound } = {}) {
     if (crossed(arrivedAt + LOBBY_DOORS.open)) sound('doorOpen');
     if (crossed(arrivedAt + LOBBY_DOORS.close)) sound('doorClose');
     if (feature && time - feature.start > feature.length) feature = null;
-    if (!feature && time >= nextFeature) {
-      const f = FEATURES[tier];
-      feature = { start: time, length: f.length(W) };
-      sound(f.sound, feature.length);
-      nextFeature = time + feature.length + 14 + Math.random() * 10; // then again in 14–24 seconds
-    }
+    if (!feature && time >= nextFeature) startFeature();
   }
 
   function frame(now) {
@@ -889,6 +912,30 @@ function createLobby(canvas, { onSound } = {}) {
       requestAnimationFrame(frame);
     },
     stop() { running = false; },
+    // What's clickable at this point (in game pixels): "button", "feature" or null.
+    hotspotAt(x, y) {
+      const hit = spots.find((sp) => x >= sp.x && x < sp.x + sp.w && y >= sp.y && y < sp.y + sp.h);
+      return hit ? hit.name : null;
+    },
+    // A click at this point. Returns true if it hit something.
+    poke(x, y) {
+      const what = this.hotspotAt(x, y);
+      if (what === 'button') {
+        pressedAt = time;
+        const t = time - arrivedAt;
+        if (t >= LOBBY_DOORS.opened && t < LOBBY_DOORS.close) { // open: close them now
+          arrivedAt = time - LOBBY_DOORS.close;
+          sound('doorClose');
+        } else if (t >= LOBBY_DOORS.closed) { // shut: call the elevator again
+          arrivedAt = time;
+          sound('ding');
+        } // (while the doors are moving, the press just lights the button)
+      } else if (what === 'feature' && !feature) {
+        startFeature();
+      }
+      if (what && W && H) draw();
+      return Boolean(what);
+    },
     // The elevator arrives: ding, doors open, doors close. The zone's first
     // surprise comes a couple of seconds after that.
     arrive() {
