@@ -32,13 +32,14 @@ const FLOORS = {
 const TIERS = [
   { from: 0,   name: 'Condemned Lobby',  blurb: 'Flickering bulbs and rattling cables. Everyone starts here.' },
   { from: 10,  name: 'Walk-up Offices',  blurb: 'Beige walls and humming lights. You know your hits.' },
-  { from: 23,  name: 'Grand Hotel',      blurb: 'Red carpet and brass buttons. A true fan.' },
-  { from: 41,  name: 'Sky Tower',        blurb: 'Glass, chrome and clouds. You read the liner notes.' },
-  { from: 63,  name: 'Penthouse Suites', blurb: 'Gold trim and city lights. Certified industry insider.' },
-  { from: 94,  name: 'Orbital Deck',     blurb: 'You rode the elevator into space. Pop royalty.' },
+  { from: 30,  name: 'Grand Hotel',      blurb: 'Red carpet and brass buttons. A true fan.' },
+  { from: 60,  name: 'Sky Tower',        blurb: 'Glass, chrome and clouds. You read the liner notes.' },
+  { from: 100, name: 'Penthouse Suites', blurb: 'Gold trim and city lights. Certified industry insider.' },
+  { from: 150, name: 'Orbital Deck',     blurb: 'You rode the elevator into space. Pop royalty.' },
+  { from: 200, name: 'Spirit Realm',     blurb: 'Past the stars, where every song lives forever. You have ascended.' },
 ];
 
-// Which zone (0–5) a floor belongs to.
+// Which zone (0–6) a floor belongs to.
 function tierForFloor(floor) {
   let tier = 0;
   for (let i = 0; i < TIERS.length; i++) {

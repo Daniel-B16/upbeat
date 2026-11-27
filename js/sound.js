@@ -46,6 +46,7 @@ const Sfx = (() => {
       tone(1047, 0.12, 0.5);
       if (tier >= 3) tone(1568, 0.12, 0.5, 'triangle', 0.04);
       if (tier >= 5) tone(2093, 0.24, 0.6, 'triangle', 0.03);
+      if (tier >= 6) { tone(2637, 0.36, 0.9, 'sine', 0.03); tone(3136, 0.5, 1.1, 'sine', 0.02); } // a heavenly shimmer
     },
 
     buzz() {

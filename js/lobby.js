@@ -3,7 +3,7 @@
  *
  * It's a front view: elevator doors in the middle, a sign above them
  * naming the lobby, a reception desk, and furniture repeating off to each side.
- * There are six looks, one for each zone of the building (see TIERS in
+ * There's one look for each zone of the building (see TIERS in
  * config.js). game.js picks the look from your most recent daily ride:
  * climb higher and your lobby gets renovated.
  *
@@ -19,6 +19,7 @@ const LOBBY_LOOK = [
   { ceiling: '#e8eef4', floorA: '#3a404a', floorB: '#424954', sign: '#0c141c', letters: '#5fd0ff' },
   { ceiling: '#120a1a', floorA: '#140c1c', floorB: '#1b1226', sign: '#08040c', letters: '#ffd34d' },
   { ceiling: '#05050f', floorA: '#101024', floorB: '#15152e', sign: '#000000', letters: '#ff3ad0' },
+  { ceiling: '#120a24', floorA: '#6f62a8', floorB: '#8d80c4', sign: '#120a24', letters: '#b8fff0' },
 ];
 
 // Pixel letters for the sign above the elevator. Most are 3 pixels wide;
@@ -120,6 +121,25 @@ function createLobby(canvas) {
         rect(x, y, 1, 1, on ? (i % 4 ? '#ffffff' : '#00f0ff') : '#222244');
       }
       rect(0, ceilH + 1, W, 1, P.trim);
+    } else if (tier === 6) { // Spirit Realm: a violet sky with aurora ribbons
+      const midY = ceilH + (floorY - ceilH) * 0.35;
+      rect(0, midY, W, (floorY - ceilH) * 0.4, '#2c1a4e');
+      for (let i = 0; i < W * floorY / 160; i++) {
+        const on = Math.sin(time * 2 + i * 1.7) > 0;
+        const x = rnd() * W;
+        const y = ceilH + rnd() * (floorY - ceilH - 10);
+        if (on) rect(x, y, 1, 1, '#ffffff');
+      }
+      ctx.globalAlpha = 0.5;
+      const ribbons = [[0.18, '#3fcf9f', 3, 0.7], [0.3, '#7affd4', 2, -0.5], [0.45, '#e07ac8', 2, 0.4]];
+      for (const [at, color, thick, speed] of ribbons) {
+        const base = ceilH + (floorY - ceilH) * at;
+        for (let x = 0; x < W; x++) {
+          const y = base + 5 * Math.sin(x * 0.06 + time * speed) + 2 * Math.sin(x * 0.17 - time);
+          rect(x, y, 1, thick, color);
+        }
+      }
+      ctx.globalAlpha = 1;
     }
     rect(0, floorY - 2, W, 2, tier === 0 ? '#2a221b' : P.trim); // skirting board
   }
@@ -190,6 +210,30 @@ function createLobby(canvas) {
         }
         bx += bw + 1;
       }
+    } else if (tier === 6) {
+      const cy = top + Math.min(20, h / 2);
+      if (variant % 2) { // a little floating island with a tree
+        const iy = cy + Math.round(2 * Math.sin(time * 1.2 + x));
+        rect(x - 9, iy, 18, 3, '#7ad08a');
+        rect(x - 7, iy + 3, 14, 2, '#6a4a7a');
+        rect(x - 4, iy + 5, 8, 2, '#4a3460');
+        rect(x - 1, iy + 7, 2, 1, '#4a3460');
+        rect(x + 2, iy - 6, 1, 6, '#6a4a3a');
+        disc(x + 2, iy - 8, 3, '#ff9ad8');
+        ctx.globalAlpha = 0.5;
+        rect(x - 6, iy + 3, 1, 8 + Math.round(Math.sin(time * 4)), '#b8fff0'); // a tiny waterfall
+        ctx.globalAlpha = 1;
+      } else { // a glowing spirit portal
+        ctx.globalAlpha = 0.35;
+        disc(x, cy, 13, '#b8fff0');
+        ctx.globalAlpha = 1;
+        disc(x, cy, 11, '#b8fff0');
+        disc(x, cy, 9, '#3a1f6a');
+        disc(x, cy, 5, '#5a2f9a');
+        const a = time * 2;
+        rect(x + Math.round(7 * Math.cos(a)), cy + Math.round(7 * Math.sin(a)), 1, 1, '#ffffff');
+        rect(x + Math.round(4 * Math.cos(-a * 1.5)), cy + Math.round(4 * Math.sin(-a * 1.5)), 1, 1, '#ff9ad8');
+      }
     } else { // porthole with a planet
       const cy = top + Math.min(20, h / 2);
       disc(x, cy, 12, P.trim);
@@ -220,9 +264,17 @@ function createLobby(canvas) {
       rect(x, ceilH + 8, 1, 1, '#ffffff');
     } else if (tier === 3) {
       rect(x - 3, ceilH - 1, 6, 1, P.light);
-    } else {
+    } else if (tier === 5) {
       const c = Math.sin(time * 4 + x) > 0 ? '#00f0ff' : '#ff3ad0';
       rect(x - 6, ceilH + 2, 12, 1, c);
+    } else { // floating will-o'-the-wisps
+      for (const [dx, phase] of [[-7, 0], [6, 2]]) {
+        const wy = ceilH + 5 + Math.round(2 * Math.sin(time * 1.6 + phase + x));
+        ctx.globalAlpha = 0.35;
+        rect(x + dx - 1, wy - 1, 4, 4, P.light);
+        ctx.globalAlpha = 1;
+        rect(x + dx, wy, 2, 2, '#ffffff');
+      }
     }
   }
 
@@ -284,6 +336,20 @@ function createLobby(canvas) {
         rect(x + 8, fy - 5, 1, 5, '#0a0a0a');
         rect(x + 4, fy - 15, 6, 5, '#141414');
       }
+    } else if (tier === 6) {
+      if (v === 0) { // a friendly ghost
+        ctx.globalAlpha = 0.85;
+        sprite('ghost', x - 3, fy - 12 + Math.round(2 * Math.sin(time * 2 + x)));
+        ctx.globalAlpha = 1;
+        rect(x - 3, fy - 1, 7, 1, '#9a88d0');
+      } else if (v === 1) {
+        onFloor('crystal', x - 8, fy);
+        onFloor('crystal', x + 1, fy);
+        if (Math.sin(time * 3 + x) > 0.6) rect(x + 4, fy - 6, 1, 1, '#ffffff');
+      } else {
+        sprite('lantern', x - 7, fy - 22 + Math.round(Math.sin(time * 1.5 + x)));
+        sprite('lantern', x + 3, fy - 14 + Math.round(Math.sin(time * 1.5 + x + 2)));
+      }
     } else {
       if (v === 0) onFloor('robot', x - 3, fy);
       else if (v === 1) { // hologram
@@ -304,7 +370,14 @@ function createLobby(canvas) {
     else if (tier === 2) { rect(x - 3, ceilH, 6, h, '#e8dcc0'); rect(x - 4, ceilH, 8, 2, P.trim); rect(x - 4, floorY - 3, 8, 3, P.trim); rect(x - 1, ceilH + 2, 1, h - 5, '#d0c4a8'); }
     else if (tier === 3) { rect(x - 2, ceilH, 4, h, '#c4ccd4'); rect(x - 1, ceilH, 1, h, '#ffffff'); }
     else if (tier === 4) { rect(x - 2, ceilH, 4, h, P.trim); rect(x - 1, ceilH, 1, h, '#fff0a0'); }
-    else { rect(x - 1, ceilH, 2, h, Math.sin(time * 3 + x) > 0 ? '#00f0ff' : '#5ae8ff'); }
+    else if (tier === 5) { rect(x - 1, ceilH, 2, h, Math.sin(time * 3 + x) > 0 ? '#00f0ff' : '#5ae8ff'); }
+    else { // a soft beam of light
+      ctx.globalAlpha = 0.18 + 0.06 * Math.sin(time * 2 + x);
+      rect(x - 4, ceilH, 8, h, P.trim);
+      ctx.globalAlpha = 0.4;
+      rect(x - 1, ceilH, 2, h, '#ffffff');
+      ctx.globalAlpha = 1;
+    }
   }
 
   // ---------- the floor ----------
@@ -326,6 +399,20 @@ function createLobby(canvas) {
     } else if (tier === 4) {
       for (let x = 0; x < W; x += 12) rect(x, floorY, 1, H - floorY, '#3a2a10');
       for (let y = floorY + 8; y < H; y += 10) rect(0, y, W, 1, '#3a2a10');
+    } else if (tier === 6) { // a floor of soft clouds, drifting slowly
+      for (let y = floorY + 2, row = 0; y < H + 4; y += 7, row++) {
+        const drift = (time * (row % 2 ? 2 : -2)) % 16;
+        for (let x = -16 + (row % 2) * 8 + drift; x < W + 16; x += 16) {
+          disc(x, y, 4, L.floorB);
+          rect(x - 2, y - 4, 4, 1, '#b4a8e6');
+        }
+      }
+      ctx.globalAlpha = 0.35; // a glowing path from the elevator
+      for (let y = floorY; y < H; y++) {
+        const half = doorW / 2 + 1 + (y - floorY) * 0.45;
+        rect(cx - half, y, half * 2, 1, '#b8fff0');
+      }
+      ctx.globalAlpha = 1;
     } else {
       for (let x = 0; x < W; x += 14) rect(x, floorY, 1, H - floorY, '#1a1a40');
       for (let y = floorY + 10; y < H; y += 12) rect(0, y, W, 1, '#1a1a40');
@@ -371,10 +458,22 @@ function createLobby(canvas) {
         const on = Math.sin(time * 6 + i * 2) > 0.5;
         rect(x + 3 + i * (doorW - 6) / 4, y + 4 + (i % 2) * 10, 1, 1, on ? '#ffffff' : P.car);
       }
-    } else {
+    } else if (tier === 5) {
       rect(x - 4, y - 4, 1, doorH + 4, P.trim);
       rect(x + doorW + 3, y - 4, 1, doorH + 4, P.trim);
       rect(x + 2, y + doorH / 2, doorW - 4, 1, '#ff3ad0');
+    } else { // spirit doors: a soft glow and drifting sparkles
+      ctx.globalAlpha = 0.3 + 0.1 * Math.sin(time * 2);
+      rect(x - 6, y - 6, doorW + 12, doorH + 6, P.trim);
+      ctx.globalAlpha = 1;
+      rect(x - 3, y - 3, doorW + 6, doorH + 3, P.trim);
+      rect(x, y, doorW, doorH, P.carHi);
+      rect(cx, y, 1, doorH, P.carDark);
+      for (let i = 0; i < 6; i++) {
+        const sy = y + doorH - ((time * 8 + i * 9) % doorH);
+        const sx = i % 2 ? x - 5 : x + doorW + 4;
+        rect(sx, sy, 1, 1, '#ffffff');
+      }
     }
 
     // Floor display above the doors: the floor your last daily ride reached
@@ -417,9 +516,14 @@ function createLobby(canvas) {
 
   function frontDesk(x, floorY) {
     const P = PALETTES[tier];
-    const body = ['#5a4632', '#8a6038', '#5a2a18', '#e2eaf0', '#1a0f24', '#0a0a1c'][tier];
-    const top = ['#6a5642', '#b0845a', '#d6a83c', '#aeb9c2', '#f0c040', '#00f0ff'][tier];
+    const body = ['#5a4632', '#8a6038', '#5a2a18', '#e2eaf0', '#1a0f24', '#0a0a1c', '#2a1a4a'][tier];
+    const top = ['#6a5642', '#b0845a', '#d6a83c', '#aeb9c2', '#f0c040', '#00f0ff', '#b8fff0'][tier];
     if (tier === 5) onFloor('robot', x + 12, floorY - 6); // the receptionist
+    if (tier === 6) { // a ghostly receptionist
+      ctx.globalAlpha = 0.85;
+      sprite('ghost', x + 13, floorY - 19 + Math.round(Math.sin(time * 2)));
+      ctx.globalAlpha = 1;
+    }
     rect(x, floorY - 12, 32, 12, body);
     rect(x - 1, floorY - 13, 34, 2, top);
     if (tier === 0) { rect(x + 6, floorY - 9, 4, 1, '#3a2a1a'); rect(x + 20, floorY - 6, 6, 1, '#3a2a1a'); }
@@ -428,6 +532,7 @@ function createLobby(canvas) {
     if (tier === 3) { rect(x + 18, floorY - 21, 10, 8, '#1a1f26'); rect(x + 19, floorY - 20, 8, 6, '#5fd0ff'); }
     if (tier === 4) { rect(x + 4, floorY - 21, 1, 8, P.trim); rect(x + 2, floorY - 23, 5, 3, '#fff2c0'); }
     if (tier === 5) rect(x + 2, floorY - 5, 28, 1, '#ff3ad0');
+    if (tier === 6) { disc(x + 6, floorY - 16, 2, '#b8fff0'); rect(x + 5, floorY - 17, 1, 1, '#ffffff'); } // crystal ball
   }
 
   // ---------- the whole scene ----------
@@ -465,7 +570,7 @@ function createLobby(canvas) {
 
     elevatorDoors(cx, floorY, doorW, doorH);
     lobbySign(cx, floorY - doorH);
-    floorItem(cx - doorW / 2 - 18, floorY, tier === 5 ? 1 : 0); // something beside the elevator
+    floorItem(cx - doorW / 2 - 18, floorY, tier >= 5 ? 1 : 0); // something beside the elevator
     frontDesk(cx + doorW / 2 + 14, floorY);
   }
 

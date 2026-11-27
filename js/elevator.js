@@ -37,6 +37,10 @@ const PALETTES = [
     wall: '#05050f', wallDark: '#0a0a1c', trim: '#00f0ff', floor: '#101024', floorTop: '#ff3ad0',
     shaft: '#000000', rail: '#1a1a40', light: '#00f0ff', car: '#e8eef8', carDark: '#7a88a8',
     carHi: '#ffffff', cable: '#00f0ff', digit: '#ff3ad0' },
+  { // 6 Spirit Realm — violet sky, aurora and clouds
+    wall: '#241540', wallDark: '#1c1033', trim: '#b8fff0', floor: '#cfc8f0', floorTop: '#ffffff',
+    shaft: '#120a24', rail: '#3a2a60', light: '#c8fff4', car: '#efeaff', carDark: '#9a88d0',
+    carHi: '#ffffff', cable: '#b8fff0', digit: '#b8fff0' },
 ];
 
 // A tiny 3×5 pixel font for floor numbers.
@@ -80,6 +84,18 @@ const SPRITES = {
     rows: ['y.....y', 'yyyyyyy', '.yYYYy.', '..yYy..', '...y...', '...y...', '..yyy..',
       '.kkkkk.', '.kkkkk.'],
     colors: { y: '#f0c040', Y: '#fff0a0', k: '#3a2a10' },
+  },
+  ghost: {
+    rows: ['..www..', '.wwwww.', 'wkwwwkw', 'wkwwwkw', 'wwwpwww', 'wwwwwww', 'wwwwwww', 'w.w.w.w'],
+    colors: { w: '#f4f0ff', k: '#3a2a60', p: '#ffb0d8' },
+  },
+  crystal: {
+    rows: ['...c...', '..cC..c', '..cCc.C', '.ccCccC', '.cCCcCc', 'ccCCccC', 'cCCCcCc', '.ccccc.'],
+    colors: { c: '#7a5ad0', C: '#b8fff0' },
+  },
+  lantern: {
+    rows: ['..y..', '.ooo.', 'oOOOo', 'oOOOo', 'oOOOo', '.ooo.', '..y..'],
+    colors: { o: '#ff8ad0', O: '#ffd8f0', y: '#b8fff0' },
   },
   note: {
     rows: ['..cccc', '..c..c', '..c..c', '..c..c', 'ccc.cc', 'ccc.cc'],
@@ -215,7 +231,7 @@ function createElevator(canvas, hooks = {}) {
         }
         rect(x0, top, w, 1, P.trim);
         rect(x0, floorY - 1, w, 1, P.trim);
-      } else {
+      } else if (tier === 5) {
         for (let i = 0; i < 10; i++) { // twinkling stars
           const sx = x0 + rnd() * w;
           const sy = top + 2 + rnd() * (FLOOR_H - 7);
@@ -223,6 +239,18 @@ function createElevator(canvas, hooks = {}) {
           rect(sx, sy, 1, 1, on ? (i % 3 ? '#ffffff' : '#00f0ff') : '#333355');
         }
         rect(x0, top, w, 1, P.trim);
+      } else { // Spirit Realm: drifting aurora ribbons and sparkles
+        ctx.globalAlpha = 0.55;
+        for (let x = x0; x < x1; x++) {
+          rect(x, top + 6 + Math.round(3 * Math.sin(x * 0.18 + time * 0.9)), 1, 2, '#3fcf9f');
+          rect(x, top + 13 + Math.round(3 * Math.sin(x * 0.13 - time * 0.7 + 2)), 1, 1, '#e07ac8');
+        }
+        ctx.globalAlpha = 1;
+        for (let i = 0; i < 6; i++) {
+          const on = Math.sin(time * 2.5 + i * 2.1) > 0.2;
+          if (on) rect(x0 + rnd() * w, top + 2 + rnd() * (FLOOR_H - 8), 1, 1, '#ffffff');
+          else rnd(), rnd();
+        }
       }
     }
   }
@@ -253,9 +281,17 @@ function createElevator(canvas, hooks = {}) {
         rect(cx - 3, top + 5, 1, 1, sparkle);
         rect(cx + 3, top + 5, 1, 1, sparkle);
         rect(cx, top + 6, 1, 1, '#ffffff');
-      } else {
+      } else if (tier === 5) {
         const pulse = Math.sin(time * 4 + n) > 0 ? P.trim : '#ff3ad0';
         rect(x0 + 2, top + 2, x1 - x0 - 4, 1, pulse);
+      } else { // floating will-o'-the-wisps
+        for (const [dx, phase] of [[-10, 0], [9, 2]]) {
+          const wy = top + 4 + Math.round(2 * Math.sin(time * 1.6 + phase + n));
+          ctx.globalAlpha = 0.35;
+          rect(cx + dx - 1, wy - 1, 4, 4, P.light);
+          ctx.globalAlpha = 1;
+          rect(cx + dx, wy, 2, 2, '#ffffff');
+        }
       }
     }
   }
@@ -405,6 +441,24 @@ function createElevator(canvas, hooks = {}) {
         sprite('note', x + 11, fy - 13 + Math.round(Math.sin(time * 2)));
       },
     ],
+    [ // 6 Spirit Realm
+      function ghost(x, fy, P, rnd, n) {
+        ctx.globalAlpha = 0.85;
+        sprite('ghost', x + 12, fy - 13 + Math.round(2 * Math.sin(time * 2 + n)));
+        ctx.globalAlpha = 1;
+        rect(x + 12, fy - 1, 7, 1, '#1c1033'); // its shadow
+      },
+      function crystals(x, fy) {
+        spriteOnFloor('crystal', x + 6, fy);
+        spriteOnFloor('crystal', x + 15, fy);
+        const glint = Math.sin(time * 3) > 0.6;
+        if (glint) rect(x + 18, fy - 6, 1, 1, '#ffffff');
+      },
+      function lanterns(x, fy, P, rnd, n) {
+        sprite('lantern', x + 6, fy - 22 + Math.round(Math.sin(time * 1.5 + n)));
+        sprite('lantern', x + 18, fy - 15 + Math.round(Math.sin(time * 1.5 + n + 2)));
+      },
+    ],
   ];
 
   // The street entrance, only on the ground floor.
@@ -457,6 +511,12 @@ function createElevator(canvas, hooks = {}) {
     for (const [x0, x1] of ROOMS) {
       rect(x0, floorY, x1 - x0, 3, P.floor);
       rect(x0, floorY, x1 - x0, 1, P.floorTop);
+      if (tier === 6) { // the floor is a cloud: puffy bumps along the top
+        for (let x = x0 + (n * 3) % 7; x < x1 - 4; x += 7) {
+          rect(x, floorY - 1, 5, 1, P.floorTop);
+          rect(x + 1, floorY - 2, 3, 1, P.floorTop);
+        }
+      }
     }
 
     // The shaft: dark column with guide rails and a closed landing door
@@ -480,8 +540,15 @@ function createElevator(canvas, hooks = {}) {
     const x = CAR_X + jitter;
     const y = BASE_Y - CAR_H;
 
-    rect(x + 9, 0, 1, y - 2, P.cable);
-    rect(x + CAR_W - 10, 0, 1, y - 2, P.cable);
+    if (tier === 6) { // no cables in the Spirit Realm: just shimmering threads of light
+      for (let cy = Math.floor(time * 12) % 3; cy < y - 2; cy += 3) {
+        rect(x + 9, cy, 1, 1, P.cable);
+        rect(x + CAR_W - 10, cy, 1, 1, P.cable);
+      }
+    } else {
+      rect(x + 9, 0, 1, y - 2, P.cable);
+      rect(x + CAR_W - 10, 0, 1, y - 2, P.cable);
+    }
     rect(x + 7, y - 2, CAR_W - 14, 2, P.carDark);
 
     rect(x, y, CAR_W, CAR_H, P.carDark);
@@ -526,7 +593,7 @@ function createElevator(canvas, hooks = {}) {
         const on = Math.sin(time * 6 + i * 2) > 0.5;
         rect(x + 5 + i * 6, doorY + 3 + (i % 2) * 6, 1, 1, on ? '#ffffff' : P.car);
       }
-    } else { // space elevator: neon outline and thrusters
+    } else if (tier === 5) { // space elevator: neon outline and thrusters
       rect(x - 1, y, 1, CAR_H, P.trim);
       rect(x + CAR_W, y, 1, CAR_H, P.trim);
       rect(x, y - 1, CAR_W, 1, P.trim);
@@ -534,6 +601,24 @@ function createElevator(canvas, hooks = {}) {
       const flame = Math.sin(time * 30) > 0 ? '#ff3ad0' : '#ffb43a';
       rect(x + 6, BASE_Y, 3, 2, flame);
       rect(x + CAR_W - 9, BASE_Y, 3, 2, flame);
+    } else { // spirit elevator: a soft glow, a halo and sparkles
+      ctx.globalAlpha = 0.35;
+      rect(x - 2, y - 1, CAR_W + 4, CAR_H + 2, P.trim);
+      ctx.globalAlpha = 1;
+      rect(x + 1, y + 1, CAR_W - 2, CAR_H - 2, P.car);
+      rect(x + 3, doorY, 24, doorH, P.carHi);
+      rect(x + 15, doorY, 1, doorH, P.carDark);
+      rect(x + 7, y + 2, CAR_W - 14, 7, '#120a24');
+      text(label, x + CAR_W / 2 - textWidth(label) / 2, y + 3, P.digit);
+      // the halo
+      const hy = y - 8 + Math.round(Math.sin(time * 2));
+      rect(x + 10, hy, 10, 1, '#ffe08a');
+      rect(x + 8, hy + 1, 2, 1, '#ffe08a');
+      rect(x + 20, hy + 1, 2, 1, '#ffe08a');
+      rect(x + 10, hy + 2, 10, 1, '#ffe08a');
+      for (let i = 0; i < 4; i++) {
+        if (Math.sin(time * 4 + i * 1.6) > 0.5) rect(x - 3 + (i % 2) * (CAR_W + 5), y + 4 + i * 5, 1, 1, '#ffffff');
+      }
     }
   }
 

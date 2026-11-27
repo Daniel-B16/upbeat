@@ -2,7 +2,7 @@
  * style.css — the 8-bit look.
  *
  * The whole page re-themes itself as you climb: game.js sets
- * <body data-tier="0..5">, and each tier below swaps the colour variables.
+ * <body data-tier="0..6">, and each tier below swaps the colour variables.
  */
 
 /* ---------- colour themes, one per zone of the building ---------- */
@@ -47,6 +47,17 @@ body[data-tier="5"] { /* Orbital Deck: neon in space */
     radial-gradient(1px 1px at 40% 60%, #fff, transparent),
     radial-gradient(1px 1px at 90% 20%, #ff3ad0, transparent);
   background-size: 200px 200px;
+}
+
+body[data-tier="6"] { /* Spirit Realm: violet sky, aurora and moonlight */
+  --bg: #0f0820; --page-text: #f4f0ff; --panel: #1e1238; --panel-hi: #2e1d52; --panel-lo: #140b28;
+  --ink: #cdb8ff; --text: #f4f0ff; --muted: #a89ad0; --accent: #7affd4; --on-accent: #120a24;
+  --good: #9affc8; --close: #ffe08a; --bad: #ff8ab0; --led: #b8fff0;
+  --input-bg: #140b28; --input-text: #ffffff; --scan: 0;
+  background-image:
+    radial-gradient(60% 40% at 20% 20%, rgba(63, 207, 159, 0.18), transparent),
+    radial-gradient(50% 40% at 80% 30%, rgba(224, 122, 200, 0.16), transparent);
+  background-attachment: fixed;
 }
 
 /* ---------- basics ---------- */
@@ -106,8 +117,8 @@ a { color: var(--accent); }
 }
 body[data-tier="0"] .logo .flicker { animation: neon-fail 5s steps(1) infinite; }
 body[data-tier="5"] .logo { text-shadow: 0 0 8px var(--accent), 4px 4px 0 #2a0030; }
-/* The pixel up-arrow standing in for the "A". The font's capitals are 7 of its
-   8 pixel rows tall and sit on the baseline, so a 7x7 arrow at 0.875em lines up. */
+/* The pixel triangle standing in for the "A". The font's capitals are 7 of its
+   8 pixel rows tall and sit on the baseline, so a 7x7 shape at 0.875em lines up. */
 .logo-arrow {
   display: inline-block;
   width: 0.875em;
@@ -118,6 +129,8 @@ body[data-tier="5"] .logo { text-shadow: 0 0 8px var(--accent), 4px 4px 0 #2a003
   filter: drop-shadow(4px 4px 0 var(--ink));
 }
 body[data-tier="5"] .logo-arrow { filter: drop-shadow(0 0 8px var(--accent)) drop-shadow(4px 4px 0 #2a0030); }
+body[data-tier="6"] .logo { text-shadow: 0 0 10px var(--accent), 4px 4px 0 #2a1450; }
+body[data-tier="6"] .logo-arrow { filter: drop-shadow(0 0 10px var(--accent)) drop-shadow(4px 4px 0 #2a1450); }
 
 .indicator {
   display: flex;
