@@ -679,7 +679,8 @@
     document.body.classList.add('in-lobby');
     document.body.dataset.tier = String(tier);
     $('tierName').textContent = lobbyName(tier);
-    $('floorNum').textContent = floorLabel(0);
+    // The lobby elevator shows the floor your last daily ride reached ("G" if you haven't ridden one).
+    lobby.setDisplay(last ? String(last.floor) : 'G');
     lobby.setTier(tier);
     layoutLobby();
     lobby.start();

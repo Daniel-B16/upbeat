@@ -51,6 +51,7 @@ function createLobby(canvas) {
   let H = 0;
   let tier = 0;
   let focus = { x: 0, y: 0, w: 100, h: 120 }; // where the elevator should stand
+  let display = 'G';  // what the floor display above the elevator shows
   let time = 0;
   let running = false;
   let lastFrame = 0;
@@ -376,11 +377,18 @@ function createLobby(canvas) {
       rect(x + 2, y + doorH / 2, doorW - 4, 1, '#ff3ad0');
     }
 
-    // Floor display above the doors: always "G", you're in the lobby
-    rect(cx - 7, y - 13, 14, 9, '#000000');
+    // Floor display above the doors: the floor your last daily ride reached
+    const digitsWidth = display.length * 4 - 1;
+    const boxW = digitsWidth + 9;
+    const boxX = Math.round(cx - boxW / 2);
+    rect(boxX, y - 13, boxW, 9, '#000000');
+    rect(boxX + 2, y - 10, 2, 2, Math.sin(time * 3) > 0 ? '#7fff7f' : '#224422');
     ctx.fillStyle = P.digit;
-    GLYPHS.G.forEach((row, r) => [...row].forEach((bit, c) => { if (bit === '1') ctx.fillRect(cx - 1 + c, y - 11 + r, 1, 1); }));
-    rect(cx - 5, y - 10, 2, 2, Math.sin(time * 3) > 0 ? '#7fff7f' : '#224422');
+    [...display].forEach((ch, i) => {
+      GLYPHS[ch].forEach((row, r) => [...row].forEach((bit, c) => {
+        if (bit === '1') ctx.fillRect(boxX + 6 + i * 4 + c, y - 11 + r, 1, 1);
+      }));
+    });
 
     // Call button
     rect(x + doorW + 5, y + doorH / 2 - 4, 4, 8, tier === 0 ? '#5e5142' : P.trim);
@@ -488,6 +496,8 @@ function createLobby(canvas) {
       draw();
     },
     setTier(t) { tier = t; if (W && H) draw(); },
+    // Text for the floor display above the elevator: digits or "G".
+    setDisplay(text) { display = String(text); if (W && H) draw(); },
     start() {
       if (running) return;
       running = true;
