@@ -34,13 +34,13 @@ Three wrong guesses and the doors close. Five songs per ride, drawn from 1,030 s
 
 After a daily ride, two elevators side by side show how you did against **today's average rider**: both start on the ground floor and race up, the camera zooming out as the gap opens, past scenery that changes with altitude (city, clouds, space…). *(For now the average is a placeholder: a made-up floor between 30 and 60, the same for everyone each day, until Upbeat collects real scores. See `Daily.averageFloor` in `js/daily.js`.)*
 
-Click the **UPBEAT** logo any time to return to the lobby (mid-ride, it asks first).
+Click the **UPBEAT** logo any time to return to the lobby (mid-ride, it asks first). In the lobby, it opens and closes the elevator doors.
 
 ## Your lobby
 
 The title screen is a hotel lobby, and it has seven looks, one for each zone of the building, from a condemned lobby with a rusty cage elevator, through an orbital space station, up to the Spirit Realm. Which one you get depends on how high your most recent daily ride climbed, so a great daily earns you a renovation.
 
-Each time you walk in, the elevator dings and its doors slide open to greet you. Hang around and each lobby has its own surprise: a rat scurries through the condemned lobby, the office phone rings (nobody answers), the Grand Hotel's piano plays a waltz by itself, a helicopter flies past the Sky Tower's windows, champagne pops in the Penthouse, the Orbital Deck's robot receptionist chirps hello, and a harp sends sparkles drifting up through the Spirit Realm. Don't want to wait? Click them: the crates (where the rat hides), the phone, the piano, a Sky Tower window, the champagne, or the receptionist. The button beside the elevator opens and closes its doors. (Browsers stay silent until you click or press a key, so the very first ding after opening the page may be quiet.)
+Each time you walk in, the elevator dings and its doors slide open to greet you, and they stay open. Click the button beside the elevator, or the **UPBEAT** logo, to close them; click again to open them. Hang around and each lobby has its own surprise: a rat scurries through the condemned lobby, the office phone rings (nobody answers), the Grand Hotel's piano plays a waltz by itself, a helicopter flies past the Sky Tower's windows, champagne pops in the Penthouse, the Orbital Deck's robot receptionist chirps hello, and a harp sends sparkles drifting up through the Spirit Realm. Don't want to wait? Click them: the crates (where the rat hides), the phone, the piano, a Sky Tower window, the champagne, or the receptionist. (Browsers stay silent until you click or press a key, so the very first ding after opening the page may be quiet.)
 
 ## Play it on your computer
 

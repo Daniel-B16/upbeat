@@ -7,12 +7,12 @@
  * config.js). game.js picks the look from your most recent daily ride:
  * climb higher and your lobby gets renovated.
  *
- * Every time you walk into the lobby the elevator arrives: a ding, the doors
- * slide open, and a moment later they close again. Then, every so often,
+ * Every time you walk into the lobby the elevator arrives: a ding, and the
+ * doors slide open and stay open. The call button beside it (or the UPBEAT
+ * logo) closes them, and opens them again. Then, every so often,
  * something happens that fits the zone (see FEATURES below): a rat scurries
  * through the condemned lobby, the Grand Hotel's piano plays a waltz…
- * You can also click things: the call button beside the elevator opens or
- * closes its doors, and clicking the zone's special thing (the piano, the
+ * You can also click things: clicking the zone's special thing (the piano, the
  * phone, the champagne…) sets it off right away. game.js turns page clicks
  * into lobby coordinates and calls lobby.poke(x, y).
  * The lobby doesn't make sounds itself: it calls onSound(name), and game.js
@@ -22,8 +22,9 @@
  * It reuses PALETTES, SPRITES, GLYPHS, seededRandom and shade from elevator.js.
  */
 
-// When the doors move, in seconds after the elevator arrives.
-const LOBBY_DOORS = { open: 0.45, opened: 1.15, close: 3.7, closed: 4.4 };
+// The lobby elevator's doors: how long after the ding they start opening,
+// and how long they take to slide open or shut (seconds).
+const LOBBY_DOORS = { afterDing: 0.45, slide: 0.7 };
 
 // Each zone's surprise: the sound it plays and how long it lasts (seconds).
 // `width` is the lobby's width in game pixels, for things that cross the room.
@@ -82,7 +83,9 @@ function createLobby(canvas, { onSound } = {}) {
   let time = 0;
   let running = false;
   let lastFrame = 0;
-  let arrivedAt = -100;          // when the elevator last arrived (in `time`)
+  let doorPos = 0;               // how far open the doors are: 0 = shut, 1 = open
+  let doorGoal = 0;              // where they're heading: 0 or 1
+  let openAt = Infinity;         // when to start opening (just after a ding)
   let feature = null;            // the zone's surprise, while it's happening: { start, length }
   let nextFeature = Infinity;    // when the next surprise is due
 
@@ -90,14 +93,20 @@ function createLobby(canvas, { onSound } = {}) {
   const smooth = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
 
   // How far open the elevator doors are: 0 = shut, 1 = wide open.
-  function doorsOpen() {
-    const t = time - arrivedAt;
-    const D = LOBBY_DOORS;
-    if (t < D.open || t >= D.closed) return 0;
-    if (t < D.opened) return smooth((t - D.open) / (D.opened - D.open));
-    if (t < D.close) return 1;
-    return 1 - smooth((t - D.close) / (D.closed - D.close));
+  const doorsOpen = () => smooth(doorPos);
+
+  // Ding, then the doors slide open, and they stay open.
+  function openDoors() {
+    sound('ding');
+    openAt = time + LOBBY_DOORS.afterDing;
   }
+  function closeDoors() {
+    openAt = Infinity;
+    if (doorGoal === 0 && doorPos === 0) return;
+    doorGoal = 0;
+    sound('doorClose');
+  }
+  const doorsOpenOrOpening = () => doorGoal === 1 || openAt !== Infinity;
 
   // Seconds since the zone's surprise started, or -1 if nothing is happening.
   const featureTime = () => (feature ? time - feature.start : -1);
@@ -864,9 +873,13 @@ function createLobby(canvas, { onSound } = {}) {
 
   // Sounds and surprises that are due between the last frame and this one.
   function events(before) {
-    const crossed = (at) => before < at && time >= at;
-    if (crossed(arrivedAt + LOBBY_DOORS.open)) sound('doorOpen');
-    if (crossed(arrivedAt + LOBBY_DOORS.close)) sound('doorClose');
+    if (time >= openAt) {
+      openAt = Infinity;
+      doorGoal = 1;
+      sound('doorOpen');
+    }
+    const step = (time - before) / LOBBY_DOORS.slide;
+    doorPos = doorGoal ? Math.min(1, doorPos + step) : Math.max(0, doorPos - step);
     if (feature && time - feature.start > feature.length) feature = null;
     if (!feature && time >= nextFeature) startFeature();
   }
@@ -875,7 +888,7 @@ function createLobby(canvas, { onSound } = {}) {
     if (!running) return;
     // ~12 frames a second is plenty for 8-bit, but moving doors and
     // surprises get ~25 so they glide instead of jumping.
-    const busy = feature || (time - arrivedAt < LOBBY_DOORS.closed);
+    const busy = feature || openAt !== Infinity || doorPos !== doorGoal;
     if (now - lastFrame > (busy ? 38 : 80)) {
       const before = time;
       time += Math.min(0.2, (now - lastFrame) / 1000);
@@ -921,28 +934,29 @@ function createLobby(canvas, { onSound } = {}) {
     poke(x, y) {
       const what = this.hotspotAt(x, y);
       if (what === 'button') {
-        pressedAt = time;
-        const t = time - arrivedAt;
-        if (t >= LOBBY_DOORS.opened && t < LOBBY_DOORS.close) { // open: close them now
-          arrivedAt = time - LOBBY_DOORS.close;
-          sound('doorClose');
-        } else if (t >= LOBBY_DOORS.closed) { // shut: call the elevator again
-          arrivedAt = time;
-          sound('ding');
-        } // (while the doors are moving, the press just lights the button)
+        this.toggleDoors();
       } else if (what === 'feature' && !feature) {
         startFeature();
       }
       if (what && W && H) draw();
       return Boolean(what);
     },
-    // The elevator arrives: ding, doors open, doors close. The zone's first
-    // surprise comes a couple of seconds after that.
+    // Open the doors if they're shut, shut them if they're open
+    // (the call button and the UPBEAT logo both do this).
+    toggleDoors() {
+      pressedAt = time;
+      if (doorsOpenOrOpening()) closeDoors();
+      else openDoors();
+      if (W && H) draw();
+    },
+    // You've just walked in: the elevator arrives with a ding and its doors
+    // open and stay open. The zone's first surprise comes soon after.
     arrive() {
-      arrivedAt = time;
+      doorPos = 0;
+      doorGoal = 0;
       feature = null;
-      nextFeature = time + LOBBY_DOORS.closed + 2;
-      sound('ding');
+      nextFeature = time + 3.5;
+      openDoors();
       if (W && H) draw();
     },
   };

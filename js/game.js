@@ -775,7 +775,7 @@
     lobby.setTier(tier);
     layoutLobby();
     lobby.start();
-    lobby.arrive(); // ding! the doors open to greet you
+    lobby.arrive(); // ding! the doors open to greet you, and stay open
     updateTitle();
   }
 
@@ -828,6 +828,8 @@
   // ---------- leaving a ride early (UPBEAT logo) ----------
   function onLogoClick(event) {
     event.preventDefault();
+    // Already in the lobby? Then the logo works the elevator doors, like the call button.
+    if (!$('screen-title').hidden) { Sfx.init(); lobby.toggleDoors(); return; }
     const midRide = state.inRide && $('screen-final').hidden && $('screen-title').hidden;
     if (!midRide) { goHome(); return; }
     const leavingDaily = state.mode === 'daily' && store.get(`daily.${state.dayKey}`, null);
