@@ -7,9 +7,31 @@
  * config.js). game.js picks the look from your most recent daily ride:
  * climb higher and your lobby gets renovated.
  *
+ * Every time you walk into the lobby the elevator arrives: a ding, the doors
+ * slide open, and a moment later they close again. Then, every so often,
+ * something happens that fits the zone (see FEATURES below): a rat scurries
+ * through the condemned lobby, the Grand Hotel's piano plays a waltz…
+ * The lobby doesn't make sounds itself: it calls onSound(name), and game.js
+ * passes that on to sound.js.
+ *
  * Like elevator.js, it draws tiny pixels and lets CSS scale them up.
  * It reuses PALETTES, SPRITES, GLYPHS and seededRandom from elevator.js.
  */
+
+// When the doors move, in seconds after the elevator arrives.
+const LOBBY_DOORS = { open: 0.45, opened: 1.15, close: 3.7, closed: 4.4 };
+
+// Each zone's surprise: the sound it plays and how long it lasts (seconds).
+// `width` is the lobby's width in game pixels, for things that cross the room.
+const FEATURES = [
+  { sound: 'rat', length: (width) => (width + 30) / 50 },        // a rat scurries across
+  { sound: 'phone', length: () => 3.2 },                          // the desk phone rings
+  { sound: 'piano', length: () => 5.8 },                          // the piano plays a waltz
+  { sound: 'helicopter', length: (width) => (width + 60) / 55 },  // a helicopter flies past the windows
+  { sound: 'champagne', length: () => 3.6 },                      // a bottle of champagne pops
+  { sound: 'robot', length: () => 2.6 },                          // the robot receptionist chirps
+  { sound: 'harp', length: () => 3.6 },                           // a harp and rising sparkles
+];
 
 // Extra colours the lobby needs on top of each zone's palette.
 const LOBBY_LOOK = [
@@ -46,7 +68,7 @@ function signWidth(text) {
   return [...text].reduce((w, ch) => w + (SIGN_GLYPHS[ch] || SIGN_GLYPHS[' '])[0].length + 1, 0) - 1;
 }
 
-function createLobby(canvas) {
+function createLobby(canvas, { onSound } = {}) {
   const ctx = canvas.getContext('2d');
   let W = 0;
   let H = 0;
@@ -56,6 +78,25 @@ function createLobby(canvas) {
   let time = 0;
   let running = false;
   let lastFrame = 0;
+  let arrivedAt = -100;          // when the elevator last arrived (in `time`)
+  let feature = null;            // the zone's surprise, while it's happening: { start, length }
+  let nextFeature = Infinity;    // when the next surprise is due
+
+  const sound = (name, data) => { if (onSound) onSound(name, tier, data); };
+  const smooth = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
+
+  // How far open the elevator doors are: 0 = shut, 1 = wide open.
+  function doorsOpen() {
+    const t = time - arrivedAt;
+    const D = LOBBY_DOORS;
+    if (t < D.open || t >= D.closed) return 0;
+    if (t < D.opened) return smooth((t - D.open) / (D.opened - D.open));
+    if (t < D.close) return 1;
+    return 1 - smooth((t - D.close) / (D.closed - D.close));
+  }
+
+  // Seconds since the zone's surprise started, or -1 if nothing is happening.
+  const featureTime = () => (feature ? time - feature.start : -1);
 
   // ---------- drawing helpers ----------
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -72,6 +113,10 @@ function createLobby(canvas) {
     }
   }
   const onFloor = (name, x, fy) => sprite(name, x, fy - SPRITES[name].rows.length);
+  // A sprite drawn in a single colour (a gold music note, say)
+  function silhouette(name, x, y, color) {
+    SPRITES[name].rows.forEach((row, r) => [...row].forEach((ch, c) => { if (ch !== '.') rect(x + c, y + r, 1, 1, color); }));
+  }
   function disc(cx, cy, r, color) {
     for (let dy = -r; dy <= r; dy++) {
       const half = Math.floor(Math.sqrt(r * r - dy * dy));
@@ -190,6 +235,15 @@ function createLobby(canvas) {
       const cloudX = wx + ((time * 3 + x) % 34);
       rect(cloudX, top + 8, 8, 2, '#ffffff');
       rect(cloudX + 2, top + 7, 4, 1, '#ffffff');
+      const ft = featureTime();
+      if (ft >= 0) { // the helicopter, seen only through the glass
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(wx, top + 2, 40, wh);
+        ctx.clip();
+        helicopter(Math.round(-24 + ft * 55), Math.max(top + 6, floorY - 46) + Math.round(Math.sin(ft * 3)));
+        ctx.restore();
+      }
       rect(x, top + 2, 1, wh, P.trim);
       rect(wx, top + 2, 40, 1, P.trim);
     } else if (tier === 4) { // tall night window
@@ -430,11 +484,32 @@ function createLobby(canvas) {
   }
 
   // ---------- the elevator, the sign and the front desk ----------
-  function elevatorDoors(cx, floorY, doorW, doorH) {
+  // The frame around the doors (and, up in the Spirit Realm, its glow).
+  function doorFrame(x, y, doorW, doorH) {
     const P = PALETTES[tier];
-    const x = cx - doorW / 2;
-    const y = floorY - doorH;
+    if (tier === 6) {
+      ctx.globalAlpha = 0.3 + 0.1 * Math.sin(time * 2);
+      rect(x - 6, y - 6, doorW + 12, doorH + 6, P.trim);
+      ctx.globalAlpha = 1;
+    }
     rect(x - 3, y - 3, doorW + 6, doorH + 3, tier === 0 ? '#5e5142' : P.trim);
+    if (tier === 5) {
+      rect(x - 4, y - 4, 1, doorH + 4, P.trim);
+      rect(x + doorW + 3, y - 4, 1, doorH + 4, P.trim);
+    }
+    if (tier === 6) {
+      for (let i = 0; i < 6; i++) { // drifting sparkles
+        const sy = y + doorH - ((time * 8 + i * 9) % doorH);
+        const sx = i % 2 ? x - 5 : x + doorW + 4;
+        rect(sx, sy, 1, 1, '#ffffff');
+      }
+    }
+  }
+
+  // The doors themselves, shut. When they open, this is drawn twice, once
+  // for each half, slid apart (see elevatorDoors).
+  function doorFace(x, y, doorW, doorH, cx) {
+    const P = PALETTES[tier];
     rect(x, y, doorW, doorH, P.carHi);
     rect(cx, y, 1, doorH, P.carDark);
     if (tier === 0) {
@@ -459,20 +534,69 @@ function createLobby(canvas) {
         rect(x + 3 + i * (doorW - 6) / 4, y + 4 + (i % 2) * 10, 1, 1, on ? '#ffffff' : P.car);
       }
     } else if (tier === 5) {
-      rect(x - 4, y - 4, 1, doorH + 4, P.trim);
-      rect(x + doorW + 3, y - 4, 1, doorH + 4, P.trim);
       rect(x + 2, y + doorH / 2, doorW - 4, 1, '#ff3ad0');
-    } else { // spirit doors: a soft glow and drifting sparkles
-      ctx.globalAlpha = 0.3 + 0.1 * Math.sin(time * 2);
-      rect(x - 6, y - 6, doorW + 12, doorH + 6, P.trim);
+    }
+  }
+
+  // A colour, darkened: shade('#c99a36', 0.5) is half as bright.
+  function shade(hex, amount) {
+    const n = parseInt(hex.slice(1), 16);
+    const ch = (v) => Math.round(v * amount).toString(16).padStart(2, '0');
+    return `#${ch(n >> 16)}${ch((n >> 8) & 255)}${ch(n & 255)}`;
+  }
+
+  // Inside the elevator car, seen when the doors open: a lit box with a
+  // handrail, darker than the doors so you can tell they've opened.
+  function carInside(x, y, doorW, doorH) {
+    const P = PALETTES[tier];
+    const base = tier === 6 ? '#c8b8ff' : P.car;
+    rect(x, y, doorW, doorH, shade(base, 0.45));                   // back wall
+    for (let px = x + 6; px < x + doorW - 5; px += 6) rect(px, y + 4, 1, doorH - 8, shade(base, 0.35)); // panels
+    rect(x, y, 3, doorH, shade(base, 0.3));                         // side walls
+    rect(x + doorW - 3, y, 3, doorH, shade(base, 0.3));
+    rect(x, y, doorW, 2, shade(base, 0.25));                        // ceiling
+    rect(x, y + doorH - 3, doorW, 3, shade(base, 0.6));             // the car's floor
+    rect(x + 3, y + Math.round(doorH * 0.55), doorW - 6, 1, P.trim); // handrail
+    const bulbOn = tier !== 0 || Math.sin(time * 23) > -0.6;        // the old car's bulb flickers
+    rect(x + 5, y + 2, doorW - 10, 1, bulbOn ? '#ffffff' : '#5a5030');
+    if (!bulbOn) return;
+    for (let row = 0; row < doorH - 5; row++) { // light fading down from the ceiling
+      ctx.globalAlpha = 0.3 * (1 - row / (doorH - 5));
+      rect(x + 3, y + 3 + row, doorW - 6, 1, P.light);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function elevatorDoors(cx, floorY, doorW, doorH) {
+    const P = PALETTES[tier];
+    const x = cx - doorW / 2;
+    const y = floorY - doorH;
+    doorFrame(x, y, doorW, doorH);
+    const open = doorsOpen();
+    if (open <= 0) {
+      doorFace(x, y, doorW, doorH, cx);
+    } else {
+      carInside(x, y, doorW, doorH);
+      // Light from the car spills onto the lobby floor.
+      ctx.globalAlpha = 0.16 * open;
+      for (let row = 0; row < 10; row++) {
+        const half = (doorW / 2) * open + row * 1.5;
+        rect(cx - half, floorY + row, half * 2, 1, P.light);
+      }
       ctx.globalAlpha = 1;
-      rect(x - 3, y - 3, doorW + 6, doorH + 3, P.trim);
-      rect(x, y, doorW, doorH, P.carHi);
-      rect(cx, y, 1, doorH, P.carDark);
-      for (let i = 0; i < 6; i++) {
-        const sy = y + doorH - ((time * 8 + i * 9) % doorH);
-        const sx = i % 2 ? x - 5 : x + doorW + 4;
-        rect(sx, sy, 1, 1, '#ffffff');
+      // Each half of the door slides sideways into the wall.
+      const shift = Math.round(open * doorW / 2);
+      for (const dir of [-1, 1]) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x, y, doorW, doorH);      // nothing shows outside the doorway...
+        ctx.clip();
+        ctx.translate(dir * shift, 0);
+        ctx.beginPath();
+        ctx.rect(dir < 0 ? x : cx, y, doorW / 2, doorH); // ...and each half keeps its own side
+        ctx.clip();
+        doorFace(x, y, doorW, doorH, cx);
+        ctx.restore();
       }
     }
 
@@ -514,11 +638,150 @@ function createLobby(canvas) {
     });
   }
 
+  // ---------- each zone's surprise ----------
+  // Sky Tower: a little red helicopter (only seen through the windows).
+  function helicopter(hx, hy) {
+    const blade = Math.floor(time * 20) % 2 ? 13 : 5;
+    rect(hx + 6 - Math.floor(blade / 2), hy, blade, 1, '#2a2a2a'); // spinning rotor
+    rect(hx + 6, hy + 1, 1, 1, '#2a2a2a');
+    rect(hx + 2, hy + 2, 8, 4, '#d84a3a');                          // cabin
+    rect(hx + 7, hy + 3, 3, 2, '#bfe6ff');                          // windscreen
+    rect(hx - 6, hy + 3, 8, 1, '#d84a3a');                          // tail
+    rect(hx - 7, hy + 2 + (Math.floor(time * 20) % 2), 1, 2, '#2a2a2a');
+    rect(hx + 3, hy + 6, 1, 1, '#2a2a2a');
+    rect(hx + 8, hy + 6, 1, 1, '#2a2a2a');
+    rect(hx + 1, hy + 7, 10, 1, '#2a2a2a');                         // skids
+  }
+
+  // Condemned Lobby: a big grey rat dashing along the floor.
+  const RAT = {
+    body: ['.......pp..', '..ggggggggg.', 'tggggggggKgn', '..ggggggggg.'],
+    legs: [['...g....g...', '.....g....g.'], ['....g....g..', '...g....g...']],
+    colors: { g: '#a8a8a8', t: '#d89090', p: '#ffb0b0', K: '#ff3030', n: '#ffb0b0' },
+  };
+  function runningRat(floorY) {
+    const ft = featureTime();
+    if (ft < 0) return;
+    const x = Math.round(-14 + ft * 50);
+    const step = Math.floor(ft * 14) % 2;
+    const rows = [...RAT.body, RAT.legs[step][0]];
+    const top = floorY - rows.length - step;
+    rows.forEach((row, r) => [...row].forEach((ch, c) => { if (ch !== '.') rect(x + c, top + r, 1, 1, RAT.colors[ch]); }));
+    ctx.globalAlpha = 0.5; // dust kicked up behind it
+    for (let i = 1; i <= 3; i++) rect(x - i * 3, floorY - 1 - ((i + step) % 2), 1, 1, '#8a7a66');
+    ctx.globalAlpha = 1;
+  }
+
+  // Grand Hotel: a grand piano that plays itself, notes drifting up.
+  function grandPiano(x, fy) {
+    const wood = '#140c0a';
+    for (let i = 0; i < 15; i++) rect(x - 9 + i, fy - 12 - Math.floor(i * 0.5), 1, Math.floor(i * 0.5) + 1, '#2a1a14'); // the raised lid
+    for (let i = 0; i < 15; i++) rect(x - 9 + i, fy - 12 - Math.floor(i * 0.5), 1, 1, '#4a3428');
+    rect(x - 11, fy - 11, 22, 4, wood);                            // body
+    rect(x + 8, fy - 12, 3, 1, wood);
+    rect(x - 11, fy - 7, 13, 2, '#f4efe0');                        // keys
+    for (const k of [1, 3, 6, 8, 10]) rect(x - 11 + k, fy - 7, 1, 1, wood);
+    rect(x - 10, fy - 5, 1, 5, wood);                              // legs
+    rect(x + 9, fy - 5, 1, 5, wood);
+    rect(x - 1, fy - 3, 1, 3, '#d6a83c');                          // pedals
+    rect(x - 9, fy - 3, 6, 1, '#7a1f2c');                          // bench
+    rect(x - 9, fy - 2, 1, 2, '#5a1520');
+    rect(x - 4, fy - 2, 1, 2, '#5a1520');
+    const ft = featureTime();
+    if (ft < 0 || ft > 5) return;
+    const beat = Math.floor(ft / 0.27);
+    for (let i = 0; i < 2; i++) rect(x - 11 + ((beat * 5 + i * 7) % 13), fy - 6, 1, 1, '#ffd98a'); // keys going down
+    for (let i = 0; i < 7; i++) {
+      const age = ft - i * 0.65;
+      if (age < 0 || age > 2) continue;
+      ctx.globalAlpha = 1 - age / 2;
+      silhouette('note', x - 8 + (i % 3) * 6 + Math.round(2 * Math.sin(age * 3 + i)), Math.round(fy - 20 - age * 9), '#ffd98a');
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // Walk-up Offices: the desk phone. It rings in two pairs of bursts.
+  function deskPhone(px, top) {
+    const ft = featureTime();
+    const ringing = ft >= 0 && [[0, 0.4], [0.6, 1], [2, 2.4], [2.6, 3]].some(([a, b]) => ft >= a && ft < b);
+    const jiggle = ringing ? Math.floor(time * 24) % 2 : 0;
+    rect(px, top - 3, 7, 3, '#2a2a2a');
+    rect(px + 2, top - 2, 3, 1, '#6a6a6a');
+    rect(px - 1, top - 4 - jiggle, 9, 1, '#1a1a1a');
+    rect(px - 1, top - 5 - jiggle, 2, 1, '#1a1a1a');
+    rect(px + 6, top - 5 - jiggle, 2, 1, '#1a1a1a');
+    if (ringing) {
+      for (const [dx, dy] of [[-3, -6], [-4, -4], [9, -6], [10, -4]]) rect(px + dx, top + dy, 1, 1, '#ffe08a');
+    }
+  }
+
+  // Penthouse Suites: champagne. The bottle shakes, the cork flies, glasses clink.
+  function champagne(x, top) {
+    const ft = featureTime();
+    const bx = x + 24 + (ft >= 0 && ft < 0.6 ? Math.floor(time * 30) % 2 : 0);
+    for (const gx of [x + 13, x + 18]) { // two flutes
+      rect(gx, top - 3, 1, 3, '#d8e8f0');
+      rect(gx - 1, top - 4, 3, 1, '#d8e8f0');
+      rect(gx - 1, top - 8, 3, 4, '#d8e8f0');
+      rect(gx - 1, top - 7, 3, 3, '#f0d060');
+    }
+    rect(bx, top - 8, 3, 8, '#1f4a2a');
+    rect(bx, top - 8, 1, 8, '#4f8a5a');
+    rect(bx + 1, top - 11, 1, 3, '#1f4a2a');
+    rect(bx, top - 5, 3, 2, '#f4efe0');
+    if (ft < 0 || ft < 0.6) { rect(bx + 1, top - 12, 1, 1, '#f0c040'); return; } // the cork, still in
+    const t = ft - 0.6;
+    if (t < 1.4) rect(bx + 1 + t * 22, top - 12 - 45 * t + 32 * t * t, 2, 1, '#c8a060'); // cork flying
+    if (t < 1) for (let i = 0; i < 6; i++) { // foam
+      rect(bx + 1 + ((i * 7 + Math.floor(time * 20)) % 3) - 1, top - 13 - ((i * 5 + Math.floor(time * 30)) % 5), 1, 1, '#ffffff');
+    }
+    for (let i = 0; i < 10; i++) { // bubbles rising from the glasses
+      const age = t - 0.2 - i * 0.22;
+      if (age < 0 || age > 1.2) continue;
+      rect(x + 12 + (i % 2) * 5 + (i % 3), top - 8 - age * 8, 1, 1, '#fff6c0');
+    }
+    if (ft > 2.3 && ft < 2.8) { // clink!
+      rect(x + 15, top - 11, 1, 3, '#ffffff');
+      rect(x + 14, top - 10, 3, 1, '#ffffff');
+    }
+  }
+
+  // Spirit Realm: sparkles drift up out of the clouds, all over the room.
+  function risingSparkles(floorY) {
+    const ft = featureTime();
+    if (ft < 0) return;
+    const colors = ['#b8fff0', '#ff9ad8', '#ffffff'];
+    for (let i = 0; i < 48; i++) {
+      const age = ft - (i * 0.37) % 1.6;
+      if (age < 0 || age > 2) continue;
+      ctx.globalAlpha = 1 - age / 2;
+      const sx = ((i * 61) % 97) / 97 * W + 3 * Math.sin(age * 2 + i);
+      const sy = floorY + 6 - age * 30;
+      rect(sx, sy, 1, 1, colors[i % 3]);
+      if (i % 2 === 0) { rect(sx - 1, sy, 3, 1, colors[i % 3]); rect(sx, sy - 1, 1, 3, colors[i % 3]); }
+    }
+    ctx.globalAlpha = 1;
+  }
+
   function frontDesk(x, floorY) {
     const P = PALETTES[tier];
     const body = ['#5a4632', '#8a6038', '#5a2a18', '#e2eaf0', '#1a0f24', '#0a0a1c', '#2a1a4a'][tier];
     const top = ['#6a5642', '#b0845a', '#d6a83c', '#aeb9c2', '#f0c040', '#00f0ff', '#b8fff0'][tier];
-    if (tier === 5) onFloor('robot', x + 12, floorY - 6); // the receptionist
+    if (tier === 5) { // the receptionist, who chirps hello now and then
+      const ft = featureTime();
+      const talking = ft >= 0 && ft < 2.4;
+      const hop = talking ? 4 + (Math.floor(ft * 7) % 2) * 2 : 0; // pops up from behind the desk
+      onFloor('robot', x + 12, floorY - 6 - hop);
+      if (talking) {
+        rect(x + 15, floorY - 16 - hop, 1, 1, ['#ff3ad0', '#00f0ff', '#ffd34d'][Math.floor(ft * 8) % 3]); // antenna
+        rect(x + 19, floorY - 28, 13, 7, '#e8eef8');                // speech bubble
+        rect(x + 20, floorY - 21, 2, 1, '#e8eef8');
+        rect(x + 19, floorY - 20, 1, 1, '#e8eef8');
+        for (let i = 0; i < 5; i++) {
+          if ((Math.floor(ft * 6) + i * 3) % 4) rect(x + 21 + i * 2, floorY - 26 + (i % 2) * 2, 1, 1, '#00a8c0');
+        }
+      }
+    }
     if (tier === 6) { // a ghostly receptionist
       ctx.globalAlpha = 0.85;
       sprite('ghost', x + 13, floorY - 19 + Math.round(Math.sin(time * 2)));
@@ -527,10 +790,10 @@ function createLobby(canvas) {
     rect(x, floorY - 12, 32, 12, body);
     rect(x - 1, floorY - 13, 34, 2, top);
     if (tier === 0) { rect(x + 6, floorY - 9, 4, 1, '#3a2a1a'); rect(x + 20, floorY - 6, 6, 1, '#3a2a1a'); }
-    if (tier === 1) { rect(x + 20, floorY - 20, 9, 7, '#d8d0b8'); rect(x + 21, floorY - 19, 7, 5, '#3a6a4a'); }
+    if (tier === 1) { rect(x + 20, floorY - 20, 9, 7, '#d8d0b8'); rect(x + 21, floorY - 19, 7, 5, '#3a6a4a'); deskPhone(x + 5, floorY - 13); }
     if (tier === 2) { rect(x + 24, floorY - 15, 3, 2, P.trim); rect(x + 25, floorY - 16, 1, 1, P.trim); rect(x + 2, floorY - 9, 28, 1, P.trim); }
     if (tier === 3) { rect(x + 18, floorY - 21, 10, 8, '#1a1f26'); rect(x + 19, floorY - 20, 8, 6, '#5fd0ff'); }
-    if (tier === 4) { rect(x + 4, floorY - 21, 1, 8, P.trim); rect(x + 2, floorY - 23, 5, 3, '#fff2c0'); }
+    if (tier === 4) { rect(x + 4, floorY - 21, 1, 8, P.trim); rect(x + 2, floorY - 23, 5, 3, '#fff2c0'); champagne(x, floorY - 13); }
     if (tier === 5) rect(x + 2, floorY - 5, 28, 1, '#ff3ad0');
     if (tier === 6) { disc(x + 6, floorY - 16, 2, '#b8fff0'); rect(x + 5, floorY - 17, 1, 1, '#ffffff'); } // crystal ball
   }
@@ -568,17 +831,40 @@ function createLobby(canvas) {
       if (k !== 0 && (bx < keepClearL - 16 || bx > keepClearR + 16)) floorItem(bx, floorY, Math.abs(k) + (k < 0 ? 1 : 0));
     }
 
+    if (tier === 6) risingSparkles(floorY);
     elevatorDoors(cx, floorY, doorW, doorH);
     lobbySign(cx, floorY - doorH);
-    floorItem(cx - doorW / 2 - 18, floorY, tier >= 5 ? 1 : 0); // something beside the elevator
+    // Something beside the elevator: in the Grand Hotel, the piano.
+    if (tier === 2) grandPiano(cx - doorW / 2 - 18, floorY);
+    else floorItem(cx - doorW / 2 - 18, floorY, tier >= 5 ? 1 : 0);
+    if (tier === 0) runningRat(floorY);
     frontDesk(cx + doorW / 2 + 14, floorY);
+  }
+
+  // Sounds and surprises that are due between the last frame and this one.
+  function events(before) {
+    const crossed = (at) => before < at && time >= at;
+    if (crossed(arrivedAt + LOBBY_DOORS.open)) sound('doorOpen');
+    if (crossed(arrivedAt + LOBBY_DOORS.close)) sound('doorClose');
+    if (feature && time - feature.start > feature.length) feature = null;
+    if (!feature && time >= nextFeature) {
+      const f = FEATURES[tier];
+      feature = { start: time, length: f.length(W) };
+      sound(f.sound, feature.length);
+      nextFeature = time + feature.length + 14 + Math.random() * 10; // then again in 14–24 seconds
+    }
   }
 
   function frame(now) {
     if (!running) return;
-    if (now - lastFrame > 80) { // ~12 frames a second is plenty for 8-bit
+    // ~12 frames a second is plenty for 8-bit, but moving doors and
+    // surprises get ~25 so they glide instead of jumping.
+    const busy = feature || (time - arrivedAt < LOBBY_DOORS.closed);
+    if (now - lastFrame > (busy ? 38 : 80)) {
+      const before = time;
       time += Math.min(0.2, (now - lastFrame) / 1000);
       lastFrame = now;
+      events(before);
       if (W && H) draw();
     }
     requestAnimationFrame(frame);
@@ -610,5 +896,14 @@ function createLobby(canvas) {
       requestAnimationFrame(frame);
     },
     stop() { running = false; },
+    // The elevator arrives: ding, doors open, doors close. The zone's first
+    // surprise comes a couple of seconds after that.
+    arrive() {
+      arrivedAt = time;
+      feature = null;
+      nextFeature = time + LOBBY_DOORS.closed + 2;
+      sound('ding');
+      if (W && H) draw();
+    },
   };
 }

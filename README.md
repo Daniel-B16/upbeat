@@ -40,6 +40,8 @@ Click the **UPBEAT** logo any time to return to the lobby (mid-ride, it asks fir
 
 The title screen is a hotel lobby, and it has seven looks, one for each zone of the building, from a condemned lobby with a rusty cage elevator, through an orbital space station, up to the Spirit Realm. Which one you get depends on how high your most recent daily ride climbed, so a great daily earns you a renovation.
 
+Each time you walk in, the elevator dings and its doors slide open to greet you. Hang around and each lobby has its own surprise: a rat scurries through the condemned lobby, the office phone rings (nobody answers), the Grand Hotel's piano plays a waltz by itself, a helicopter flies past the Sky Tower's windows, champagne pops in the Penthouse, the Orbital Deck's robot receptionist chirps hello, and a harp sends sparkles drifting up through the Spirit Realm. (Browsers stay silent until you click or press a key, so the very first ding after opening the page may be quiet.)
+
 ## Play it on your computer
 
 1. Download this folder (on GitHub: the green **Code** button, then **Download ZIP**, then unzip it).
@@ -61,9 +63,9 @@ Plain HTML, CSS and JavaScript. No frameworks and no build step, so every line y
 | `js/daily.js` | Picks the same five songs for everyone each day (and today's placeholder average), with no server |
 | `js/match.js` | Decides if a guess is right (typos, "the", accents, years, lists of names) |
 | `js/itunes.js` | Finds each song's 30-second preview with Apple's free iTunes Search API |
-| `js/sound.js` | Chiptune sound effects made in code, with no audio files |
+| `js/sound.js` | Chiptune sound effects made in code, with no audio files (dings, doors, the lobby piano…) |
 | `js/elevator.js` | Draws the building and the elevator on a tiny 144×192 canvas |
-| `js/lobby.js` | Draws the hotel lobby behind the title screen, in seven styles |
+| `js/lobby.js` | Draws the hotel lobby behind the title screen, in seven styles, with the arriving elevator and each lobby's surprise |
 | `js/compare.js` | The two-elevator "you vs. today's average" animation after a daily ride |
 | `js/game.js` | Runs the game: rounds, the timer, the board, and the screens |
 | `tests/match.test.js` | Automatic checks for the guess logic and the song data |

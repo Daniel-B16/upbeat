@@ -51,7 +51,9 @@
     onPass: onFloorPass,
     onArrive: onFloorArrive,
   });
-  const lobby = createLobby($('lobbyCanvas'));
+  const lobby = createLobby($('lobbyCanvas'), {
+    onSound: (name, tier, data) => Sfx.lobby(name, tier, data),
+  });
   const compare = createCompare($('compareCanvas'));
 
   // ---------- small helpers ----------
@@ -740,6 +742,7 @@
     lobby.setTier(tier);
     layoutLobby();
     lobby.start();
+    lobby.arrive(); // ding! the doors open to greet you
     updateTitle();
   }
 
@@ -747,6 +750,7 @@
     if (!document.body.classList.contains('in-lobby')) return;
     document.body.classList.remove('in-lobby');
     lobby.stop();
+    Sfx.hush('lobby'); // stop the piano (or the phone…) mid-tune
     applyTier(state.tier);
   }
 
@@ -887,6 +891,10 @@
 
   // ---------- wire up the buttons ----------
   function init() {
+    // Browsers keep a page silent until you click or press a key.
+    // Unlock sound on the first one, wherever it is, so the lobby can play.
+    document.addEventListener('pointerdown', Sfx.init);
+    document.addEventListener('keydown', Sfx.init);
     setupSettings();
     sizeScene();
     showScreen('title');
