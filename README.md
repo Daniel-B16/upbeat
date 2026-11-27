@@ -2,7 +2,7 @@
 
 **Guess the song. Ride the elevator.**
 
-A pop song plays for 30 seconds. Type anything you know about it (the artist, the title, the year, who wrote it), one guess at a time. Every right answer sends the elevator up. You start in a condemned lobby with flickering bulbs; know enough and you'll ride past the Orbital Deck into the Spirit Realm.
+A hit song plays for 30 seconds. Type anything you know about it (the artist, the title, the year, who wrote it), one guess at a time. Every right answer sends the elevator up. You start in a condemned lobby with flickering bulbs; know enough and you'll ride past the Orbital Deck into the Spirit Realm.
 
 | Guess | Floors |
 |---|---|
@@ -10,12 +10,12 @@ A pop song plays for 30 seconds. Type anything you know about it (the artist, th
 | Featured artist | 3 |
 | Song title | 4 |
 | Album | 5 |
-| Sub-genre | 5 |
+| Genre ("pop" counts, and so does "dance-pop") | 5 |
 | Release year (one try per song) | 6 exact · 3 if off by 1 · 1 if off by 2 |
 | Each songwriter or producer | 7 |
 | Every fact on a song | +5 bonus |
 
-Three wrong guesses and the doors close. Five songs per ride.
+Three wrong guesses and the doors close. Five songs per ride, drawn from 1,030 songs: 30 written by hand, plus 1,000 of the biggest hits from Billboard's year-end charts, mostly from 2000 to today, with only the most famous from the '80s and '90s.
 
 | Zone | Starts at floor |
 |---|---|
@@ -56,7 +56,8 @@ Plain HTML, CSS and JavaScript. No frameworks and no build step, so every line y
 | `index.html` | The page: every screen (title, round, summary, final) and the order the scripts load in |
 | `css/style.css` | The 8-bit look, plus seven colour themes that switch as you climb |
 | `js/config.js` | **Start here.** Rounds, timer, point values, and the building's zones |
-| `js/songs.js` | The song pool and every guessable fact |
+| `js/songs.js` | The 30 hand-made songs, and what each guessable fact means |
+| `js/songs-charts.js` | The 1,000 chart hits, generated from Wikipedia (don't edit by hand) |
 | `js/daily.js` | Picks the same five songs for everyone each day (and today's placeholder average), with no server |
 | `js/match.js` | Decides if a guess is right (typos, "the", accents, years, lists of names) |
 | `js/itunes.js` | Finds each song's 30-second preview with Apple's free iTunes Search API |
@@ -67,6 +68,7 @@ Plain HTML, CSS and JavaScript. No frameworks and no build step, so every line y
 | `js/game.js` | Runs the game: rounds, the timer, the board, and the screens |
 | `tests/match.test.js` | Automatic checks for the guess logic and the song data |
 | `tests/daily.test.js` | Automatic checks for the daily song picker |
+| `tools/` | The scripts that collected the chart hits (see `tools/README.md`) |
 
 ### Follow one round through the code
 
@@ -102,15 +104,15 @@ This repo can be hosted on **GitHub Pages**: on GitHub, open **Settings → Page
 
 The 30-second previews come from Apple's iTunes Search API. That's fine for building and testing, but Apple's terms say previews are meant to promote music sales, not to power entertainment. Before a real public launch, Upbeat needs a properly licensed music source. This is the biggest non-code task on the road to launch.
 
-The song facts in `js/songs.js` were compiled from memory and should be double-checked before launch too.
+The song facts come from Wikipedia (the 30 hand-made songs were checked against it too), which is usually right but not always.
 
 ## Ideas for later
 
-- More genres (hip-hop, rock, country), each with its own building
+- A building for each genre (hip-hop, rock, country…)
 - Hints that cost floors
 - A leaderboard (this needs a small server)
 - Doors that slide open between songs
 
 ## Credits
 
-Song previews provided courtesy of iTunes. Pixel font: [Press Start 2P](https://fonts.google.com/specimen/Press+Start+2P) by CodeMan38 (SIL Open Font License). 
+Song previews provided courtesy of iTunes. Chart hits and song facts from [Wikipedia](https://en.wikipedia.org) (CC BY-SA) and [Wikidata](https://www.wikidata.org). Pixel font: [Press Start 2P](https://fonts.google.com/specimen/Press+Start+2P) by CodeMan38 (SIL Open Font License). 

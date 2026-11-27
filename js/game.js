@@ -16,10 +16,10 @@
 
   const $ = (id) => document.getElementById(id);
   const SCREENS = ['title', 'loading', 'round', 'summary', 'compare', 'final'];
-  const CATEGORY_ORDER = ['artist', 'featured', 'title', 'album', 'year', 'subgenre', 'credit'];
+  const CATEGORY_ORDER = ['artist', 'featured', 'title', 'album', 'year', 'genre', 'credit'];
   const CATEGORY_NAMES = {
     artist: 'Artist', featured: 'Featuring', title: 'Song', album: 'Album',
-    year: 'Year', subgenre: 'Sub-genre', credit: 'Writers & producers',
+    year: 'Year', genre: 'Genre', credit: 'Writers & producers',
   };
   // A silent sound, played on the Start click so phones allow music later.
   const SILENT_WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
@@ -401,8 +401,6 @@
       setFeedback('You already got that one!', 'info');
     } else if (result.yearAlreadyUsed) {
       setFeedback('You only get one year guess per song.', 'info');
-    } else if (result.popHint) {
-      setFeedback('Everything here is pop! Try a sub-genre, like “synth-pop”.', 'info');
     } else if (result.strike) {
       setFeedback(`BZZT! “${guess}” isn’t on the board. Strike ${round.strikes}/${CONFIG.maxStrikes}`, 'bad');
     }
@@ -508,7 +506,7 @@
     const art = $('sumArt');
     art.hidden = !round.preview.artwork;
     art.src = round.preview.artwork || '';
-    art.alt = `${round.song.album} cover art`;
+    art.alt = `${round.song.album || round.song.title} cover art`;
     $('sumTitle').textContent = round.song.title;
     $('sumArtist').textContent = artistLine(round.song);
     $('sumFloors').textContent = `+${round.floors} floors · now on floor ${floorLabel(state.floor)}`;

@@ -20,7 +20,7 @@ const FLOORS = {
   featured: 3,
   title: 4,
   album: 5,
-  subgenre: 5,
+  genre: 5,
   credit: 7,      // each songwriter or producer you name
   yearExact: 6,   // you only get ONE year guess per song
   yearOff1: 3,

@@ -7,8 +7,8 @@
  * shuffle, same songs. A new day starts at midnight in the player's own
  * time zone, like Wordle.
  *
- * The songs are dealt out in "cycles": with 30 songs and 5 per day, every
- * song is used once over 6 days before anything repeats.
+ * The songs are dealt out in "cycles": with 1,030 songs and 5 per day, every
+ * song is used once over 206 days before anything repeats.
  */
 const Daily = (() => {
   const FIRST_DAY = '2026-11-26'; // Daily ride #1
@@ -62,18 +62,28 @@ const Daily = (() => {
   }
 
   /*
+   * The song pool grew on this day: the 30 hand-made songs were joined by
+   * 1,000 chart hits. Earlier rides keep using only the original 30, so a ride
+   * that already happened (or is happening today) never changes its songs.
+   * Chart hits are the songs with a `billboard` field.
+   */
+  const BIG_POOL_DAY = '2026-11-28';
+
+  /*
    * All songs, reordered for the given day. The first `perDay` are that day's
    * ride; the rest follow as backups in case a preview won't load.
    */
   function songOrder(key, songs, perDay = 5) {
+    const bigPool = key >= BIG_POOL_DAY; // "YYYY-MM-DD" text sorts like dates
+    const pool = bigPool ? songs : songs.filter((s) => !s.billboard);
     // Sort by id first, so the order in songs.js doesn't matter.
-    const ids = songs.map((s) => s.id).sort();
+    const ids = pool.map((s) => s.id).sort();
     const daysPerCycle = Math.max(1, Math.floor(ids.length / perDay));
-    const index = dayNumber(key) - 1;
+    const index = bigPool ? toDays(key) - toDays(BIG_POOL_DAY) : dayNumber(key) - 1;
     const cycle = Math.floor(index / daysPerCycle);
     const slot = ((index % daysPerCycle) + daysPerCycle) % daysPerCycle;
 
-    const random = randomFrom(hash(`upbeat-cycle-${cycle}`));
+    const random = randomFrom(hash(`${bigPool ? 'upbeat-big' : 'upbeat'}-cycle-${cycle}`));
     for (let i = ids.length - 1; i > 0; i--) {
       const j = Math.floor(random() * (i + 1));
       [ids[i], ids[j]] = [ids[j], ids[i]];
@@ -81,7 +91,7 @@ const Daily = (() => {
 
     const start = slot * perDay;
     const ordered = ids.slice(start).concat(ids.slice(0, start));
-    const byId = new Map(songs.map((s) => [s.id, s]));
+    const byId = new Map(pool.map((s) => [s.id, s]));
     return ordered.map((id) => byId.get(id));
   }
 
@@ -106,7 +116,7 @@ const Daily = (() => {
     return h > 0 ? `${h}h ${m}m` : `${m}m`;
   }
 
-  return { FIRST_DAY, dateKey, dayNumber, shiftKey, songOrder, averageFloor, timeUntilNext };
+  return { FIRST_DAY, BIG_POOL_DAY, dateKey, dayNumber, shiftKey, songOrder, averageFloor, timeUntilNext };
 })();
 
 if (typeof module !== 'undefined' && module.exports) {

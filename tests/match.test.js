@@ -8,7 +8,9 @@ const assert = require('node:assert/strict');
 // The game files expect CONFIG, FLOORS, etc. to be globals (like in the browser).
 Object.assign(globalThis, require('../js/config.js'));
 const { SONGS } = require('../js/songs.js');
+const { CHART_SONGS } = require('../js/songs-charts.js');
 const M = require('../js/match.js');
+const ALL = [...SONGS, ...CHART_SONGS];
 
 let passed = 0;
 let failed = 0;
@@ -22,7 +24,7 @@ function test(name, fn) {
   }
 }
 
-const song = (id) => SONGS.find((s) => s.id === id);
+const song = (id) => ALL.find((s) => s.id === id);
 function newRound(id) {
   const s = song(id);
   return { song: s, slots: M.buildSlots(s), revealed: new Set(), yearUsed: false };
@@ -72,8 +74,49 @@ test('Shake It Off: artist, album "1989", year and credits', () => {
   assert.equal(y.year.floors, FLOORS.yearExact);
   assert.ok(guess(r, '2015').yearAlreadyUsed, 'only one year guess per song');
   assert.equal(guess(r, 'Martin').hits.length, 1, 'surname alone works for credits');
-  assert.equal(guess(r, 'dance pop').hits[0], 'subgenre');
-  assert.ok(guess(r, 'pop').popHint);
+  assert.deepEqual(guess(r, 'dance pop').hits, ['genre']);
+  assert.ok(guess(r, 'pop').already, '"pop" is the same genre slot');
+});
+
+// ---------- genres ----------
+test('a broad genre counts: "pop" for a dance-pop song', () => {
+  const r = newRound('shake-it-off');
+  assert.deepEqual(guess(r, 'pop').hits, ['genre']);
+});
+
+test('broad genres cover the usual ways of saying them', () => {
+  const has = (genres, answer) => M.genreAnswers(genres).some((a) => M.isMatch(answer, a));
+  assert.ok(has(['Contemporary R&B'], 'R&B'));
+  assert.ok(has(['Contemporary R&B'], 'rnb'));
+  assert.ok(has(['Trap'], 'hip hop'));
+  assert.ok(has(['Pop rap'], 'rap'));
+  assert.ok(has(['Pop rap'], 'Hip-Hop'));
+  assert.ok(has(['Country pop'], 'country'));
+  assert.ok(has(['Tropical house'], 'EDM'));
+  assert.ok(has(['Reggaeton'], 'latin'));
+  assert.ok(has(['Pop punk'], 'rock'));
+});
+
+test('a broad genre is dropped when it sounds like another answer', () => {
+  const s = { id: 'x', title: 'Cake', artists: [{ name: 'DNCE' }], year: 2015, genres: ['Disco-pop'], credits: [] };
+  const genre = M.buildSlots(s).find((slot) => slot.cat === 'genre');
+  assert.ok(genre.answers.includes('Pop'));
+  assert.ok(!genre.answers.includes('Dance'), '"Dance" would also match DNCE');
+});
+
+test('broad genres do not overreach', () => {
+  const has = (genres, answer) => M.genreAnswers(genres).some((a) => M.isMatch(answer, a));
+  assert.ok(!has(['Reggaeton'], 'reggae'), 'reggaeton is not reggae');
+  assert.ok(!has(['Dancehall'], 'dance'), 'dancehall is not dance');
+  assert.ok(!has(['R&B'], 'blues'), 'rhythm and blues is not blues');
+  assert.ok(!has(['Hip hop'], 'pop'), 'hip hop is not pop');
+  assert.ok(!has(['Soft rock'], 'pop'));
+});
+
+test('a song without an album or genres has no slot for them', () => {
+  const s = { id: 'x', title: 'Song', artists: [{ name: 'Someone' }], year: 2001, genres: [], credits: [] };
+  const cats = M.buildSlots(s).map((slot) => slot.cat);
+  assert.deepEqual(cats, ['artist', 'title', 'year']);
 });
 
 test('Taylor Swift is not a guessable credit on her own song', () => {
@@ -127,29 +170,57 @@ test('duos: "Bloodshy & Avant" finds both producers', () => {
 // ---------- song data sanity checks ----------
 test('every song has the required fields', () => {
   const ids = new Set();
-  for (const s of SONGS) {
+  const tracks = new Set();
+  for (const s of ALL) {
     const where = `song "${s.id}"`;
     assert.ok(s.id && !ids.has(s.id), `${where}: missing or duplicate id`);
     ids.add(s.id);
+    assert.ok(Number.isInteger(s.itunesId) && !tracks.has(s.itunesId), `${where}: missing or duplicate itunesId`);
+    tracks.add(s.itunesId);
     assert.ok(s.title, `${where}: no title`);
     assert.ok(s.artists && s.artists.length, `${where}: no artists`);
-    assert.ok(s.album, `${where}: no album`);
-    assert.ok(Number.isInteger(s.year) && s.year > 1900, `${where}: bad year`);
-    assert.ok(s.subgenres && s.subgenres.length, `${where}: no subgenres`);
-    assert.ok(s.credits && s.credits.length, `${where}: no credits`);
-    for (const c of s.credits) assert.ok(c.roles && c.roles.length, `${where}: credit ${c.name} has no roles`);
+    for (const a of [...s.artists, ...(s.featured || [])]) assert.ok(a.name, `${where}: an artist has no name`);
+    assert.ok(Number.isInteger(s.year) && s.year >= 1950 && s.year <= 2026, `${where}: bad year ${s.year}`);
+    assert.ok(Array.isArray(s.genres), `${where}: no genres list`);
+    assert.ok(Array.isArray(s.credits), `${where}: no credits list`);
+    for (const c of s.credits) {
+      assert.ok(c.name, `${where}: a credit has no name`);
+      assert.ok(c.roles && c.roles.length && c.roles.every((r) => r === 'writer' || r === 'producer'),
+        `${where}: credit ${c.name} has bad roles`);
+    }
   }
 });
 
-test('every song has at least one guessable songwriter/producer', () => {
+test('the hand-made songs are complete', () => {
   for (const s of SONGS) {
-    const credits = M.buildSlots(s).filter((slot) => slot.cat === 'credit');
-    assert.ok(credits.length > 0, `${s.id} has no guessable credits`);
+    assert.ok(s.album, `${s.id}: no album`);
+    assert.ok(s.genres.length, `${s.id}: no genres`);
+    assert.ok(M.buildSlots(s).some((slot) => slot.cat === 'credit'), `${s.id} has no guessable credits`);
   }
 });
+
+test('there are 1,000 chart hits, released 1980 or later', () => {
+  assert.equal(CHART_SONGS.length, 1000);
+  for (const s of CHART_SONGS) {
+    assert.ok(s.year >= 1980, `${s.id}: released ${s.year}`);
+    assert.ok(s.billboard && s.billboard.year >= 1980, `${s.id}: no Billboard year`);
+  }
+});
+
+test('almost every chart hit has an album, a genre and a credit to find', () => {
+  const missing = (test) => CHART_SONGS.filter((s) => !test(s)).length;
+  assert.ok(missing((s) => s.album) <= 50, `${missing((s) => s.album)} songs have no album`);
+  assert.ok(missing((s) => s.genres.length) <= 20, `${missing((s) => s.genres.length)} songs have no genre`);
+  const noCredit = missing((s) => M.buildSlots(s).some((slot) => slot.cat === 'credit'));
+  assert.ok(noCredit <= 60, `${noCredit} songs have no guessable credit`);
+});
+
+// Songs where two answers really do sound alike: "Roses" featuring Rozes.
+const SOUNDALIKES = new Set(['roses']);
 
 test('no answer accidentally matches a different slot on the same song', () => {
-  for (const s of SONGS) {
+  for (const s of ALL) {
+    if (SOUNDALIKES.has(s.id)) continue;
     const slots = M.buildSlots(s).filter((slot) => slot.answers);
     for (const a of slots) {
       for (const answer of a.answers) {
@@ -157,9 +228,12 @@ test('no answer accidentally matches a different slot on the same song', () => {
           if (a === b) continue;
           // A title track (song and album share a name) is allowed.
           const titleTrack = ['title', 'album'].includes(a.cat) && ['title', 'album'].includes(b.cat);
+          // So is a self-titled album ("Whitney Houston" by Whitney Houston).
+          const selfTitled = ['artist', 'featured', 'album'].includes(a.cat) && ['artist', 'featured', 'album'].includes(b.cat)
+            && [a.cat, b.cat].includes('album');
           // Duos credited under one name are allowed (e.g. "Stargate").
           const sharedAlias = a.cat === 'credit' && b.cat === 'credit';
-          if (titleTrack || sharedAlias) continue;
+          if (titleTrack || selfTitled || sharedAlias) continue;
           assert.ok(!M.slotMatches(answer, b),
             `${s.id}: "${answer}" (${a.cat}) also matches ${b.cat} "${b.display}"`);
         }

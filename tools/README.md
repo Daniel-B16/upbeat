@@ -1,0 +1,45 @@
+# Tools: how the 1,000 chart hits were made
+
+`js/songs-charts.js` isn't written by hand. It's generated in three steps.
+
+## 1. Collect the raw facts (in a browser)
+
+`collect-chart-songs.js` gathers everything from public sources:
+
+- **Billboard's year-end Hot 100**, as listed on Wikipedia: the top 48 songs of every year from 2000 on, the top 10 of each year from 1980 to 1999, and this year's top-ten hits.
+- **Each song's Wikipedia article**: the infobox (title, artist, album, release date, genres, writers, producers) and the first lines of the article.
+- **Wikipedia page views** from the last 60 days, as a measure of how well-known a song is today.
+- **Wikidata**: each performer's Apple Music id, birth name and other names.
+- **Apple's iTunes API**: each performer's most popular tracks, to find the song's 30-second preview.
+
+To run it, open any web page, open the browser's developer console, paste the whole file in and press Enter. After about half an hour it downloads `upbeat-songs.json`.
+
+## 2. Build the song list (with Node)
+
+```
+node tools/build-chart-songs.js ~/Downloads/upbeat-songs.json
+```
+
+`build-chart-songs.js` reads the raw facts and:
+
+1. pulls the facts out of each infobox (handling Wikipedia's lists, links and templates),
+2. drops songs released before 1980, songs already in `js/songs.js`, songs without a preview, and a few with explicit titles,
+3. leaves out credits that are the performer (you already score them as the artist) and, when there are plenty of well-known names, the obscure sample credits,
+4. picks the Apple track that best matches the hit version (the album version, the clean version when there is one, not a live take),
+5. keeps the 1,000 best-known songs. Songs from before 2000 only make it if they're about as well-known as the top 12% of the modern hits,
+6. drops nicknames and genres that would make one guess fill two answers ("Dance" on a song by DNCE),
+7. writes `js/songs-charts.js`.
+
+## 3. Fill in cover versions and missing genres
+
+Some hits were covers: Wikipedia's article on "I Will Always Love You" starts with Dolly Parton's original, not Whitney Houston's hit. Step 2 skips those and lists them, with any songs that have no genre, in `covers-todo.json`. `collect-covers.js` (another browser script; instructions at its top) fetches the hit version's facts and Apple's genre for those songs into `upbeat-covers.json`. Then build again with both files:
+
+```
+node tools/build-chart-songs.js ~/Downloads/upbeat-songs.json ~/Downloads/upbeat-covers.json
+```
+
+Finally, run the tests (`node tests/match.test.js`) to catch answers that clash.
+
+## Found a wrong fact?
+
+Fix it on Wikipedia (that helps everyone), or add a hand-written entry to `js/songs.js`. Hand-written songs are never overwritten.

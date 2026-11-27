@@ -2,7 +2,7 @@
  * match.js — decides whether a guess is right.
  *
  * Players type all sorts of things: "the weeknd", "Weeknd", "weekend",
- * "synthpop", "Synth-Pop". These helpers squash text into a simple form and
+ * "synthpop", "Synth-Pop", "rap". These helpers squash text into a simple form and
  * allow a typo or two, so near-misses still count.
  *
  * Everything in this file is a "pure function": it takes values in and hands
@@ -14,10 +14,11 @@
 //   "The Weeknd"  -> "weeknd"
 //   "Beyoncé"     -> "beyonce"
 //   "R&B"         -> "r and b"
+//   "E=MC²"       -> "e mc2"
 function normalize(text) {
   return String(text)
     .toLowerCase()
-    .normalize('NFD').replace(/[̀-ͯ]/g, '') // é -> e, ö -> o
+    .normalize('NFKD').replace(/[̀-ͯ]/g, '') // é -> e, ö -> o
     .replace(/&/g, ' and ')
     .replace(/['’`]/g, '')                             // n' -> n, don't -> dont
     .replace(/[^a-z0-9]+/g, ' ')                       // other punctuation -> space
@@ -97,6 +98,51 @@ function splitGuess(guess) {
     .slice(0, 3);
 }
 
+/*
+ * Broad genres. Wikipedia-style genre lists are very specific ("dance-pop",
+ * "contemporary R&B", "trap"), but a player might just say "pop", "R&B" or
+ * "rap". Each broad genre below counts whenever one of the song's genres
+ * fits its pattern (tested against the normalized genre, so "R&B" reads as
+ * "r and b" and "Hip-hop" as "hip hop").
+ */
+const BROAD_GENRES = [
+  { name: 'Pop', test: /pop/ },
+  { name: 'Rock', test: /rock|grunge|punk|metal|\bemo\b/ },
+  { name: 'Hip hop', test: /hip hop|\brap|trap|drill|crunk|grime|hyphy|boom bap|g funk|gangsta/, aliases: ['Rap'] },
+  { name: 'R&B', test: /\br and b\b|rhythm and blues|new jack swing|quiet storm/, aliases: ['RnB', 'Rhythm and blues'] },
+  { name: 'Country', test: /country/ },
+  { name: 'Dance', test: /dance(?!hall)|\bedm\b|house|eurodance|hi nrg/ },
+  { name: 'Electronic', test: /electro|\bedm\b|house|techno|trance|dubstep|drum and bass|synthwave/, aliases: ['EDM'] },
+  { name: 'Latin', test: /latin|reggaeton|bachata|salsa|cumbia|dembow|corrido|regional mexican|merengue/ },
+  { name: 'Reggae', test: /\breggae\b|dancehall/ },
+  { name: 'Soul', test: /soul/ },
+  { name: 'Funk', test: /funk/ },
+  { name: 'Disco', test: /disco/ },
+  { name: 'Folk', test: /folk/ },
+  { name: 'Alternative', test: /alternative|\balt\b/ },
+  { name: 'Indie', test: /indie/ },
+  { name: 'Punk', test: /punk/ },
+  { name: 'Metal', test: /metal/ },
+  { name: 'Jazz', test: /jazz/ },
+  { name: 'Blues', test: /(^|[^d] )blues/ },
+  { name: 'Gospel', test: /gospel|christian/ },
+  { name: 'Ballad', test: /ballad/ },
+  { name: 'Afrobeats', test: /afro/ },
+  { name: 'Christmas', test: /christmas|holiday/ },
+];
+
+// Every answer that fills the genre slot: the song's own genres plus the
+// broad genres they belong to. ["Dance-pop", "R&B"] -> also "Pop", "R&B", "RnB"…
+function genreAnswers(genres) {
+  const answers = genres.slice();
+  const has = (name) => answers.some((a) => compact(a) === compact(name));
+  for (const broad of BROAD_GENRES) {
+    if (!genres.some((g) => broad.test.test(normalize(g)))) continue;
+    for (const name of [broad.name, ...(broad.aliases || [])]) if (!has(name)) answers.push(name);
+  }
+  return answers;
+}
+
 // Turn a song from songs.js into the "slots" shown on the board.
 // Each slot is one fact the player can find.
 function buildSlots(song) {
@@ -122,22 +168,28 @@ function buildSlots(song) {
     answers: [song.title, stripParens(song.title), ...people(song.titleAliases)], floors: FLOORS.title,
   });
 
-  slots.push({
-    id: 'album', cat: 'album', display: song.album,
-    answers: [song.album, stripParens(song.album), ...people(song.albumAliases)], floors: FLOORS.album,
-  });
+  // A few songs were only ever singles, so they have no album to guess.
+  if (song.album) {
+    slots.push({
+      id: 'album', cat: 'album', display: song.album,
+      answers: [song.album, stripParens(song.album), ...people(song.albumAliases)], floors: FLOORS.album,
+    });
+  }
 
   slots.push({ id: 'year', cat: 'year', display: String(song.year), floors: FLOORS.yearExact });
 
-  slots.push({
-    id: 'subgenre', cat: 'subgenre', display: song.subgenres[0],
-    answers: song.subgenres.slice(), floors: FLOORS.subgenre,
-  });
+  const genres = people(song.genres);
+  if (genres.length) {
+    slots.push({
+      id: 'genre', cat: 'genre', display: genres[0],
+      answers: genreAnswers(genres), floors: FLOORS.genre,
+    });
+  }
 
   // Skip credits that are the performer: you already scored them as the artist.
   const performerNames = [...people(song.artists), ...people(song.featured)]
     .flatMap((p) => [p.name, ...people(p.aliases)]);
-  song.credits
+  people(song.credits)
     .filter((credit) => !matchesAny(credit.name, performerNames))
     .forEach((credit, i) => {
       slots.push({
@@ -145,6 +197,15 @@ function buildSlots(song) {
         answers: [credit.name, ...people(credit.aliases)], floors: FLOORS.credit,
       });
     });
+
+  // A broad genre that sounds like another answer ("Dance" and the band DNCE)
+  // would fill two slots with one guess, so that song doesn't get it.
+  const genreSlot = slots.find((slot) => slot.cat === 'genre');
+  if (genreSlot) {
+    const others = slots.filter((slot) => slot.answers && slot !== genreSlot);
+    genreSlot.answers = genreSlot.answers.filter((answer) => genres.includes(answer)
+      || !others.some((other) => slotMatches(answer, other) || other.answers.some((a) => isMatch(a, answer))));
+  }
 
   return slots;
 }
@@ -186,11 +247,10 @@ function yearFloors(guessYear, song) {
  *   already          – the guess matched something already found
  *   year             – { guess, floors } if this was the round's year guess
  *   yearAlreadyUsed  – they already spent their one year guess
- *   popHint          – they typed "pop" (true of every song here!)
  *   strike           – this guess costs a strike
  */
 function evaluateGuess(guess, round) {
-  const result = { hits: [], already: false, year: null, yearAlreadyUsed: false, popHint: false, strike: false };
+  const result = { hits: [], already: false, year: null, yearAlreadyUsed: false, strike: false };
 
   const tryText = (text) => {
     let matched = false;
@@ -214,13 +274,7 @@ function evaluateGuess(guess, round) {
     return result;
   }
 
-  // 3. Everything in this game is pop, so nudge them toward a sub-genre.
-  if (compact(guess) === 'pop') {
-    result.popHint = true;
-    return result;
-  }
-
-  // 4. Maybe they named several things at once: "Max Martin and Shellback".
+  // 3. Maybe they named several things at once: "Max Martin and Shellback".
   const parts = splitGuess(guess);
   if (parts.length > 1) {
     let anyMiss = false;
@@ -235,14 +289,14 @@ function evaluateGuess(guess, round) {
     }
   }
 
-  // 5. Nothing matched.
+  // 4. Nothing matched.
   result.strike = true;
   return result;
 }
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
-    normalize, compact, stripParens, levenshtein, isMatch, matchesAny,
+    normalize, compact, stripParens, levenshtein, isMatch, matchesAny, BROAD_GENRES, genreAnswers,
     parseYear, splitGuess, buildSlots, slotMatches, yearFloors, evaluateGuess,
   };
 }
