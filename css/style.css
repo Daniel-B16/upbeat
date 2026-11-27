@@ -117,14 +117,15 @@ a { color: var(--accent); }
 }
 body[data-tier="0"] .logo .flicker { animation: neon-fail 5s steps(1) infinite; }
 body[data-tier="5"] .logo { text-shadow: 0 0 8px var(--accent), 4px 4px 0 #2a0030; }
-/* The pixel triangle standing in for the "A". The font's capitals are 7 of its
-   8 pixel rows tall and sit on the baseline, so a 7x7 shape at 0.875em lines up. */
+/* The pixel triangle standing in for the "A". The font draws each capital
+   7 pixels tall on an 8-pixel grid, one pixel above the baseline, so a 7x7
+   shape at 0.875em, raised by one font pixel (0.125em), lines up exactly. */
 .logo-arrow {
   display: inline-block;
   width: 0.875em;
   height: 0.875em;
   margin-right: 0.125em;
-  vertical-align: baseline;
+  vertical-align: 0.125em;
   fill: currentColor;
   filter: drop-shadow(4px 4px 0 var(--ink));
 }
