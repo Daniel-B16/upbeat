@@ -41,7 +41,7 @@
         <!-- TITLE -->
         <div class="screen" id="screen-title">
           <p class="tagline">Guess the song. Ride the elevator.</p>
-          <p>A hit song plays for 30 seconds. Type one thing you know about it, press Enter, repeat. The more you know, the higher you go.</p>
+          <p>A hit song plays for 30 seconds. What do you know about it? Type one fact at a time and press Enter: the artist, the title, the album, a songwriter… Every fact banks floors, and when the song ends the elevator rides up. The more you know, the higher you go.</p>
           <ul class="points-table">
             <li><span>Artist</span><span>2F</span></li>
             <li><span>Featured artist</span><span>3F</span></li>
@@ -51,7 +51,7 @@
             <li><span>Release year (1 try!)</span><span>up to 6F</span></li>
             <li><span>Each writer or producer</span><span>7F</span></li>
           </ul>
-          <p class="small">Three wrong guesses and the doors close. Five songs per ride.</p>
+          <p class="small">No penalty for misses: keep guessing until time runs out, or close the doors when you're done. One year guess per song. Five songs per ride.</p>
           <div class="mode-buttons">
             <button class="btn btn-big" id="dailyBtn" type="button">▶ Daily ride</button>
             <p class="small mode-note" id="dailyStatus">Same 5 songs for everyone today. One try!</p>
@@ -74,23 +74,25 @@
           <div class="round-head">
             <span id="roundLabel">Song 1/5</span>
             <span class="banked" id="banked" title="Floors banked this song: the elevator rides up when the song ends">+0F</span>
-            <span class="strikes" id="strikes" aria-label="Strikes"><i></i><i></i><i></i></span>
+            <span class="year-status" id="yearStatus">Year: 1 try</span>
           </div>
           <div class="timer-row">
             <div class="timer" id="timer"><div class="timer-fill" id="timerFill"></div></div>
             <span class="timer-text" id="timerText">30</span>
           </div>
           <form class="guess-form" id="guessForm" autocomplete="off">
+            <label class="ask" for="guessInput">What do you know about this track?</label>
             <input class="guess-input" id="guessInput" type="text" maxlength="60" disabled
-                   placeholder="Artist, song, year…" aria-label="Your guess"
+                   placeholder="Artist, title, album, year, writer…"
                    autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
             <button class="btn" type="submit">Go</button>
           </form>
           <p class="feedback" id="feedback" role="status" aria-live="polite"></p>
-          <div class="board" id="board"></div>
+          <ul class="found-list" id="foundList" aria-label="What you've found so far"></ul>
           <div class="round-actions">
             <button class="btn btn-small" id="tapToPlay" type="button" hidden>▶ Play music</button>
-            <button class="btn btn-small btn-ghost" id="closeDoorsBtn" type="button">Close doors (skip)</button>
+            <button class="btn btn-small btn-ghost" id="hintBtn" type="button">Need an idea?</button>
+            <button class="btn btn-small btn-ghost" id="closeDoorsBtn" type="button">Close Doors</button>
           </div>
         </div>
 
@@ -104,6 +106,7 @@
               <p class="sum-floors" id="sumFloors"></p>
             </div>
           </div>
+          <p class="sum-missed" id="sumMissed"></p>
           <div class="board" id="sumBoard"></div>
           <p class="small"><a id="sumLink" class="apple-link" target="_blank" rel="noopener">Listen on Apple Music ↗</a></p>
           <button class="btn btn-big" id="nextBtn" type="button">Next song ▶</button>

@@ -8,7 +8,6 @@
 const CONFIG = {
   rounds: 5,          // songs per ride
   roundSeconds: 30,   // timer per song (iTunes previews are about 30 seconds long)
-  maxStrikes: 3,      // wrong guesses before the doors close
   perfectBonus: 5,    // extra floors for finding every fact on a song
   store: 'US',        // which iTunes storefront to pull previews from
 };

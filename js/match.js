@@ -237,6 +237,12 @@ function yearFloors(guessYear, song) {
   return 0;
 }
 
+// "year 1999", "yr '99" -> 1999: a guess that says outright it's the year.
+function explicitYear(guess) {
+  const m = String(guess).trim().match(/^(?:year|yr)\b[\s:]*(.+)$/i);
+  return m ? parseYear(m[1]) : null;
+}
+
 /*
  * Check one guess against the current round.
  *
@@ -244,13 +250,17 @@ function yearFloors(guessYear, song) {
  *
  * Returns what happened, without changing anything:
  *   hits             – ids of newly found slots
- *   already          – the guess matched something already found
- *   year             – { guess, floors } if this was the round's year guess
- *   yearAlreadyUsed  – they already spent their one year guess
- *   strike           – this guess costs a strike
+ *   already          – the guess matched something already found (worth nothing)
+ *   year             – { guess, floors } if this was the round's one year guess
+ *   yearAlreadyUsed  – it was a year, but they already spent their year guess
+ *   miss             – nothing matched ("No match yet." There's no penalty.)
+ *
+ * Text is checked before years, so for a song called "1999" (or the album
+ * "1989"), typing the number scores the title without using up the year
+ * guess. To guess the year anyway, type "year 1999".
  */
 function evaluateGuess(guess, round) {
-  const result = { hits: [], already: false, year: null, yearAlreadyUsed: false, strike: false };
+  const result = { hits: [], already: false, year: null, yearAlreadyUsed: false, miss: false };
 
   const tryText = (text) => {
     let matched = false;
@@ -262,41 +272,38 @@ function evaluateGuess(guess, round) {
     }
     return matched;
   };
-
-  // 1. Does the whole guess match something on the board?
-  if (tryText(guess)) return result;
-
-  // 2. Is it a year?
-  const year = parseYear(guess);
-  if (year !== null) {
+  const tryYear = (year) => {
     if (round.yearUsed) result.yearAlreadyUsed = true;
     else result.year = { guess: year, floors: yearFloors(year, round.song) };
     return result;
-  }
+  };
 
-  // 3. Maybe they named several things at once: "Max Martin and Shellback".
+  // 1. "year 1999": they're definitely guessing the year.
+  const stated = explicitYear(guess);
+  if (stated !== null) return tryYear(stated);
+
+  // 2. Does the whole guess match a fact (including number titles like "1999")?
+  if (tryText(guess)) return result;
+
+  // 3. Is it a year?
+  const year = parseYear(guess);
+  if (year !== null) return tryYear(year);
+
+  // 4. Maybe they named several things at once: "Max Martin and Shellback".
   const parts = splitGuess(guess);
   if (parts.length > 1) {
-    let anyMiss = false;
-    let anyHit = false;
-    for (const part of parts) {
-      if (tryText(part)) anyHit = true;
-      else anyMiss = true;
-    }
-    if (anyHit) {
-      result.strike = anyMiss; // a wrong name in the list still costs a strike
-      return result;
-    }
+    for (const part of parts) tryText(part);
+    if (result.hits.length || result.already) return result;
   }
 
-  // 4. Nothing matched.
-  result.strike = true;
+  // 5. Nothing matched.
+  result.miss = true;
   return result;
 }
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     normalize, compact, stripParens, levenshtein, isMatch, matchesAny, BROAD_GENRES, genreAnswers,
-    parseYear, splitGuess, buildSlots, slotMatches, yearFloors, evaluateGuess,
+    parseYear, explicitYear, splitGuess, buildSlots, slotMatches, yearFloors, evaluateGuess,
   };
 }

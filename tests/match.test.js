@@ -125,24 +125,58 @@ test('Taylor Swift is not a guessable credit on her own song', () => {
   assert.deepEqual(credits, ['Max Martin', 'Shellback']);
 });
 
-test('lists of names: hits count, a wrong name costs a strike', () => {
+test('lists of names: every name that matches counts, no penalty for the rest', () => {
   const r = newRound('shake-it-off');
   const both = guess(r, 'Max Martin and Shellback');
   assert.equal(both.hits.length, 2);
-  assert.equal(both.strike, false);
+  assert.equal(both.miss, false);
   const r2 = newRound('shake-it-off');
   const mixed = guess(r2, 'Max Martin & RedOne');
   assert.equal(mixed.hits.length, 1);
-  assert.equal(mixed.strike, true);
+  assert.equal(mixed.miss, false);
 });
 
-test('wrong guesses are strikes, repeats are not', () => {
+test('four misses, then a right answer, a repeat and a second year guess', () => {
   const r = newRound('blinding-lights');
-  assert.ok(guess(r, 'Beyonce').strike);
-  guess(r, 'the weeknd');
-  const again = guess(r, 'weeknd');
-  assert.ok(again.already);
-  assert.ok(!again.strike);
+  for (const wrong of ['Beyonce', 'Thriller', 'polka', 'Mozart']) {
+    const res = guess(r, wrong);
+    assert.ok(res.miss, `"${wrong}" is a miss`);
+    assert.equal(res.hits.length, 0);
+  }
+  const right = guess(r, 'the weeknd');
+  assert.deepEqual(right.hits, ['artist-0'], 'still guessing after four misses');
+  const repeat = guess(r, 'weeknd');
+  assert.ok(repeat.already, 'a repeat is recognised');
+  assert.equal(repeat.hits.length, 0, 'and earns nothing');
+  assert.ok(!repeat.miss);
+  const first = guess(r, '2018');
+  assert.equal(first.year.guess, 2018, 'a wrong year still uses the one year guess');
+  assert.equal(r.yearUsed, true);
+  const second = guess(r, '2019');
+  assert.ok(second.yearAlreadyUsed, 'second year guess: year guess used');
+  assert.equal(second.year, null, 'it earns nothing, even though 2019 is right');
+  assert.deepEqual(guess(r, 'After Hours').hits, ['album'], 'other guesses stay open');
+});
+
+test('numbers check titles and albums before years', () => {
+  const s = { id: 'x', title: '1999', artists: [{ name: 'Prince' }], album: 'Purple Rain', year: 1982, genres: ['Funk'], credits: [] };
+  const r = { song: s, slots: M.buildSlots(s), revealed: new Set(), yearUsed: false };
+  assert.deepEqual(guess(r, '1999').hits, ['title'], '"1999" is the title');
+  assert.equal(r.yearUsed, false, 'and the year guess is still unused');
+  const stated = guess(r, 'year 1999');
+  assert.equal(stated.year.guess, 1999, '"year 1999" is a year guess');
+  assert.equal(stated.year.floors, 0, '(a wrong one: it came out in 1982)');
+  assert.equal(r.yearUsed, true);
+});
+
+test('"year 2019" and "yr \'19" are explicit year guesses', () => {
+  assert.equal(M.explicitYear('year 2019'), 2019);
+  assert.equal(M.explicitYear("Yr '19"), 2019);
+  assert.equal(M.explicitYear('year: 1985'), 1985);
+  assert.equal(M.explicitYear('2019'), null);
+  assert.equal(M.explicitYear('Yearbook'), null);
+  const r = newRound('blinding-lights');
+  assert.equal(guess(r, 'year 2019').year.floors, FLOORS.yearExact);
 });
 
 test('year scoring: exact, off by one, off by two, way off', () => {

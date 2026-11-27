@@ -11,11 +11,11 @@ A hit song plays for 30 seconds. Type anything you know about it (the artist, th
 | Song title | 4 |
 | Album | 5 |
 | Genre ("pop" counts, and so does "dance-pop") | 5 |
-| Release year (one try per song) | 6 exact · 3 if off by 1 · 1 if off by 2 |
+| Release year (one try per song; type "year 1999" if it could be mistaken for a title) | 6 exact · 3 if off by 1 · 1 if off by 2 |
 | Each songwriter or producer | 7 |
 | Every fact on a song | +5 bonus |
 
-Three wrong guesses and the doors close. Five songs per ride, drawn from 1,030 songs: 30 written by hand, plus 1,000 of the biggest hits from Billboard's year-end charts, mostly from 2000 to today, with only the most famous from the '80s and '90s.
+Misses cost nothing: keep guessing until the time runs out, or press **Close Doors** when you're done. You get one year guess per song. Stuck? **Need an idea?** points you at a kind of fact you haven't found. After each song, the recap shows every answer plus one interesting fact you missed. Five songs per ride, drawn from 1,030 songs: 30 written by hand, plus 1,000 of the biggest hits from Billboard's year-end charts, mostly from 2000 to today, with only the most famous from the '80s and '90s.
 
 | Zone | Starts at floor |
 |---|---|
@@ -67,7 +67,7 @@ Plain HTML, CSS and JavaScript. No frameworks and no build step, so every line y
 | `js/elevator.js` | Draws the building and the elevator on a tiny 144×192 canvas |
 | `js/lobby.js` | Draws the hotel lobby behind the title screen, in seven styles, with the arriving elevator and each lobby's surprise |
 | `js/compare.js` | The two-elevator "you vs. today's average" animation after a daily ride |
-| `js/game.js` | Runs the game: rounds, the timer, the board, and the screens |
+| `js/game.js` | Runs the game: rounds, the timer, your discoveries, the recap board, and the screens |
 | `tests/match.test.js` | Automatic checks for the guess logic and the song data |
 | `tests/daily.test.js` | Automatic checks for the daily song picker |
 | `tools/` | The scripts that collected the chart hits (see `tools/README.md`) |
@@ -75,10 +75,10 @@ Plain HTML, CSS and JavaScript. No frameworks and no build step, so every line y
 ### Follow one round through the code
 
 1. **Daily ride** or **Unlimited ride** is clicked → `startGame()` in `game.js`. For a daily ride, `Daily.songOrder()` in `daily.js` turns today's date into the same song list everyone gets; then `pickSongs()` asks `itunes.js` for previews.
-2. `startRound()` turns the song into board "slots" with `buildSlots()` from `match.js`, then plays the music.
-3. Each time you press Enter → `onGuess()` → `evaluateGuess()` in `match.js` decides what you hit.
+2. `startRound()` turns the song into hidden "slots" (the facts to find) with `buildSlots()` from `match.js`, then plays the music.
+3. Each time you press Enter → `onGuess()` → `evaluateGuess()` in `match.js` decides what you found. Titles and albums are checked before years, so "1999" can score a song called 1999 without using up your year guess.
 4. Right answers call `award()`, which banks the floors (you'll see the total next to the song number). While the song plays, the elevator waits with its doors open and its speakers sending out music notes.
-5. Time runs out, you get three strikes, or you find everything → `endRound()` → `rideUp()`: the doors close, the elevator `goTo()`s the new floor with everything you banked, and the doors open again. As it passes each floor, `onFloorPass()` checks whether you've reached a new zone and re-themes the page. Then `showSummary()`.
+5. Time runs out, you press Close Doors, or you find everything → `endRound()` → `rideUp()`: the doors close, the elevator `goTo()`s the new floor with everything you banked, and the doors open again. As it passes each floor, `onFloorPass()` checks whether you've reached a new zone and re-themes the page. Then `showSummary()`.
 
 ## Good first changes to try
 

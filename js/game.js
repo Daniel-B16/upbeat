@@ -318,14 +318,14 @@
       yearUsed: false,
       yearGuess: null,
       yearFloors: 0,
-      strikes: 0,
       floors: 0,
+      hint: 0,              // which idea "Need an idea?" offers next
     };
     const prefix = state.mode === 'daily' ? `Daily #${state.dayNumber} · ` : '';
     $('roundLabel').textContent = `${prefix}Song ${index + 1}/${state.rounds.length}`;
-    renderStrikes();
     showBanked();
-    renderBoard($('board'), state.round, false);
+    $('foundList').textContent = '';
+    renderYearStatus();
     setTimer(CONFIG.roundSeconds);
     $('timer').classList.remove('low');
     $('guessInput').value = '';
@@ -345,7 +345,7 @@
     const input = $('guessInput');
     input.disabled = false;
     input.focus();
-    if (!$('feedback').classList.contains('bad')) setFeedback('Type a guess and press Enter.', 'info');
+    if (!$('feedback').classList.contains('bad')) setFeedback('Type one fact and press Enter. Misses cost nothing.', 'info');
 
     let last = performance.now();
     state.timer = setInterval(() => {
@@ -377,19 +377,18 @@
     const input = $('guessInput');
     const guess = input.value.trim();
     input.value = '';
+    input.focus(); // keep typing: one fact per Enter
     if (!guess) return;
 
     const round = state.round;
     const result = evaluateGuess(guess, round);
-    const found = [];
     let gained = 0;
-    round.fresh = new Set(result.hits);
 
     for (const id of result.hits) {
       const slot = round.slots.find((s) => s.id === id);
       round.revealed.add(id);
       gained += slot.floors;
-      found.push(`${CATEGORY_NAMES[slot.cat]}: ${slot.display}`);
+      addDiscovery(CATEGORY_NAMES[slot.cat], slot.display, slot.floors);
     }
 
     let yearNote = '';
@@ -397,46 +396,84 @@
       round.yearUsed = true;
       round.yearGuess = result.year.guess;
       round.yearFloors = result.year.floors;
-      round.fresh.add('year');
       gained += result.year.floors;
-      const years = [round.song.year, ...(round.song.altYears || [])];
-      const off = Math.min(...years.map((y) => Math.abs(y - result.year.guess)));
-      if (result.year.floors === FLOORS.yearExact) yearNote = `Year: ${result.year.guess}, spot on!`;
-      else if (result.year.floors > 0) yearNote = `Close! It's ${round.song.year} (you were ${off} off).`;
-      else yearNote = `Not quite. It's ${round.song.year}.`;
+      renderYearStatus();
+      // A missed year stays a secret until the recap.
+      if (result.year.floors === FLOORS.yearExact) {
+        addDiscovery('Year', String(result.year.guess), result.year.floors);
+      } else if (result.year.floors > 0) {
+        addDiscovery('Year', `${result.year.guess}: close!`, result.year.floors, 'close');
+        yearNote = `Year guess used: ${result.year.guess} is close, but not exact.`;
+      } else {
+        yearNote = `Year guess used: it isn’t ${result.year.guess}.`;
+      }
     }
 
     award(gained);
 
-    if (result.strike) {
-      round.strikes++;
-      renderStrikes();
-      Sfx.buzz();
-      input.classList.remove('shake');
-      void input.offsetWidth; // restart the shake animation
-      input.classList.add('shake');
-    }
-
     // Tell the player what happened
-    const pieces = [...found, yearNote].filter(Boolean);
-    if (pieces.length) {
-      const extra = result.strike ? ` …but part of that missed. Strike ${round.strikes}/${CONFIG.maxStrikes}` : '';
-      const tone = gained > 0 ? (result.strike ? 'warn' : 'good') : 'bad';
-      setFeedback(`${gained > 0 ? 'DING! ' : ''}${pieces.join(' · ')}${gained > 0 ? ` +${gained}F banked` : ''}${extra}`, tone);
-    } else if (result.already) {
-      setFeedback('You already got that one!', 'info');
+    if (gained > 0) {
+      const facts = result.hits.map((id) => {
+        const slot = round.slots.find((s) => s.id === id);
+        return `${CATEGORY_NAMES[slot.cat]}: ${slot.display}`;
+      });
+      if (result.year && result.year.floors === FLOORS.yearExact) facts.push(`Year: ${result.year.guess}`);
+      const parts = [facts.join(' + '), yearNote.replace(/\.$/, '')].filter(Boolean);
+      setFeedback(`DING! ${parts.join(' · ')}. +${gained}F banked`, 'good');
+    } else if (yearNote) {
+      setFeedback(`${yearNote} Keep guessing other facts.`, 'info');
     } else if (result.yearAlreadyUsed) {
-      setFeedback('You only get one year guess per song.', 'info');
-    } else if (result.strike) {
-      setFeedback(`BZZT! “${guess}” isn’t on the board. Strike ${round.strikes}/${CONFIG.maxStrikes}`, 'bad');
+      setFeedback('Year guess used. Keep guessing other facts.', 'info');
+    } else if (result.already) {
+      setFeedback('Already found that one. +0F', 'info');
+    } else {
+      setFeedback('No match yet.', 'quiet');
     }
-
-    renderBoard($('board'), round, false);
 
     const textSlots = round.slots.filter((s) => s.cat !== 'year');
-    const boardCleared = textSlots.every((s) => round.revealed.has(s.id)) && round.yearUsed;
-    if (round.strikes >= CONFIG.maxStrikes) endRound('strikes');
-    else if (boardCleared) endRound(round.yearFloors === FLOORS.yearExact ? 'perfect' : 'cleared');
+    const everything = textSlots.every((s) => round.revealed.has(s.id)) && round.yearUsed;
+    if (everything) endRound(round.yearFloors === FLOORS.yearExact ? 'perfect' : 'cleared');
+  }
+
+  // A found fact appears at the top of the list, with the floors it banked.
+  function addDiscovery(category, answer, floors, tone) {
+    const item = el('li', `pop${tone ? ` ${tone}` : ''}`);
+    const what = el('span');
+    what.append(el('span', 'cat', category), document.createTextNode(answer));
+    item.append(what, el('span', 'pts', `+${floors}F`));
+    $('foundList').prepend(item);
+  }
+
+  function renderYearStatus() {
+    const used = state.round.yearUsed;
+    $('yearStatus').textContent = used ? 'Year guess used' : 'Year: 1 try';
+    $('yearStatus').classList.toggle('used', used);
+  }
+
+  // "Need an idea?": point at a kind of fact still out there (it never gives the answer).
+  const IDEAS = {
+    artist: (n, found) => (found ? 'Someone else is performing on it too. Who?' : 'Who’s performing it? Name the artist.'),
+    title: () => 'What’s the song called?',
+    featured: () => 'Somebody is featured on this one. Who?',
+    album: () => 'Which album is it from?',
+    genre: () => 'What genre is it? Broad answers like “pop” or “rap” count.',
+    credit: (n) => `Who wrote or produced it? ${n} name${n === 1 ? '' : 's'} to find.`,
+    year: () => 'What year did it come out? You get one try (type “year 2015” if it could be mistaken for a title).',
+  };
+  function onHint() {
+    const round = state.round;
+    if (!round || !state.playing) return;
+    const open = CATEGORY_ORDER.filter((cat) => (cat === 'year'
+      ? !round.yearUsed
+      : round.slots.some((s) => s.cat === cat && !round.revealed.has(s.id))));
+    if (!open.length) setFeedback('You’ve found everything!', 'info');
+    else {
+      const cat = open[round.hint++ % open.length];
+      const ofCat = round.slots.filter((s) => s.cat === cat);
+      const left = ofCat.filter((s) => !round.revealed.has(s.id)).length;
+      setFeedback(`Idea: ${IDEAS[cat](left, ofCat.length - left)}`, 'info');
+    }
+    $('guessInput').focus();
   }
 
   function endRound(reason) {
@@ -453,8 +490,6 @@
       Sfx.fanfare();
     } else if (reason === 'cleared') {
       setFeedback('Board cleared! Doors closing…', 'good');
-    } else if (reason === 'strikes') {
-      setFeedback('Three strikes. The elevator jammed!', 'bad');
     } else if (reason === 'time') {
       setFeedback('Time’s up! Doors closing…', 'info');
     } else {
@@ -483,11 +518,6 @@
   }
 
   // ---------- the board of facts ----------
-  function renderStrikes() {
-    const lights = $('strikes').children;
-    for (let i = 0; i < lights.length; i++) lights[i].classList.toggle('on', i < state.round.strikes);
-  }
-
   function renderBoard(container, round, revealAll) {
     container.textContent = '';
     for (const cat of CATEGORY_ORDER) {
@@ -536,6 +566,29 @@
   }
 
   // ---------- between rounds ----------
+  // One fact you didn't find, picked to be interesting: who wrote it beats
+  // which album it's on, which beats the genre…
+  function missedFact(round) {
+    const missed = (cat) => round.slots.filter((s) => s.cat === cat && !round.revealed.has(s.id));
+    const credit = missed('credit')[0];
+    if (credit) {
+      const did = credit.roles.length > 1 ? 'co-wrote and produced it' : credit.roles[0] === 'producer' ? 'produced it' : 'co-wrote it';
+      return `You missed: ${credit.display} ${did}.`;
+    }
+    const featured = missed('featured')[0];
+    if (featured) return `You missed: ${featured.display} is featured on it.`;
+    const album = missed('album')[0];
+    if (album) return `You missed: it’s from the album ${album.display}.`;
+    if (round.yearFloors !== FLOORS.yearExact) return `You missed: it came out in ${round.song.year}.`;
+    const genre = missed('genre')[0];
+    if (genre) return `You missed: it’s ${genre.display.toLowerCase()}.`;
+    const title = missed('title')[0];
+    if (title) return `You missed: the song is “${title.display}”.`;
+    const artist = missed('artist')[0];
+    if (artist) return `You missed: it’s by ${artist.display}.`;
+    return 'You found every fact. Nice!';
+  }
+
   function showSummary() {
     const round = state.round;
     const art = $('sumArt');
@@ -545,6 +598,7 @@
     $('sumTitle').textContent = round.song.title;
     $('sumArtist').textContent = artistLine(round.song);
     $('sumFloors').textContent = `+${round.floors} floors · now on floor ${floorLabel(state.floor)}`;
+    $('sumMissed').textContent = missedFact(round);
     renderBoard($('sumBoard'), round, true);
     const link = $('sumLink');
     link.hidden = !round.preview.link;
@@ -993,6 +1047,7 @@
     $('guessForm').addEventListener('submit', onGuess);
     $('nextBtn').addEventListener('click', onNext);
     $('closeDoorsBtn').addEventListener('click', () => endRound('skip'));
+    $('hintBtn').addEventListener('click', onHint);
     $('tapToPlay').addEventListener('click', playMusic);
     $('shareBtn').addEventListener('click', onShare);
     $('guessInput').addEventListener('animationend', (e) => e.target.classList.remove('shake'));
