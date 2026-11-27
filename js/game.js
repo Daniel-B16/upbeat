@@ -15,7 +15,7 @@
   'use strict';
 
   const $ = (id) => document.getElementById(id);
-  const SCREENS = ['title', 'loading', 'round', 'summary', 'final'];
+  const SCREENS = ['title', 'loading', 'round', 'summary', 'compare', 'final'];
   const CATEGORY_ORDER = ['artist', 'featured', 'title', 'album', 'year', 'subgenre', 'credit'];
   const CATEGORY_NAMES = {
     artist: 'Artist', featured: 'Featuring', title: 'Song', album: 'Album',
@@ -52,6 +52,7 @@
     onArrive: onFloorArrive,
   });
   const lobby = createLobby($('lobbyCanvas'));
+  const compare = createCompare($('compareCanvas'));
 
   // ---------- small helpers ----------
   function el(tag, className, textContent) {
@@ -66,6 +67,7 @@
     for (const s of SCREENS) $(`screen-${s}`).hidden = s !== name;
     if (name === 'title') enterLobby();
     else leaveLobby();
+    if (name !== 'compare') compare.stop();
   }
 
   function setFeedback(message, tone) {
@@ -530,9 +532,49 @@
     if (state.mode === 'daily') {
       saveDaily('done');
       bumpStreak(state.dayKey);
+      result.average = Daily.averageFloor(state.dayKey);
+      showCompare(result); // daily rides compare you with everyone first
+      return;
     }
     renderFinal(result);
     Sfx.fanfare();
+  }
+
+  // ---------- you vs. today's average (daily rides) ----------
+  function compareHeadline(result) {
+    const diff = result.floor - result.average;
+    const floors = (n) => `${n} floor${n === 1 ? '' : 's'}`;
+    if (diff > 0) return { text: `▲ ${floors(diff)} above today's average!`, tone: 'good' };
+    if (diff < 0) return { text: `▼ ${floors(-diff)} below today's average`, tone: 'bad' };
+    return { text: 'Right on today’s average!', tone: 'good' };
+  }
+
+  function showCompare(result) {
+    state.result = result;
+    showScreen('compare');
+    const title = $('compareTitle');
+    title.textContent = `Today's average rider reached floor ${result.average}…`;
+    title.className = 'compare-title';
+    $('compareSub').textContent = 'Let’s see where you landed.';
+    $('compareNext').textContent = 'Skip ▶';
+    $('compareNext').focus();
+    compare.play(result.average, result.floor, {
+      onPass: (floor) => Sfx.blip(floor),
+      onDone: () => {
+        const headline = compareHeadline(result);
+        title.textContent = headline.text;
+        title.className = `compare-title ${headline.tone}`;
+        $('compareSub').textContent = `Average: floor ${result.average} · You: floor ${result.floor}`;
+        $('compareNext').textContent = 'See your results ▶';
+        Sfx.ding(tierForFloor(result.floor));
+        if (result.floor > result.average) Sfx.fanfare();
+      },
+    });
+  }
+
+  function leaveCompare() {
+    compare.stop();
+    renderFinal(state.result);
   }
 
   // Save today's daily ride in this browser, so it can only be played once.
@@ -592,9 +634,11 @@
     }
     if (!result.rounds.length) list.appendChild(el('li', 'muted', 'You left before finishing a song.'));
 
+    if (daily && result.average === undefined) result.average = Daily.averageFloor(Daily.dateKey());
+    $('compareAgainBtn').hidden = !daily;
     if (daily) {
       const days = currentStreak();
-      $('finalBest').textContent = `🔥 ${days}-day streak`;
+      $('finalBest').textContent = `🔥 ${days}-day streak · ${compareHeadline(result).text.replace(/^[▲▼] /, '')}`;
       $('finalNext').textContent = `Next daily ride in ${Daily.timeUntilNext()}`;
       $('againBtn').textContent = 'Unlimited ride ▶';
     } else {
@@ -616,7 +660,11 @@
     const result = state.result;
     const tier = tierForFloor(result.floor);
     const label = result.mode === 'daily' ? `Daily #${result.day}` : 'Unlimited';
-    const climbs = result.rounds.map((entry) => `⬆${entry.floors}`).join(' ');
+    let climbs = result.rounds.map((entry) => `⬆${entry.floors}`).join(' ');
+    if (result.mode === 'daily' && result.average !== undefined) {
+      const diff = result.floor - result.average;
+      climbs += `\n${diff >= 0 ? '+' : ''}${diff} vs today's average`;
+    }
     const url = location.protocol.startsWith('http') ? `\n${location.origin}${location.pathname}` : '';
     return `UPBEAT ${label} 🛗 Floor ${floorLabel(result.floor)} · ${TIERS[tier].name}\n${climbs}${url}`;
   }
@@ -817,6 +865,8 @@
     $('unlimitedBtn').addEventListener('click', () => startGame('unlimited'));
     $('againBtn').addEventListener('click', () => startGame('unlimited'));
     $('homeBtn').addEventListener('click', goHome);
+    $('compareNext').addEventListener('click', leaveCompare);
+    $('compareAgainBtn').addEventListener('click', () => showCompare(state.result));
     $('logoLink').addEventListener('click', onLogoClick);
     $('leaveGo').addEventListener('click', abandonRide);
     $('leaveStay').addEventListener('click', closeLeaveModal);

@@ -77,6 +77,18 @@ test('dates before launch still work', () => {
   assert.equal(today('2026-01-01').length, CONFIG.rounds);
 });
 
+test('the placeholder average is 30–60 and the same all day', () => {
+  const seen = new Set();
+  for (let i = 0; i < 400; i++) {
+    const key = Daily.shiftKey(Daily.FIRST_DAY, i);
+    const avg = Daily.averageFloor(key);
+    assert.ok(Number.isInteger(avg) && avg >= 30 && avg <= 60, `${key}: ${avg}`);
+    assert.equal(avg, Daily.averageFloor(key));
+    seen.add(avg);
+  }
+  assert.ok(seen.size > 20, 'averages vary from day to day');
+});
+
 test('countdown text', () => {
   assert.equal(Daily.timeUntilNext(new Date(2026, 10, 26, 19, 48)), '4h 12m');
   assert.equal(Daily.timeUntilNext(new Date(2026, 10, 26, 23, 30)), '30m');

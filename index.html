@@ -106,6 +106,15 @@
           <button class="btn btn-big" id="nextBtn" type="button">Next song ▶</button>
         </div>
 
+        <!-- YOU VS. TODAY'S AVERAGE (daily rides, drawn by js/compare.js) -->
+        <div class="screen" id="screen-compare" hidden>
+          <p class="compare-title" id="compareTitle" role="status" aria-live="polite"></p>
+          <p class="small muted" id="compareSub"></p>
+          <canvas class="compare-canvas" id="compareCanvas" width="200" height="150"
+                  aria-label="Two elevators: today's average rider and you"></canvas>
+          <button class="btn btn-big" id="compareNext" type="button">See your results ▶</button>
+        </div>
+
         <!-- FINAL -->
         <div class="screen" id="screen-final" hidden>
           <p class="final-mode" id="finalMode"></p>
@@ -119,6 +128,7 @@
           <div class="final-actions">
             <button class="btn" id="shareBtn" type="button">Share</button>
             <button class="btn btn-big" id="againBtn" type="button">Ride again ▶</button>
+            <button class="btn btn-small btn-ghost" id="compareAgainBtn" type="button" hidden>vs. average</button>
             <button class="btn btn-small btn-ghost" id="homeBtn" type="button">Lobby</button>
           </div>
           <textarea class="share-text" id="shareText" rows="3" readonly hidden></textarea>
@@ -156,6 +166,7 @@
   <script src="js/sound.js"></script>
   <script src="js/elevator.js"></script>
   <script src="js/lobby.js"></script>
+  <script src="js/compare.js"></script>
   <script src="js/game.js"></script>
 </body>
 </html>

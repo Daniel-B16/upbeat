@@ -85,6 +85,17 @@ const Daily = (() => {
     return ordered.map((id) => byId.get(id));
   }
 
+  /*
+   * PLACEHOLDER: today's "average" floor across all players.
+   * There's no server collecting scores yet, so this is a made-up number
+   * between 30 and 60, picked from the date so every player sees the same one.
+   * Replace this with the real average once scores are collected.
+   */
+  function averageFloor(key) {
+    const random = randomFrom(hash(`upbeat-average-${key}`));
+    return 30 + Math.floor(random() * 31);
+  }
+
   // "4h 12m" until the next daily ride (midnight, local time).
   function timeUntilNext(now = new Date()) {
     const midnight = new Date(now);
@@ -95,7 +106,7 @@ const Daily = (() => {
     return h > 0 ? `${h}h ${m}m` : `${m}m`;
   }
 
-  return { FIRST_DAY, dateKey, dayNumber, shiftKey, songOrder, timeUntilNext };
+  return { FIRST_DAY, dateKey, dayNumber, shiftKey, songOrder, averageFloor, timeUntilNext };
 })();
 
 if (typeof module !== 'undefined' && module.exports) {

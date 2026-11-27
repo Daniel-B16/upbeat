@@ -32,6 +32,8 @@ Three wrong guesses and the doors close. Five songs per ride.
 - **Daily ride**: the same five songs for everyone, one try per day (leaving halfway still counts). It builds a streak and has its own share text, so friends can compare floors. A new ride unlocks at midnight in your own time zone.
 - **Unlimited ride**: five random songs, as many times as you like. It never uses today's daily songs, so it can't spoil them.
 
+After a daily ride, two elevators side by side show how you did against **today's average rider**: both start level at the average floor, then yours rides up or down as the camera zooms out. *(For now the average is a placeholder: a made-up floor between 30 and 60, the same for everyone each day, until Upbeat collects real scores. See `Daily.averageFloor` in `js/daily.js`.)*
+
 Click the **UPBEAT** logo any time to return to the lobby (mid-ride, it asks first).
 
 ## Your lobby
@@ -55,12 +57,13 @@ Plain HTML, CSS and JavaScript. No frameworks and no build step, so every line y
 | `css/style.css` | The 8-bit look, plus seven colour themes that switch as you climb |
 | `js/config.js` | **Start here.** Rounds, timer, point values, and the building's zones |
 | `js/songs.js` | The song pool and every guessable fact |
-| `js/daily.js` | Picks the same five songs for everyone each day, with no server |
+| `js/daily.js` | Picks the same five songs for everyone each day (and today's placeholder average), with no server |
 | `js/match.js` | Decides if a guess is right (typos, "the", accents, years, lists of names) |
 | `js/itunes.js` | Finds each song's 30-second preview with Apple's free iTunes Search API |
 | `js/sound.js` | Chiptune sound effects made in code, with no audio files |
 | `js/elevator.js` | Draws the building and the elevator on a tiny 144×192 canvas |
 | `js/lobby.js` | Draws the hotel lobby behind the title screen, in seven styles |
+| `js/compare.js` | The two-elevator "you vs. today's average" animation after a daily ride |
 | `js/game.js` | Runs the game: rounds, the timer, the board, and the screens |
 | `tests/match.test.js` | Automatic checks for the guess logic and the song data |
 | `tests/daily.test.js` | Automatic checks for the daily song picker |
