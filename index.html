@@ -52,6 +52,11 @@
             <li><span>Two connections</span><span>9F each</span></li>
           </ul>
           <p class="small">Connections: a writer, producer, featured artist, sample, a film or show it was in, or the original singer of a cover. Up to 45 floors a song. No penalty for misses: keep guessing until time runs out, or close the doors when you're done. One decade guess and one year guess per song. Five songs per ride, and one Swap song pass: don’t know a song? Swap it before it earns any floors.</p>
+          <div class="rider-pick" role="group" aria-label="Your rider">
+            <span>Your rider:</span>
+            <button class="btn btn-small btn-ghost" type="button" data-rider="male" aria-pressed="true">Male</button>
+            <button class="btn btn-small btn-ghost" type="button" data-rider="female" aria-pressed="false">Female</button>
+          </div>
           <div class="mode-buttons">
             <button class="btn btn-big" id="dailyBtn" type="button">▶ Daily ride</button>
             <p class="small mode-note" id="dailyStatus">Same 5 songs for everyone today. One try!</p>
@@ -172,6 +177,7 @@
   <script src="js/match.js"></script>
   <script src="js/itunes.js"></script>
   <script src="js/sound.js"></script>
+  <script src="js/avatar.js"></script>
   <script src="js/elevator.js"></script>
   <script src="js/lobby.js"></script>
   <script src="js/compare.js"></script>

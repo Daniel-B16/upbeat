@@ -18,6 +18,9 @@
  * The lobby doesn't make sounds itself: it calls onSound(name), and game.js
  * passes that on to sound.js.
  *
+ * When the doors open, your rider (avatar.js) steps out of the elevator and
+ * leans on the wall to its left.
+ *
  * Like elevator.js, it draws tiny pixels and lets CSS scale them up.
  * It reuses PALETTES, SPRITES, GLYPHS, seededRandom and shade from elevator.js.
  */
@@ -25,6 +28,10 @@
 // The lobby elevator's doors: how long after the ding they start opening,
 // and how long they take to slide open or shut (seconds).
 const LOBBY_DOORS = { afterDing: 0.45, slide: 0.7 };
+
+// Your rider getting out of the lift, in seconds after the doors are open:
+// a moment inside, a step forward, then a walk over to the wall.
+const RIDER_OUT = { wait: 0.45, step: 0.35, speed: 16 /* pixels a second */ };
 
 // Each zone's surprise: the sound it plays and how long it lasts (seconds).
 // `width` is the lobby's width in game pixels, for things that cross the room.
@@ -88,6 +95,9 @@ function createLobby(canvas, { onSound } = {}) {
   let openAt = Infinity;         // when to start opening (just after a ding)
   let feature = null;            // the zone's surprise, while it's happening: { start, length }
   let nextFeature = Infinity;    // when the next surprise is due
+  let riderKind = 'male';        // which rider (see AVATAR_LOOKS)
+  let riderT = -1;               // seconds since they started getting out (-1: still waiting for the doors)
+  let riderDone = false;         // true once they're leaning on the wall
 
   const sound = (name, data) => { if (onSound) onSound(name, tier, data); };
   const smooth = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
@@ -599,6 +609,15 @@ function createLobby(canvas, { onSound } = {}) {
       doorFace(x, y, doorW, doorH, cx);
     } else {
       carInside(x, y, doorW, doorH);
+      const rider = riderT >= 0 || riderDone ? riderPlace(cx, floorY, doorW, doorH) : null;
+      if (rider && rider.inside) { // still in the car: stays inside the doorway
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x, y, doorW, doorH);
+        ctx.clip();
+        drawRider(rider);
+        ctx.restore();
+      }
       // Light from the car spills onto the lobby floor.
       ctx.globalAlpha = 0.16 * open;
       for (let row = 0; row < 10; row++) {
@@ -826,6 +845,32 @@ function createLobby(canvas, { onSound } = {}) {
     if (tier === 6) { disc(x + 6, floorY - 16, 2, '#b8fff0'); rect(x + 5, floorY - 17, 1, 1, '#ffffff'); } // crystal ball
   }
 
+  // ---------- your rider ----------
+  // Where they are and what they're doing, from how long they've been getting out.
+  function riderPlace(cx, floorY, doorW, doorH) {
+    const h = Math.round(doorH * 0.72);
+    const insideY = floorY - 2;            // standing on the car's floor
+    const outY = floorY + 1;               // a step forward, onto the lobby floor
+    const wallX = cx - doorW / 2 - 4 - Math.round(h * 0.22);
+    const t = riderT;
+    if (riderDone) return { h, x: wallX, foot: outY, pose: 'lean', inside: false };
+    if (t < RIDER_OUT.wait) return { h, x: cx, foot: insideY, pose: 'stand', inside: true };
+    const stepT = t - RIDER_OUT.wait;
+    if (stepT < RIDER_OUT.step) {
+      return { h, x: cx, foot: Math.round(insideY + (outY - insideY) * (stepT / RIDER_OUT.step)), pose: 'walk', inside: stepT < RIDER_OUT.step / 2 };
+    }
+    const walked = (stepT - RIDER_OUT.step) * RIDER_OUT.speed;
+    const x = Math.round(cx - walked);
+    if (x <= wallX) { riderDone = true; return { h, x: wallX, foot: outY, pose: 'lean', inside: false }; }
+    return { h, x, foot: outY, pose: 'walk', inside: false };
+  }
+  // How much room to leave beside the elevator for them to lean.
+  const riderRoom = (doorH) => Math.round(doorH * 0.72 * 0.45) + 2;
+
+  function drawRider(place) {
+    drawAvatar(rect, { kind: riderKind, x: place.x, foot: place.foot, h: place.h, pose: place.pose, t: time });
+  }
+
   // ---------- the whole scene ----------
   function draw() {
     spots = [];
@@ -837,7 +882,7 @@ function createLobby(canvas, { onSound } = {}) {
     const doorW = Math.round((doorH * 0.7) / 2) * 2;
     const ceilH = 6;
     const bay = 48;
-    const keepClearL = cx - doorW / 2 - 34;
+    const keepClearL = cx - doorW / 2 - 34 - riderRoom(doorH);
     const keepClearR = cx + doorW / 2 + 52;
 
     wall(P, L, floorY, ceilH);
@@ -864,11 +909,17 @@ function createLobby(canvas, { onSound } = {}) {
     elevatorDoors(cx, floorY, doorW, doorH);
     lobbySign(cx, floorY - doorH);
     // Something beside the elevator: in the Grand Hotel, the piano.
-    if (tier === 2) grandPiano(cx - doorW / 2 - 18, floorY);
-    else floorItem(cx - doorW / 2 - 18, floorY, tier >= 5 ? 1 : 0);
-    if (tier === 0) spot('feature', cx - doorW / 2 - 28, floorY - 18, 23, 18); // the rat hides in these crates
+    // (moved out a little to leave room for your rider to lean on the wall)
+    const beside = cx - doorW / 2 - 18 - riderRoom(doorH);
+    if (tier === 2) grandPiano(beside, floorY);
+    else floorItem(beside, floorY, tier >= 5 ? 1 : 0);
+    if (tier === 0) spot('feature', beside - 10, floorY - 18, 23, 18); // the rat hides in these crates
     if (tier === 0) runningRat(floorY);
     frontDesk(cx + doorW / 2 + 14, floorY);
+    if (riderT >= 0 || riderDone) {
+      const rider = riderPlace(cx, floorY, doorW, doorH);
+      if (!rider.inside) drawRider(rider);
+    }
   }
 
   // Sounds and surprises that are due between the last frame and this one.
@@ -878,6 +929,8 @@ function createLobby(canvas, { onSound } = {}) {
       doorGoal = 1;
       sound('doorOpen');
     }
+    // Your rider waits for the doors to be fully open, then gets out.
+    if (!riderDone && riderT >= 0 && (doorPos >= 1 || riderT > RIDER_OUT.wait)) riderT += time - before;
     const step = (time - before) / LOBBY_DOORS.slide;
     doorPos = doorGoal ? Math.min(1, doorPos + step) : Math.max(0, doorPos - step);
     if (feature && time - feature.start > feature.length) feature = null;
@@ -888,7 +941,7 @@ function createLobby(canvas, { onSound } = {}) {
     if (!running) return;
     // ~12 frames a second is plenty for 8-bit, but moving doors and
     // surprises get ~25 so they glide instead of jumping.
-    const busy = feature || openAt !== Infinity || doorPos !== doorGoal;
+    const busy = feature || openAt !== Infinity || doorPos !== doorGoal || (riderT >= 0 && !riderDone);
     if (now - lastFrame > (busy ? 38 : 80)) {
       const before = time;
       time += Math.min(0.2, (now - lastFrame) / 1000);
@@ -916,6 +969,10 @@ function createLobby(canvas, { onSound } = {}) {
       draw();
     },
     setTier(t) { tier = t; if (W && H) draw(); },
+    // Which rider steps out: 'male' or 'female' (see AVATAR_LOOKS).
+    setRider(kind) { riderKind = kind; if (W && H) draw(); },
+    // Is your rider leaning on the wall yet? (for tests)
+    riderSettled() { return riderDone; },
     // Text for the floor display above the elevator: digits or "G".
     setDisplay(text) { display = String(text); if (W && H) draw(); },
     start() {
@@ -952,6 +1009,8 @@ function createLobby(canvas, { onSound } = {}) {
     // You've just walked in: the elevator arrives with a ding and its doors
     // open and stay open. The zone's first surprise comes soon after.
     arrive() {
+      riderT = 0;          // they'll step out once the doors are open
+      riderDone = false;
       doorPos = 0;
       doorGoal = 0;
       feature = null;

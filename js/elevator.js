@@ -183,6 +183,7 @@ function createElevator(canvas, hooks = {}) {
   let music = false;   // is a song playing? Then the speakers send out notes
   let notes = [];      // music notes floating out of the car: { x, y, vx, vy, age, glyph, color }
   let nextNote = 0;
+  let rider = 'male';  // who's riding (see AVATAR_LOOKS in avatar.js)
 
   // ---------- drawing helpers ----------
   function rect(x, y, w, h, color) {
@@ -645,6 +646,16 @@ function createElevator(canvas, hooks = {}) {
       if (pump) { rect(sx, doorY + 2, 4, 1, P.digit); rect(sx, doorY + 6, 4, 1, P.digit); }
       rect(sx + 1, doorY + 6, 2, 1, '#3a3a3a');
     }
+    // Your rider, between the speakers: vibing while the music plays.
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x + 3, doorY, 24, doorH);
+    ctx.clip();
+    drawAvatar(rect, {
+      kind: rider, x: x + 15, foot: doorY + doorH - 2, h: 11, t: time,
+      pose: music ? 'vibe' : 'stand', beat: (time * 2) % 1, bar: Math.floor(time * 2),
+    });
+    ctx.restore();
   }
 
   function drawCar(tier, jitter) {
@@ -829,6 +840,7 @@ function createElevator(canvas, hooks = {}) {
     // Call fn once the car has stopped and its doors are open again.
     onceSettled(fn) { settled.push(fn); },
     setMusic(on) { music = on; },
+    setRider(kind) { rider = kind; },
     // Change the canvas size (in game pixels); the building re-lays itself out.
     resize(width, height) {
       canvas.width = width;

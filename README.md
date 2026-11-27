@@ -16,6 +16,8 @@ A hit song plays for 30 seconds. Type anything you know about it (the artist, th
 
 The year pays its best award once: get the decade (3) and then the exact year, and you get 3 more. A near-miss year (one off) is worth the same as the decade, two off is worth 1. Someone who wrote *and* produced the song is one connection, and so is a film series ("Twilight" and "Breaking Dawn" are the same connection on *It Will Rain*). A third connection is recognised but earns nothing. A perfect song is worth 45 floors, five of them 225, and every song in a ride can give all 45.
 
+Pick your rider on the title screen, male or female. When you arrive, the elevator doors open and they step out and lean on the wall; during a ride they're in the car with you, dancing whenever a song plays (more ways to customise them are planned).
+
 Misses cost nothing: keep guessing until the time runs out, or press **Close Doors** when you're done. Don't know a song at all? Each ride has one **Swap song** pass, usable while the song hasn't earned a floor: another song takes its place with a fresh 30 seconds and a fresh year guess, and everything else in the ride stays as it was. In the Daily ride, everyone who swaps the same song gets the same replacement (`Daily.swapOrder`); in Unlimited it's a random song you haven't had this ride. Stuck? **Need an idea?** points you at a kind of fact you haven't found. After each song, the recap shows every answer plus one interesting fact you missed. Five songs per ride, drawn from songs that can each give all 45 floors: 30 written by hand, plus the biggest hits from Billboard's year-end charts, mostly from 2000 to today, with only the most famous from the '80s and '90s.
 
 | Zone | Starts at floor |
@@ -66,11 +68,13 @@ Plain HTML, CSS and JavaScript. No frameworks and no build step, so every line y
 | `js/itunes.js` | Finds each song's 30-second preview with Apple's free iTunes Search API |
 | `js/sound.js` | Chiptune sound effects made in code, with no audio files (dings, doors, the lobby piano…) |
 | `js/elevator.js` | Draws the building and the elevator on a tiny 144×192 canvas |
+| `js/avatar.js` | Your rider (male or female): steps out of the lobby elevator and leans on the wall, then vibes in the car while a song plays |
 | `js/lobby.js` | Draws the hotel lobby behind the title screen, in seven styles, with the arriving elevator and each lobby's surprise |
 | `js/compare.js` | The two-elevator "you vs. today's average" animation after a daily ride |
 | `js/game.js` | Runs the game: rounds, the timer, your discoveries, the recap board, and the screens |
 | `tests/match.test.js` | Automatic checks for the guess logic and the song data |
 | `tests/daily.test.js` | Automatic checks for the daily song picker |
+| `tests/avatar.test.js` | Automatic checks that your rider fits in the car and stands on the floor |
 | `tools/` | The scripts that collected the chart hits (see `tools/README.md`) |
 
 ### Follow one round through the code
@@ -95,6 +99,7 @@ If you have [Node.js](https://nodejs.org) installed:
 ```
 node tests/match.test.js
 node tests/daily.test.js
+node tests/avatar.test.js
 ```
 
 They check the guess logic, that no song's answers accidentally match each other (for example, a nickname that's also an album title), and that the daily picker gives everyone the same songs without repeats.

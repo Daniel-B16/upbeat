@@ -235,6 +235,10 @@ body[data-tier="0"] .indicator .num { animation: flicker 3s steps(1) infinite; }
 .btn-small { font-size: 9px; padding: 8px 10px; }
 .btn-ghost { background: transparent; color: inherit; box-shadow: none; border-width: 3px; }
 
+/* ---------- picking your rider ---------- */
+.rider-pick { display: flex; align-items: center; gap: 8px; margin: 14px 0 4px; font-size: 9px; text-transform: uppercase; }
+.rider-pick .btn[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+
 /* ---------- a round ---------- */
 .round-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
 .year-status { font-size: 8px; opacity: 0.75; }

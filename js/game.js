@@ -495,6 +495,16 @@
     $('guessInput').focus();
   }
 
+  // ---------- your rider ----------
+  function setRider(kind) {
+    const rider = AVATAR_KINDS.includes(kind) ? kind : 'male';
+    lobby.setRider(rider);
+    elevator.setRider(rider);
+    for (const button of document.querySelectorAll('[data-rider]')) {
+      button.setAttribute('aria-pressed', String(button.dataset.rider === rider));
+    }
+  }
+
   // ---------- the Swap song pass ----------
   // One per ride, while the current song hasn't earned a floor. The new song
   // takes the same slot with a fresh 30 seconds and a fresh year attempt.
@@ -1151,6 +1161,14 @@
     $('nextBtn').addEventListener('click', onNext);
     $('closeDoorsBtn').addEventListener('click', () => endRound('skip'));
     $('hintBtn').addEventListener('click', onHint);
+    // Your rider: male or female, remembered in this browser.
+    setRider(store.get('rider', 'male'));
+    for (const button of document.querySelectorAll('[data-rider]')) {
+      button.addEventListener('click', () => {
+        store.set('rider', button.dataset.rider);
+        setRider(button.dataset.rider);
+      });
+    }
     $('swapBtn').addEventListener('click', onSwap);
     $('tapToPlay').addEventListener('click', playMusic);
     $('shareBtn').addEventListener('click', onShare);
