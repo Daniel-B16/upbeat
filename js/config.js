@@ -31,11 +31,11 @@ const FLOORS = {
 // `from` is the first floor of each zone.
 const TIERS = [
   { from: 0,   name: 'Condemned Lobby',  blurb: 'Flickering bulbs and rattling cables. Everyone starts here.' },
-  { from: 8,   name: 'Walk-up Offices',  blurb: 'Beige walls and humming lights. You know your hits.' },
-  { from: 18,  name: 'Grand Hotel',      blurb: 'Red carpet and brass buttons. A true fan.' },
-  { from: 33,  name: 'Sky Tower',        blurb: 'Glass, chrome and clouds. You read the liner notes.' },
-  { from: 50,  name: 'Penthouse Suites', blurb: 'Gold trim and city lights. Certified industry insider.' },
-  { from: 75,  name: 'Orbital Deck',     blurb: 'You rode the elevator into space. Pop royalty.' },
+  { from: 10,  name: 'Walk-up Offices',  blurb: 'Beige walls and humming lights. You know your hits.' },
+  { from: 23,  name: 'Grand Hotel',      blurb: 'Red carpet and brass buttons. A true fan.' },
+  { from: 41,  name: 'Sky Tower',        blurb: 'Glass, chrome and clouds. You read the liner notes.' },
+  { from: 63,  name: 'Penthouse Suites', blurb: 'Gold trim and city lights. Certified industry insider.' },
+  { from: 94,  name: 'Orbital Deck',     blurb: 'You rode the elevator into space. Pop royalty.' },
 ];
 
 // Which zone (0–5) a floor belongs to.
