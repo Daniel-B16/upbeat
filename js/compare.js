@@ -1,16 +1,21 @@
 /*
  * compare.js — the "how did you do vs. everyone?" animation after a daily ride.
  *
- * Two elevator shafts side by side: AVG (today's average rider) on the left,
- * YOU on the right. Both cars start level at the average floor, zoomed in.
- * Then your car rides up or down to your floor while the camera zooms out,
- * ending on a wide shot of both shafts.
+ * Two elevator shafts in one tower: AVG (today's average rider) on the left,
+ * YOU on the right. Both cars start on the ground floor and rise together.
+ * The lower score stops first; the other keeps climbing while the camera
+ * zooms out to keep both in view, so you watch the gap open up.
+ *
+ * Around the tower, the scenery changes with altitude to match each zone:
+ * a smoggy street, office buildings, skyscraper tops and the sun, clouds,
+ * a sea of clouds under the moon, space with Earth's horizon, and the
+ * Spirit Realm's aurora. Neighbouring zones blend into each other.
  *
  * The camera works like this: `center` is the floor in the middle of the
  * screen and `floorH` is how many pixels tall one floor is. Zooming out just
  * means shrinking floorH, so everything is drawn from those two numbers.
  *
- * Reuses PALETTES and GLYPHS (elevator.js) and SIGN_GLYPHS (lobby.js).
+ * Reuses PALETTES, GLYPHS, seededRandom (elevator.js) and SIGN_GLYPHS (lobby.js).
  */
 function createCompare(canvas) {
   const ctx = canvas.getContext('2d');
@@ -18,20 +23,56 @@ function createCompare(canvas) {
   const H = canvas.height;  // 150
   const MID = W / 2;
   const ZOOMED_IN = 32;     // pixels per floor at the start
+  const TOP = 24;           // room kept above the higher car for it and its tag
+  const BOTTOM = 10;        // room kept below the lower car
   const reduceMotion = typeof matchMedia === 'function'
     && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let runId = 0;            // each play() gets a new id; older loops notice and stop
 
-  let runId = 0;        // each play() gets a new id; older loops notice and stop
-  let lastPassed = null;
-  const stars = Array.from({ length: 40 }, (_, i) => {
-    const r = seededRandom(i * 7 + 3);
-    return [r() * W, r() * H];
+  // Sky colour behind each zone (blended where zones meet)
+  const SKY = [
+    [90, 74, 72],    // 0 Condemned Lobby: smoggy dusk at street level
+    [156, 200, 232], // 1 Walk-up Offices: daytime city sky
+    [106, 174, 224], // 2 Grand Hotel: clear sky among the skyscraper tops
+    [191, 227, 247], // 3 Sky Tower: bright, hazy, cloud level
+    [32, 58, 128],   // 4 Penthouse Suites: deep blue above the clouds
+    [5, 5, 15],      // 5 Orbital Deck: space
+    [42, 22, 80],    // 6 Spirit Realm: violet
+  ];
+
+  // ---------- scenery, generated once (positions in floors and "world" pixels) ----------
+  const rand = seededRandom(2026);
+  const neighbours = []; // office blocks and skyscrapers beside the tower
+  for (const side of [-1, 1]) {
+    let offset = 5;
+    while (offset < 170) {
+      const width = 14 + Math.floor(rand() * 16);
+      const height = offset < 45 ? Math.round(28 + rand() * 30) : Math.round(6 + rand() * 30); // in floors
+      const colors = ['#3c4a5c', '#465265', '#343f4e', '#525d6d', '#5b5048'];
+      neighbours.push({ side, offset, width, height, color: colors[Math.floor(rand() * colors.length)], seed: Math.floor(rand() * 1e6) });
+      offset += width + 3 + Math.floor(rand() * 6);
+    }
+  }
+  const clouds = Array.from({ length: 30 }, () => ({
+    floor: 61 + rand() * 37, x: rand() * 2 - 1, size: 7 + rand() * 12, speed: 0.4 + rand(),
+  }));
+  const stars = Array.from({ length: 220 }, () => {
+    const z = rand();
+    const floor = z < 0.15 ? 106 + rand() * 44 : z < 0.7 ? 150 + rand() * 50 : 200 + rand() * 160;
+    return { floor, x: rand() * W, phase: rand() * 6 };
   });
+  const auroras = [[212, '#3fcf9f', 0.7], [228, '#7affd4', -0.5], [248, '#e07ac8', 0.4], [275, '#3fcf9f', -0.6]];
 
   // ---------- helpers ----------
   function rect(x, y, w, h, color) {
     ctx.fillStyle = color;
     ctx.fillRect(Math.round(x), Math.round(y), Math.max(1, Math.round(w)), Math.max(1, Math.round(h)));
+  }
+  function disc(cx, cy, r, color) {
+    for (let dy = -r; dy <= r; dy++) {
+      const half = Math.floor(Math.sqrt(r * r - dy * dy));
+      rect(cx - half, cy + dy, half * 2 + 1, 1, color);
+    }
   }
   function glyphFor(ch) { return GLYPHS[ch] || SIGN_GLYPHS[ch] || SIGN_GLYPHS[' ']; }
   function textWidth(str) {
@@ -48,57 +89,169 @@ function createCompare(canvas) {
       cx += g[0].length + 1;
     }
   }
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
-  const lerp = (a, b, t) => a + (b - a) * t;
+  const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+  const rgb = (c) => `rgb(${c[0]},${c[1]},${c[2]})`;
 
   // ---------- one frame ----------
-  // cam = { center, floorH, spread }  avg/you = floor of each car
-  function draw(cam, avg, you, showGap) {
+  // cam = { center, floorH, spread }; avg/you = floor each car is at; time in seconds
+  function draw(cam, avg, you, showGap, time) {
     const yOf = (floor) => H / 2 - (floor - cam.center) * cam.floorH; // top of that floor's slab
     const spread = cam.spread;                       // 1 = zoomed in, smaller = zoomed out
-    const buildingHalf = 84 * spread;
+    const towerHalf = 50 * spread;
     const shaftW = 34 * spread;
-    const shafts = [MID - 26 * spread, MID + 26 * spread]; // centres: AVG, YOU
+    const shafts = [MID - 25 * spread, MID + 25 * spread]; // centres: AVG, YOU
+    const visible = (y, pad = 20) => y > -pad && y < H + pad;
 
-    // Night sky beside the building
-    rect(0, 0, W, H, '#0a0a18');
-    for (const [sx, sy] of stars) rect(sx, sy, 1, 1, '#4a4a7a');
+    // 1. Sky, one row at a time, blending smoothly between zones
+    const blend = clamp(cam.floorH * 1.5, 4, 40);
+    for (let y = 0; y < H; y++) {
+      let v = 0;
+      for (let t = 1; t < TIERS.length; t++) v += clamp((yOf(TIERS[t].from) - y) / (2 * blend) + 0.5, 0, 1);
+      const lo = Math.floor(v);
+      rect(0, y, W, 1, rgb(mix(SKY[lo], SKY[Math.min(SKY.length - 1, lo + 1)], v - lo)));
+    }
 
-    // Floors: one coloured band each, in the colours of its zone
-    const top = Math.floor(cam.center + H / 2 / cam.floorH) + 1;
-    const bottom = Math.max(0, Math.floor(cam.center - H / 2 / cam.floorH) - 1);
-    for (let n = bottom; n <= top; n++) {
+    // 2. Stars (above the clouds, in space and in the Spirit Realm)
+    for (const s of stars) {
+      const y = yOf(s.floor);
+      if (!visible(y, 0)) continue;
+      const on = Math.sin(time * 2.5 + s.phase) > -0.3;
+      const dim = s.floor < 150;
+      if (on) rect(s.x, y, 1, 1, dim ? '#9fb0e0' : s.floor >= 200 ? '#e8d8ff' : '#ffffff');
+    }
+
+    // 3. The sun among the skyscraper tops, the moon above the clouds
+    const sunY = yOf(46);
+    if (visible(sunY)) {
+      disc(MID + 78 * spread, sunY, 8, '#ffe9a0');
+      disc(MID + 78 * spread, sunY, 6, '#fff6c8');
+    }
+    const moonY = yOf(128);
+    if (visible(moonY)) {
+      disc(MID - 76 * spread, moonY, 6, '#f4f0d8');
+      rect(MID - 78 * spread, moonY - 2, 2, 2, '#d8d2b8');
+      rect(MID - 74 * spread, moonY + 1, 2, 1, '#d8d2b8');
+    }
+
+    // 4. Earth's curved horizon where space begins
+    const earthY = yOf(150);
+    if (visible(earthY, 40)) {
+      for (let x = 0; x < W; x++) {
+        const dx = (x - MID) / W;
+        const yArc = earthY + 3 + dx * dx * 50;
+        rect(x, yArc, 1, 2, '#5fb0ff');
+        rect(x, yArc - 1, 1, 1, '#c8ecff');
+      }
+    }
+
+    // 5. Spirit Realm: aurora ribbons and floating islands
+    ctx.globalAlpha = 0.55;
+    for (const [floor, color, speed] of auroras) {
+      const base = yOf(floor);
+      if (!visible(base, 30)) continue;
+      for (let x = 0; x < W; x++) rect(x, base + 4 * Math.sin(x * 0.05 + time * speed) + 2 * Math.sin(x * 0.13 - time), 1, 2, color);
+    }
+    ctx.globalAlpha = 1;
+    for (const [floor, side] of [[218, -1], [242, 1], [268, -1]]) {
+      const y = yOf(floor) + Math.round(Math.sin(time + floor));
+      if (!visible(y)) continue;
+      const x = MID + side * 80 * spread;
+      rect(x - 8, y, 16, 3, '#7ad08a');
+      rect(x - 6, y + 3, 12, 2, '#6a4a7a');
+      rect(x - 3, y + 5, 6, 2, '#4a3460');
+      disc(x + 2, y - 4, 2, '#ff9ad8');
+    }
+
+    // 6. Clouds drifting past the Sky Tower, then the sea of clouds below the penthouses
+    for (const c of clouds) {
+      const y = yOf(c.floor);
+      if (!visible(y)) continue;
+      const drift = ((time * c.speed * 4 + (c.x + 1) * 120) % 260) - 130;
+      const x = MID + drift * spread;
+      const s = Math.max(3, Math.round(c.size * Math.max(0.6, spread) / 2));
+      disc(x, y, s, '#ffffff');
+      disc(x - s, y + 1, Math.max(2, s - 2), '#ffffff');
+      disc(x + s, y + 1, Math.max(2, s - 1), '#f0f8ff');
+      rect(x - s * 2, y + s - 1, s * 4, 2, '#dfeef8');
+    }
+    const seaY = yOf(100);
+    if (visible(seaY, 30)) {
+      for (let x = -6; x < W + 6; x += 9) {
+        const bump = 4 + ((x * 7) % 4);
+        disc(x, seaY - 1 + Math.round(Math.sin(x * 0.3 + time * 0.5)), bump, '#ffffff');
+      }
+      rect(0, seaY, W, Math.max(2, 3 * cam.floorH), '#eef6fc');
+    }
+
+    // 7. Neighbouring office blocks and skyscrapers, standing on the street
+    const groundY = yOf(0);
+    for (const b of neighbours) {
+      const w = b.width * spread;
+      const x0 = b.side < 0 ? MID - towerHalf - (b.offset + b.width) * spread : MID + towerHalf + b.offset * spread;
+      if (x0 > W || x0 + w < 0) continue;
+      const topY = yOf(b.height);
+      if (topY > H || groundY < 0) continue;
+      rect(x0, topY, w, groundY - topY, b.color);
+      rect(x0, topY, w, 1, '#6d7890');
+      if (cam.floorH >= 3) { // lit windows, one row per floor
+        const first = Math.max(0, Math.floor(cam.center - H / 2 / cam.floorH) - 1);
+        const last = Math.min(b.height - 1, Math.ceil(cam.center + H / 2 / cam.floorH) + 1);
+        for (let f = first; f <= last; f++) {
+          const wy = yOf(f + 1) + cam.floorH * 0.35;
+          let col = 0;
+          for (let wx = x0 + 2; wx < x0 + w - 2; wx += 4, col++) {
+            const lit = Math.sin(b.seed + f * 12.9 + col * 78.2) > 0.1;
+            rect(wx, wy, 2, Math.max(1, cam.floorH * 0.3), lit ? '#ffd877' : '#26303c');
+          }
+        }
+      }
+    }
+
+    // 8. The street and the ground
+    if (groundY < H) {
+      rect(0, groundY, W, H - groundY, '#2b2522');
+      rect(0, groundY, W, 2, '#6a6560');
+      for (let x = 2; x < W; x += 12) rect(x, groundY + 6, 6, 1, '#8a8070');
+      for (const side of [-1, 1]) { // street lamps beside the tower
+        const lx = MID + side * (towerHalf + 4 * spread);
+        rect(lx, groundY - cam.floorH * 1.4, 1, cam.floorH * 1.4, '#3a3a3a');
+        rect(lx - 1, groundY - cam.floorH * 1.4 - 1, 3, 2, '#ffd877');
+      }
+    }
+
+    // 9. The tower: one band per floor in its zone's colours
+    const topFloor = Math.floor(cam.center + H / 2 / cam.floorH) + 1;
+    const bottomFloor = Math.max(0, Math.floor(cam.center - H / 2 / cam.floorH) - 1);
+    for (let n = bottomFloor; n <= topFloor; n++) {
       const P = PALETTES[tierForFloor(n)];
       const y = yOf(n + 1);
-      rect(MID - buildingHalf, y, buildingHalf * 2, cam.floorH + 1, P.wall);
-      if (cam.floorH >= 3) rect(MID - buildingHalf, yOf(n) - 1, buildingHalf * 2, 1, P.floorTop);
-      if (cam.floorH >= 12) { // floor number plate between the shafts
+      rect(MID - towerHalf, y, towerHalf * 2, cam.floorH + 1, P.wall);
+      if (cam.floorH >= 3) rect(MID - towerHalf, yOf(n) - 1, towerHalf * 2, 1, P.floorTop);
+      if (cam.floorH >= 12) {
         const label = floorLabel(n);
         const w = textWidth(label) + 4;
         rect(MID - w / 2, y + 3, w, 8, '#000000');
         text(label, MID - w / 2 + 2, y + 4, P.digit);
       }
     }
-    // Zone boundary lines stay visible even when zoomed far out
-    for (let t = 1; t < TIERS.length; t++) {
+    for (let t = 1; t < TIERS.length; t++) { // zone boundaries stay visible when zoomed out
       const y = yOf(TIERS[t].from);
-      if (y > -2 && y < H + 2) rect(MID - buildingHalf, y, buildingHalf * 2, 1, PALETTES[t].trim);
+      if (visible(y, 2)) rect(MID - towerHalf, y, towerHalf * 2, 1, PALETTES[t].trim);
     }
-    // The ground
-    const groundY = yOf(0);
-    if (groundY < H) {
-      rect(0, groundY, W, H - groundY, '#3b2a1c');
-      rect(0, groundY, W, 1, '#5a4a3a');
-    }
+    const towerBottom = Math.min(H, groundY);
+    rect(MID - towerHalf - 1, 0, 1, towerBottom, '#1a1a1a');
+    rect(MID + towerHalf, 0, 1, towerBottom, '#1a1a1a');
 
-    // Shafts
+    // 10. Shafts
     for (const sx of shafts) {
-      rect(sx - shaftW / 2, 0, shaftW, Math.min(H, groundY), '#08080f');
-      rect(sx - shaftW / 2 + 1, 0, 1, Math.min(H, groundY), '#2a2a3a');
-      rect(sx + shaftW / 2 - 2, 0, 1, Math.min(H, groundY), '#2a2a3a');
+      rect(sx - shaftW / 2, 0, shaftW, towerBottom, '#08080f');
+      rect(sx - shaftW / 2 + 1, 0, 1, towerBottom, '#2a2a3a');
+      rect(sx + shaftW / 2 - 2, 0, 1, towerBottom, '#2a2a3a');
     }
 
-    // How far apart the two cars are: a dotted line between the shafts
+    // 11. How far apart the two cars are: a dotted line between the shafts
     if (showGap && Math.abs(you - avg) >= 0.5) {
       const y1 = yOf(avg);
       const y2 = yOf(you);
@@ -108,10 +261,10 @@ function createCompare(canvas) {
       rect(MID - 3, y2, 7, 1, color);
     }
 
-    // The two cars, then their name tags
+    // 12. The two cars, then their name tags
     const cars = [
-      { x: shafts[0], floor: avg, label: `AVG ${Math.round(avg)}`, body: '#8a8f9a', dark: '#4a4e58', hi: '#c4c8d0', tag: '#c4c8d0' },
-      { x: shafts[1], floor: you, label: `YOU ${Math.round(you)}`, tier: tierForFloor(Math.round(you)) },
+      { x: shafts[0], floor: avg, label: `AVG ${floorLabel(Math.round(avg))}`, body: '#8a8f9a', dark: '#4a4e58', hi: '#c4c8d0', tag: '#c4c8d0' },
+      { x: shafts[1], floor: you, label: `YOU ${floorLabel(Math.round(you))}`, tier: tierForFloor(Math.round(you)) },
     ];
     for (const car of cars) {
       const P = car.tier !== undefined ? PALETTES[car.tier] : null;
@@ -139,45 +292,47 @@ function createCompare(canvas) {
   }
 
   /*
-   * Play the animation. onUpdate(phase, shownFloor) lets the page update its
-   * text; onDone() is called once the camera has settled.
+   * Play the animation from the ground floor.
+   *   onPass(floor)        – the leading car passed a floor (for blips)
+   *   onArrive(who, floor) – 'avg' or 'you' reached its floor
+   *   onDone()             – both have arrived and the camera has settled
    */
-  function play(avg, you, { onDone, onPass } = {}) {
+  function play(avg, you, { onDone, onPass, onArrive } = {}) {
     const myRun = ++runId;
-    lastPassed = Math.round(avg);
-    const diff = you - avg;
-    const hold = reduceMotion ? 0.2 : 1.2;                       // seconds zoomed in at the start
-    const move = reduceMotion ? 0.3 : Math.min(4.5, Math.max(1.6, 1.2 + Math.abs(diff) * 0.03));
-    // Final shot: fit the gap between the cars, leaving room above the higher
-    // car for the car itself and its name tag (TOP px) and a little below (BOTTOM px).
-    const TOP = 24;
-    const BOTTOM = 8;
-    const endFloorH = Math.min(18, (H - TOP - BOTTOM) / Math.max(1, Math.abs(diff)));
+    const top = Math.max(avg, you, 1);
+    const hold = reduceMotion ? 0.2 : 0.9;                                  // pause on the ground
+    const rise = reduceMotion ? 0.5 : clamp(1.6 + top * 0.016, 2.2, 5.5); // seconds to climb
     const start = performance.now();
+    let lastPassed = 0;
+    let avgArrived = avg <= 0;
+    let youArrived = you <= 0;
     let finished = false;
 
     function frame(now) {
       if (myRun !== runId) return;
       const t = (now - start) / 1000;
-      const p = Math.min(1, Math.max(0, (t - hold) / move));
-      const e = ease(p);
-      const youNow = avg + diff * e;
-      const floorH = lerp(ZOOMED_IN, endFloorH, ease(Math.min(1, p * 1.15)));
-      // Keep the midpoint of the two cars a little below the screen's centre,
-      // since cars and tags stick up above their floor line.
-      const nudge = ((TOP - BOTTOM) / 2) / floorH;
+      const p = clamp((t - hold) / rise, 0, 1);
+      const climb = top * ease(p);   // both cars ride this curve...
+      const a = Math.min(avg, climb); // ...until each reaches its own floor
+      const y = Math.min(you, climb);
+      const lo = Math.min(a, y);
+      const hi = Math.max(a, y);
+      // Zoom out just enough to keep both cars (and their tags) on screen
+      const floorH = Math.min(ZOOMED_IN - 12 * ease(p), (H - TOP - BOTTOM) / Math.max(1, hi - lo));
       const cam = {
-        center: (avg + youNow) / 2 + nudge,
+        center: (lo + hi) / 2 + ((TOP - BOTTOM) / 2) / floorH,
         floorH,
-        spread: Math.max(0.55, Math.min(1, floorH / ZOOMED_IN + 0.25)),
+        spread: clamp(floorH / ZOOMED_IN + 0.3, 0.5, 1),
       };
-      draw(cam, avg, youNow, p > 0);
+      draw(cam, a, y, p > 0, now / 1000);
 
-      const passed = Math.round(youNow);
-      if (passed !== lastPassed) {
-        lastPassed = passed;
-        if (onPass) onPass(passed);
+      const leading = Math.floor(hi);
+      if (leading !== lastPassed) {
+        lastPassed = leading;
+        if (onPass) onPass(leading);
       }
+      if (!avgArrived && a >= avg) { avgArrived = true; if (onArrive) onArrive('avg', avg); }
+      if (!youArrived && y >= you) { youArrived = true; if (onArrive) onArrive('you', you); }
       if (p >= 1 && !finished) {
         finished = true;
         if (onDone) onDone();

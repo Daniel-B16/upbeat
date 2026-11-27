@@ -555,20 +555,28 @@
     state.result = result;
     showScreen('compare');
     const title = $('compareTitle');
-    title.textContent = `Today's average rider reached floor ${result.average}…`;
+    title.textContent = 'Today’s average vs. you';
     title.className = 'compare-title';
-    $('compareSub').textContent = 'Let’s see where you landed.';
+    $('compareSub').textContent = 'Both elevators start on the ground floor…';
     $('compareNext').textContent = 'Skip ▶';
     $('compareNext').focus();
     compare.play(result.average, result.floor, {
       onPass: (floor) => Sfx.blip(floor),
+      onArrive: (who, floor) => {
+        if (who === 'avg') {
+          $('compareSub').textContent = `Today’s average rider stopped at floor ${floor}.`;
+          Sfx.ding(2);
+        } else {
+          $('compareSub').textContent = `You stopped at floor ${floorLabel(floor)}.`;
+          Sfx.ding(tierForFloor(floor));
+        }
+      },
       onDone: () => {
         const headline = compareHeadline(result);
         title.textContent = headline.text;
         title.className = `compare-title ${headline.tone}`;
         $('compareSub').textContent = `Average: floor ${result.average} · You: floor ${result.floor}`;
         $('compareNext').textContent = 'See your results ▶';
-        Sfx.ding(tierForFloor(result.floor));
         if (result.floor > result.average) Sfx.fanfare();
       },
     });

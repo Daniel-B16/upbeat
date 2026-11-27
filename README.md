@@ -32,7 +32,7 @@ Three wrong guesses and the doors close. Five songs per ride.
 - **Daily ride**: the same five songs for everyone, one try per day (leaving halfway still counts). It builds a streak and has its own share text, so friends can compare floors. A new ride unlocks at midnight in your own time zone.
 - **Unlimited ride**: five random songs, as many times as you like. It never uses today's daily songs, so it can't spoil them.
 
-After a daily ride, two elevators side by side show how you did against **today's average rider**: both start level at the average floor, then yours rides up or down as the camera zooms out. *(For now the average is a placeholder: a made-up floor between 30 and 60, the same for everyone each day, until Upbeat collects real scores. See `Daily.averageFloor` in `js/daily.js`.)*
+After a daily ride, two elevators side by side show how you did against **today's average rider**: both start on the ground floor and race up, the camera zooming out as the gap opens, past scenery that changes with altitude (city, clouds, space…). *(For now the average is a placeholder: a made-up floor between 30 and 60, the same for everyone each day, until Upbeat collects real scores. See `Daily.averageFloor` in `js/daily.js`.)*
 
 Click the **UPBEAT** logo any time to return to the lobby (mid-ride, it asks first).
 
