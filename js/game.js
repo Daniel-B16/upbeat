@@ -842,7 +842,9 @@
   function sizeScene() {
     const box = $('sceneBox').getBoundingClientRect();
     if (!box.width || !box.height) return;
-    const scale = Math.max(2, Math.floor(box.height / 190));
+    // Aim for about 150 game pixels of height (a bit under 5 floors), so the
+    // elevator is big. Fewer game pixels = bigger pixels = more zoomed in.
+    const scale = Math.max(2, Math.floor(box.height / 150));
     const width = Math.max(100, Math.floor(box.width / scale));
     const height = Math.max(100, Math.floor(box.height / scale));
     elevator.resize(width, height);
