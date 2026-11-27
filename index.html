@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Upbeat · the song-guessing elevator</title>
+  <meta name="description" content="Hear a pop song, name what you know about it, and ride the elevator higher.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-tier="0">
+  <div class="app">
+    <header class="topbar">
+      <h1 class="logo" aria-label="Upbeat">
+        <span>U</span><span>P</span><span>B</span><span>E</span><span class="flicker">A</span><span>T</span>
+      </h1>
+      <div class="indicator" id="indicator" role="img" aria-label="Current floor">
+        <span class="arrow" aria-hidden="true">▲</span>
+        <span class="num" id="floorNum">G</span>
+      </div>
+    </header>
+
+    <main class="layout">
+      <!-- The 8-bit building (drawn by js/elevator.js) -->
+      <section class="scene-wrap" aria-label="The elevator">
+        <canvas id="scene" width="144" height="192"></canvas>
+        <div class="tier-name" id="tierName">Condemned Lobby</div>
+        <div class="scene-fx" id="sceneFx" aria-hidden="true"></div>
+      </section>
+
+      <section class="panel box">
+        <!-- TITLE -->
+        <div class="screen" id="screen-title">
+          <p class="tagline">Guess the song. Ride the elevator.</p>
+          <p>A pop song plays for 30 seconds. Type one thing you know about it, press Enter, repeat. The more you know, the higher you go.</p>
+          <ul class="points-table">
+            <li><span>Artist</span><span>2F</span></li>
+            <li><span>Featured artist</span><span>3F</span></li>
+            <li><span>Song title</span><span>4F</span></li>
+            <li><span>Album</span><span>5F</span></li>
+            <li><span>Sub-genre</span><span>5F</span></li>
+            <li><span>Release year (1 try!)</span><span>up to 6F</span></li>
+            <li><span>Each writer or producer</span><span>7F</span></li>
+          </ul>
+          <p class="small">Three wrong guesses and the doors close. Five songs per ride.</p>
+          <button class="btn btn-big" id="startBtn" type="button">▶ Start</button>
+          <p class="small muted" id="bestLine"></p>
+        </div>
+
+        <!-- LOADING -->
+        <div class="screen" id="screen-loading" hidden>
+          <p class="blink">Calling the elevator…</p>
+          <p class="small muted" id="loadingDetail"></p>
+        </div>
+
+        <!-- ROUND -->
+        <div class="screen" id="screen-round" hidden>
+          <div class="round-head">
+            <span id="roundLabel">Song 1/5</span>
+            <span class="strikes" id="strikes" aria-label="Strikes"><i></i><i></i><i></i></span>
+          </div>
+          <div class="timer-row">
+            <div class="timer" id="timer"><div class="timer-fill" id="timerFill"></div></div>
+            <span class="timer-text" id="timerText">30</span>
+          </div>
+          <form class="guess-form" id="guessForm" autocomplete="off">
+            <input class="guess-input" id="guessInput" type="text" maxlength="60"
+                   placeholder="Artist, song, year…" aria-label="Your guess"
+                   autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+            <button class="btn" type="submit">Go</button>
+          </form>
+          <p class="feedback" id="feedback" role="status" aria-live="polite"></p>
+          <div class="board" id="board"></div>
+          <div class="round-actions">
+            <button class="btn btn-small" id="tapToPlay" type="button" hidden>▶ Play music</button>
+            <button class="btn btn-small btn-ghost" id="closeDoorsBtn" type="button">Close doors (skip)</button>
+          </div>
+        </div>
+
+        <!-- SUMMARY (after each song) -->
+        <div class="screen" id="screen-summary" hidden>
+          <div class="summary-head">
+            <img id="sumArt" class="sum-art" alt="" width="96" height="96">
+            <div>
+              <p class="sum-title" id="sumTitle"></p>
+              <p class="sum-artist" id="sumArtist"></p>
+              <p class="sum-floors" id="sumFloors"></p>
+            </div>
+          </div>
+          <div class="board" id="sumBoard"></div>
+          <p class="small"><a id="sumLink" class="apple-link" target="_blank" rel="noopener">Listen on Apple Music ↗</a></p>
+          <button class="btn btn-big" id="nextBtn" type="button">Next song ▶</button>
+        </div>
+
+        <!-- FINAL -->
+        <div class="screen" id="screen-final" hidden>
+          <p class="small muted">The doors open on…</p>
+          <p class="final-floor" id="finalFloor"></p>
+          <p class="final-tier" id="finalTier"></p>
+          <p id="finalBlurb"></p>
+          <ol class="final-rounds" id="finalRounds"></ol>
+          <p class="small muted" id="finalBest"></p>
+          <div class="final-actions">
+            <button class="btn" id="shareBtn" type="button">Share</button>
+            <button class="btn btn-big" id="againBtn" type="button">Ride again ▶</button>
+          </div>
+          <textarea class="share-text" id="shareText" rows="3" readonly hidden></textarea>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <label class="ctl">Music <input type="range" id="volume" min="0" max="1" step="0.05" value="0.8"></label>
+      <button class="btn btn-small btn-ghost" id="sfxBtn" type="button" aria-pressed="false">SFX: On</button>
+      <p class="small muted credit-line">Song previews provided courtesy of iTunes.</p>
+    </footer>
+  </div>
+
+  <audio id="music" preload="auto"></audio>
+  <noscript><p>Upbeat needs JavaScript turned on.</p></noscript>
+
+  <!-- Order matters: each file uses things defined in the ones above it. -->
+  <script src="js/config.js"></script>
+  <script src="js/songs.js"></script>
+  <script src="js/match.js"></script>
+  <script src="js/itunes.js"></script>
+  <script src="js/sound.js"></script>
+  <script src="js/elevator.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>

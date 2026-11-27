@@ -1,0 +1,89 @@
+# Upbeat 🛗
+
+**Guess the song. Ride the elevator.**
+
+A pop song plays for 30 seconds. Type anything you know about it (the artist, the title, the year, who wrote it), one guess at a time. Every right answer sends the elevator up. You start in a condemned lobby with flickering bulbs; know enough and you'll ride all the way to the Orbital Deck.
+
+| Guess | Floors |
+|---|---|
+| Artist | 2 |
+| Featured artist | 3 |
+| Song title | 4 |
+| Album | 5 |
+| Sub-genre | 5 |
+| Release year (one try per song) | 6 exact · 3 if off by 1 · 1 if off by 2 |
+| Each songwriter or producer | 7 |
+| Every fact on a song | +5 bonus |
+
+Three wrong guesses and the doors close. Five songs per ride.
+
+## Play it on your computer
+
+1. Download this folder (on GitHub: the green **Code** button, then **Download ZIP**, then unzip it).
+2. Double-click `index.html`. It opens in your browser. No installing anything.
+
+You need an internet connection, because the song previews stream from iTunes.
+
+## How the code is organised
+
+Plain HTML, CSS and JavaScript. No frameworks and no build step, so every line you read is a line the browser runs.
+
+| File | What it does |
+|---|---|
+| `index.html` | The page: every screen (title, round, summary, final) and the order the scripts load in |
+| `css/style.css` | The 8-bit look, plus six colour themes that switch as you climb |
+| `js/config.js` | **Start here.** Rounds, timer, point values, and the building's zones |
+| `js/songs.js` | The song pool and every guessable fact |
+| `js/match.js` | Decides if a guess is right (typos, "the", accents, years, lists of names) |
+| `js/itunes.js` | Finds each song's 30-second preview with Apple's free iTunes Search API |
+| `js/sound.js` | Chiptune sound effects made in code, with no audio files |
+| `js/elevator.js` | Draws the building and the elevator on a tiny 144×192 canvas |
+| `js/game.js` | Runs the game: rounds, the timer, the board, and the screens |
+| `tests/match.test.js` | Automatic checks for the guess logic and the song data |
+
+### Follow one round through the code
+
+1. **Start** is clicked → `startGame()` in `game.js` → `pickSongs()` asks `itunes.js` for previews.
+2. `startRound()` turns the song into board "slots" with `buildSlots()` from `match.js`, then plays the music.
+3. Each time you press Enter → `onGuess()` → `evaluateGuess()` in `match.js` decides what you hit.
+4. Right answers call `award()`, which tells the elevator `goTo()` a higher floor. As it passes each floor, `onFloorPass()` checks whether you've reached a new zone and re-themes the page.
+5. Time runs out, you get three strikes, or you find everything → `endRound()` → `showSummary()`.
+
+## Good first changes to try
+
+- Make rounds shorter: in `js/config.js`, change `roundSeconds: 30` to `20`.
+- Make songwriters worth more: change `credit: 7` in `FLOORS`.
+- Add a song: copy one of the entries in `js/songs.js`, change the facts, then run the tests (below) to catch mistakes.
+- Restyle a zone: find `body[data-tier="2"]` in `css/style.css` and change its colours.
+
+## Run the tests
+
+If you have [Node.js](https://nodejs.org) installed:
+
+```
+node tests/match.test.js
+```
+
+It checks the guess logic, and that no song's answers accidentally match each other (for example, a nickname that's also an album title).
+
+## Put it online (free)
+
+This repo can be hosted on **GitHub Pages**: on GitHub, open **Settings → Pages**, set **Source** to *Deploy from a branch*, pick `main` and `/ (root)`, and save. After a minute it's live at `https://<your-username>.github.io/upbeat/`.
+
+## ⚠️ Before Upbeat goes fully public: music rights
+
+The 30-second previews come from Apple's iTunes Search API. That's fine for building and testing, but Apple's terms say previews are meant to promote music sales, not to power entertainment. Before a real public launch, Upbeat needs a properly licensed music source. This is the biggest non-code task on the road to launch.
+
+The song facts in `js/songs.js` were compiled from memory and should be double-checked before launch too.
+
+## Ideas for later
+
+- A daily ride: the same five songs for everyone, with a shareable score
+- More genres (hip-hop, rock, country), each with its own building
+- Hints that cost floors
+- A leaderboard (this needs a small server)
+- Doors that slide open between songs
+
+## Credits
+
+Song previews provided courtesy of iTunes. Pixel font: [Press Start 2P](https://fonts.google.com/specimen/Press+Start+2P) by CodeMan38 (SIL Open Font License). Built with Claude.
