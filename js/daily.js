@@ -97,6 +97,21 @@ const Daily = (() => {
   }
 
   /*
+   * The Swap song pass: the predetermined alternates for one slot of the
+   * day's ride, best first (the rest are backups in case a preview won't
+   * load). They come from the far end of the day's order, which rides never
+   * reach, and each slot has its own: slot 0 gets the last song, slot 1 the
+   * one before it, and so on, five apart. So everyone who swaps the same
+   * slot on the same day gets the same song.
+   */
+  function swapOrder(key, songs, slot, perDay = 5, backups = 3) {
+    const order = songOrder(key, songs, perDay);
+    const out = [];
+    for (let i = order.length - 1 - slot; i >= perDay * 2 && out.length <= backups; i -= perDay) out.push(order[i]);
+    return out;
+  }
+
+  /*
    * PLACEHOLDER: today's "average" floor across all players.
    * There's no server collecting scores yet, so this is a made-up number
    * between 30 and 60, picked from the date so every player sees the same one.
@@ -117,7 +132,7 @@ const Daily = (() => {
     return h > 0 ? `${h}h ${m}m` : `${m}m`;
   }
 
-  return { FIRST_DAY, BIG_POOL_DAY, dateKey, dayNumber, shiftKey, songOrder, averageFloor, timeUntilNext };
+  return { FIRST_DAY, BIG_POOL_DAY, dateKey, dayNumber, shiftKey, songOrder, swapOrder, averageFloor, timeUntilNext };
 })();
 
 if (typeof module !== 'undefined' && module.exports) {

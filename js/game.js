@@ -45,6 +45,11 @@
     playing: false, // true while the clock is running
     inRide: false,  // true from Start until the final screen
     rideId: 0,      // changes when a ride starts or is abandoned, so stale timers do nothing
+    pool: [],       // the songs rides can use (worth all 45 floors)
+    rideSongs: new Set(), // ids of every song in this ride, spares included, so none repeats
+    swapPool: [],   // Unlimited: where a swapped-in song comes from
+    swapUsed: false, // one Swap song pass per ride
+    swapping: false, // true while the swapped-in song is loading
   };
 
   const elevator = createElevator($('scene'), {
@@ -264,6 +269,12 @@
       if (!picked.length) throw new Error('No previews found');
       state.rounds = picked.slice(0, CONFIG.rounds);
       state.spares = picked.slice(CONFIG.rounds);
+      state.pool = pool;
+      state.rideSongs = new Set(picked.map((p) => p.song.id));
+      // Unlimited swaps draw an unused song (never one of today's daily songs either).
+      const todays = new Set(dailyOrder.slice(0, CONFIG.rounds).map((s) => s.id));
+      state.swapPool = mode === 'daily' ? [] : shuffle(pool.filter((s) => !todays.has(s.id) && !state.rideSongs.has(s.id)));
+      prefetchSwaps();
       // Save the daily ride as soon as it starts: leaving halfway still counts as your try.
       if (mode === 'daily') saveDaily('playing');
       startRound(0);
@@ -281,6 +292,8 @@
   }
 
   function resetRide() {
+    state.swapUsed = false;
+    state.swapping = false;
     state.floor = 0;
     state.tier = 0;
     state.log = [];
@@ -310,10 +323,11 @@
   // ---------- a round ----------
   function startRound(index) {
     state.index = index;
-    const { song, preview } = state.rounds[index];
+    const { song, preview, swapped } = state.rounds[index];
     state.round = {
       ...startScoring(song), // the facts to find and what's been found (match.js)
       preview,
+      swapped: Boolean(swapped), // brought in with the Swap song pass
       fresh: new Set(),      // just-found slots, for the flip animation
       hint: 0,               // which idea "Need an idea?" offers next
     };
@@ -328,20 +342,25 @@
     $('guessInput').disabled = true;
     $('tapToPlay').hidden = true;
     setFeedback('Listen…', 'info');
+    updateSwapButton();
     showScreen('round');
     music.src = preview.previewUrl;
     playMusic();
   }
 
-  function beginTimer() {
+  function beginTimer(seconds = CONFIG.roundSeconds) {
     if (state.playing) return;
     state.playing = true;
-    state.timeLeft = CONFIG.roundSeconds;
+    state.timeLeft = seconds;
     state.lastTick = null;
     const input = $('guessInput');
     input.disabled = false;
     input.focus();
-    if (!$('feedback').classList.contains('bad')) setFeedback('Type one fact and press Enter. Misses cost nothing.', 'info');
+    if (state.round.swapped && seconds === CONFIG.roundSeconds) {
+      setFeedback('Swapped! A fresh song and a fresh 30 seconds. Type one fact and press Enter.', 'info');
+    } else if (!$('feedback').classList.contains('bad')) {
+      setFeedback('Type one fact and press Enter. Misses cost nothing.', 'info');
+    }
 
     let last = performance.now();
     state.timer = setInterval(() => {
@@ -411,6 +430,7 @@
 
     award(result.gained);
     renderYearStatus();
+    updateSwapButton(); // the pass is gone once this song has earned floors
 
     // Tell the player what happened
     if (result.gained > 0 || facts.length) {
@@ -475,9 +495,90 @@
     $('guessInput').focus();
   }
 
+  // ---------- the Swap song pass ----------
+  // One per ride, while the current song hasn't earned a floor. The new song
+  // takes the same slot with a fresh 30 seconds and a fresh year attempt.
+  function canSwap() {
+    const round = state.round;
+    return Boolean(state.inRide && round && !round.over && round.floors === 0 && !state.swapUsed && !state.swapping);
+  }
+
+  function updateSwapButton() {
+    const button = $('swapBtn');
+    button.disabled = !canSwap();
+    button.textContent = state.swapUsed ? 'Swap used' : 'Swap song (1 pass)';
+    button.title = state.swapUsed
+      ? 'You’ve used this ride’s swap.'
+      : 'Don’t know this one? Swap it for another song, once per ride, before it earns any floors.';
+  }
+
+  // Songs a swap could bring in for this slot, best first.
+  function swapCandidates(slot) {
+    const list = state.mode === 'daily'
+      // Everyone who swaps this slot today gets the same song.
+      ? Daily.swapOrder(state.dayKey, state.pool, slot, CONFIG.rounds)
+      : state.swapPool.slice(0, 8);
+    return list.filter((song) => !state.rideSongs.has(song.id));
+  }
+
+  // Look up the likely swaps ahead of time, so a swap starts straight away.
+  function prefetchSwaps() {
+    const songs = state.mode === 'daily'
+      ? state.rounds.map((r, slot) => swapCandidates(slot)[0]).filter(Boolean)
+      : swapCandidates(0).slice(0, 3);
+    ITunes.prefetch(songs).catch(() => {});
+  }
+
+  async function findSwap(slot) {
+    for (const song of swapCandidates(slot)) {
+      const preview = await ITunes.findPreview(song).catch(() => null);
+      if (preview) return { song, preview };
+    }
+    return null;
+  }
+
+  async function onSwap() {
+    if (!canSwap()) return;
+    const round = state.round;
+    const rideId = state.rideId;
+    const wasPlaying = state.playing;
+    const timeLeft = state.timeLeft;
+    state.swapping = true;
+    state.playing = false;
+    clearInterval(state.timer);
+    music.pause();
+    $('guessInput').disabled = true;
+    $('tapToPlay').hidden = true;
+    updateSwapButton();
+    setFeedback('Swapping in another song…', 'info');
+
+    const alt = await findSwap(state.index);
+    if (rideId !== state.rideId || state.round !== round) return; // they left the ride meanwhile
+    state.swapping = false;
+    if (!alt) {
+      // Nothing to swap to: the pass isn't used, and this song carries on.
+      setFeedback('Couldn’t load another song, so this one stays. Keep guessing!', 'bad');
+      updateSwapButton();
+      if (wasPlaying) {
+        music.play().catch(() => {});
+        beginTimer(timeLeft);
+      } else {
+        playMusic();
+      }
+      return;
+    }
+    state.swapUsed = true;
+    state.rideSongs.add(alt.song.id);
+    state.rounds[state.index] = { ...alt, swapped: true };
+    Sfx.ding(state.tier);
+    startRound(state.index);
+  }
+
   function endRound(reason) {
     if (!state.playing) return;
     state.playing = false;
+    state.round.over = true;
+    updateSwapButton();
     clearInterval(state.timer);
     $('guessInput').disabled = true;
     $('tapToPlay').hidden = true;
@@ -498,7 +599,7 @@
     const foundCount = round.revealed.size + (round.yearCredit > 0 ? 1 : 0);
     state.log.push({
       title: round.song.title, artist: artistLine(round.song),
-      floors: round.floors, found: foundCount, total,
+      floors: round.floors, found: foundCount, total, swapped: Boolean(round.swapped),
     });
     if (state.mode === 'daily') saveDaily('playing');
     fadeOutMusic();
@@ -727,7 +828,7 @@
     for (const entry of result.rounds) {
       const item = el('li');
       item.append(
-        el('span', 'fr-song', `${entry.title} · ${entry.artist}`),
+        el('span', 'fr-song', `${entry.swapped ? '🔄 ' : ''}${entry.title} · ${entry.artist}`),
         el('span', 'fr-pts', `+${entry.floors}F (${entry.found}/${entry.total})`));
       list.appendChild(item);
     }
@@ -1050,6 +1151,7 @@
     $('nextBtn').addEventListener('click', onNext);
     $('closeDoorsBtn').addEventListener('click', () => endRound('skip'));
     $('hintBtn').addEventListener('click', onHint);
+    $('swapBtn').addEventListener('click', onSwap);
     $('tapToPlay').addEventListener('click', playMusic);
     $('shareBtn').addEventListener('click', onShare);
     $('guessInput').addEventListener('animationend', (e) => e.target.classList.remove('shake'));

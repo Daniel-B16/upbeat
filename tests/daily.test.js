@@ -116,5 +116,46 @@ test('countdown text', () => {
   assert.equal(Daily.timeUntilNext(new Date(2026, 10, 26, 23, 30)), '30m');
 });
 
+// ---------- the Swap song pass ----------
+Object.assign(globalThis, { FLOORS, CONFIG });
+const M = require('../js/match.js');
+const POOL = ALL.filter((s) => !s.billboard || M.canBePerfect(s)); // what game.js passes in
+const days = (from, n) => Array.from({ length: n }, (_, i) => Daily.shiftKey(from, i));
+
+test('Daily swaps: the same slot on the same day always gets the same alternate', () => {
+  for (const key of ['2026-11-27', BIG, '2027-03-14']) {
+    for (let slot = 0; slot < CONFIG.rounds; slot++) {
+      const a = Daily.swapOrder(key, POOL, slot).map((s) => s.id);
+      const b = Daily.swapOrder(key, POOL.slice().reverse(), slot).map((s) => s.id);
+      assert.ok(a.length >= 2, `${key} slot ${slot}: an alternate and a backup`);
+      assert.deepEqual(a, b, 'and it does not depend on the order of the song list');
+    }
+  }
+});
+
+test('Daily swaps never repeat a track in the ride (or each other)', () => {
+  for (const key of [...days('2026-11-26', 40), ...days(BIG, 400)]) {
+    const order = Daily.songOrder(key, POOL, CONFIG.rounds);
+    // The ride, its spare and a few more in case previews are missing
+    const ride = new Set(order.slice(0, CONFIG.rounds * 2).map((s) => s.id));
+    const firsts = new Set();
+    for (let slot = 0; slot < CONFIG.rounds; slot++) {
+      const alts = Daily.swapOrder(key, POOL, slot);
+      for (const alt of alts) assert.ok(!ride.has(alt.id), `${key} slot ${slot}: ${alt.id} is already in the ride`);
+      assert.equal(new Set(alts.map((s) => s.id)).size, alts.length, `${key} slot ${slot}: backups repeat`);
+      firsts.add(alts[0].id);
+    }
+    assert.equal(firsts.size, CONFIG.rounds, `${key}: every slot has its own alternate`);
+  }
+});
+
+test('Daily swaps come from songs worth 45 floors', () => {
+  for (const key of days(BIG, 30)) {
+    for (let slot = 0; slot < CONFIG.rounds; slot++) {
+      for (const alt of Daily.swapOrder(key, POOL, slot)) assert.equal(M.maxFloors(alt), 45, alt.id);
+    }
+  }
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

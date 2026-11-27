@@ -229,6 +229,7 @@ body[data-tier="0"] .indicator .num { animation: flicker 3s steps(1) infinite; }
 .btn:hover { filter: brightness(1.1); }
 .btn:active { transform: translateY(2px); box-shadow: inset 4px 4px 0 rgba(0, 0, 0, 0.25); }
 .btn:disabled { opacity: 0.5; cursor: wait; }
+#swapBtn:disabled { cursor: not-allowed; }
 .btn:focus-visible, .guess-input:focus-visible, a:focus-visible { outline: 4px solid var(--good); outline-offset: 2px; }
 .btn-big { font-size: 14px; padding: 14px 22px; }
 .btn-small { font-size: 9px; padding: 8px 10px; }
