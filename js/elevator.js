@@ -122,6 +122,7 @@ function createElevator(canvas, hooks = {}) {
   let lastWhole = 0;   // last whole floor we told the game about
   let time = 0;        // seconds since start, for flicker and twinkle
   let arriveGlow = 0;
+  let topSpeed = 18;   // floors per second; faster when replaying a saved ride
   let lastFrame = performance.now();
 
   // ---------- drawing helpers ----------
@@ -543,7 +544,7 @@ function createElevator(canvas, hooks = {}) {
     if (shown >= target) return;
 
     const remaining = target - shown;
-    const speed = reduceMotion ? 200 : Math.min(18, 2.5 + remaining * 1.2); // floors per second
+    const speed = reduceMotion ? 200 : Math.min(topSpeed, 2.5 + remaining * 1.2); // floors per second
     shown = Math.min(target, shown + speed * dt);
 
     const whole = Math.floor(shown + 1e-6);
@@ -580,7 +581,10 @@ function createElevator(canvas, hooks = {}) {
   requestAnimationFrame(frame);
 
   return {
-    goTo(floor) { target = Math.max(target, floor); },
+    goTo(floor, fast = false) {
+      target = Math.max(target, floor);
+      topSpeed = fast ? 90 : 18;
+    },
     reset() { shown = 0; target = 0; lastWhole = 0; },
     isMoving() { return shown < target; },
   };

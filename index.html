@@ -45,8 +45,14 @@
             <li><span>Each writer or producer</span><span>7F</span></li>
           </ul>
           <p class="small">Three wrong guesses and the doors close. Five songs per ride.</p>
-          <button class="btn btn-big" id="startBtn" type="button">▶ Start</button>
+          <div class="mode-buttons">
+            <button class="btn btn-big" id="dailyBtn" type="button">▶ Daily ride</button>
+            <p class="small mode-note" id="dailyStatus">Same 5 songs for everyone today. One try!</p>
+            <button class="btn btn-ghost" id="unlimitedBtn" type="button">Unlimited ride</button>
+            <p class="small mode-note muted">5 random songs. Ride as often as you like.</p>
+          </div>
           <p class="small muted" id="bestLine"></p>
+          <p class="small error-line" id="titleError" role="alert"></p>
         </div>
 
         <!-- LOADING -->
@@ -66,7 +72,7 @@
             <span class="timer-text" id="timerText">30</span>
           </div>
           <form class="guess-form" id="guessForm" autocomplete="off">
-            <input class="guess-input" id="guessInput" type="text" maxlength="60"
+            <input class="guess-input" id="guessInput" type="text" maxlength="60" disabled
                    placeholder="Artist, song, year…" aria-label="Your guess"
                    autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
             <button class="btn" type="submit">Go</button>
@@ -96,15 +102,18 @@
 
         <!-- FINAL -->
         <div class="screen" id="screen-final" hidden>
+          <p class="final-mode" id="finalMode"></p>
           <p class="small muted">The doors open on…</p>
           <p class="final-floor" id="finalFloor"></p>
           <p class="final-tier" id="finalTier"></p>
           <p id="finalBlurb"></p>
           <ol class="final-rounds" id="finalRounds"></ol>
-          <p class="small muted" id="finalBest"></p>
+          <p class="small" id="finalBest"></p>
+          <p class="small muted" id="finalNext"></p>
           <div class="final-actions">
             <button class="btn" id="shareBtn" type="button">Share</button>
             <button class="btn btn-big" id="againBtn" type="button">Ride again ▶</button>
+            <button class="btn btn-small btn-ghost" id="homeBtn" type="button">Lobby</button>
           </div>
           <textarea class="share-text" id="shareText" rows="3" readonly hidden></textarea>
         </div>
@@ -124,6 +133,7 @@
   <!-- Order matters: each file uses things defined in the ones above it. -->
   <script src="js/config.js"></script>
   <script src="js/songs.js"></script>
+  <script src="js/daily.js"></script>
   <script src="js/match.js"></script>
   <script src="js/itunes.js"></script>
   <script src="js/sound.js"></script>

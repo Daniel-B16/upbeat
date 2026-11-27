@@ -1,0 +1,103 @@
+/*
+ * daily.js — picks the same 5 songs for everyone on a given day.
+ *
+ * There's no server, so how does everyone get the same songs? Every player's
+ * browser runs the same recipe: turn today's date into a number (a "seed"),
+ * and use that seed to shuffle the song list. Same date, same seed, same
+ * shuffle, same songs. A new day starts at midnight in the player's own
+ * time zone, like Wordle.
+ *
+ * The songs are dealt out in "cycles": with 30 songs and 5 per day, every
+ * song is used once over 6 days before anything repeats.
+ */
+const Daily = (() => {
+  const FIRST_DAY = '2026-11-26'; // Daily ride #1
+
+  // Today's date as "YYYY-MM-DD" in the player's time zone.
+  function dateKey(date = new Date()) {
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  }
+
+  // "2026-11-26" -> days since 1970, counted in whole days (no clocks or time zones).
+  function toDays(key) {
+    const [y, m, d] = key.split('-').map(Number);
+    return Math.round(Date.UTC(y, m - 1, d) / 86400000);
+  }
+
+  function fromDays(days) {
+    return new Date(days * 86400000).toISOString().slice(0, 10);
+  }
+
+  // Which daily ride this is: #1 on FIRST_DAY, #2 the day after, and so on.
+  function dayNumber(key) {
+    return toDays(key) - toDays(FIRST_DAY) + 1;
+  }
+
+  // Move a date key forward or back: shiftKey("2026-12-31", 1) -> "2027-01-01"
+  function shiftKey(key, days) {
+    return fromDays(toDays(key) + days);
+  }
+
+  // Turn text into a 32-bit number (FNV-1a hash).
+  function hash(text) {
+    let h = 2166136261;
+    for (let i = 0; i < text.length; i++) {
+      h ^= text.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  // A repeatable random number generator (mulberry32).
+  function randomFrom(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  /*
+   * All songs, reordered for the given day. The first `perDay` are that day's
+   * ride; the rest follow as backups in case a preview won't load.
+   */
+  function songOrder(key, songs, perDay = 5) {
+    // Sort by id first, so the order in songs.js doesn't matter.
+    const ids = songs.map((s) => s.id).sort();
+    const daysPerCycle = Math.max(1, Math.floor(ids.length / perDay));
+    const index = dayNumber(key) - 1;
+    const cycle = Math.floor(index / daysPerCycle);
+    const slot = ((index % daysPerCycle) + daysPerCycle) % daysPerCycle;
+
+    const random = randomFrom(hash(`upbeat-cycle-${cycle}`));
+    for (let i = ids.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1));
+      [ids[i], ids[j]] = [ids[j], ids[i]];
+    }
+
+    const start = slot * perDay;
+    const ordered = ids.slice(start).concat(ids.slice(0, start));
+    const byId = new Map(songs.map((s) => [s.id, s]));
+    return ordered.map((id) => byId.get(id));
+  }
+
+  // "4h 12m" until the next daily ride (midnight, local time).
+  function timeUntilNext(now = new Date()) {
+    const midnight = new Date(now);
+    midnight.setHours(24, 0, 0, 0);
+    const minutes = Math.max(1, Math.ceil((midnight - now) / 60000));
+    const h = Math.floor(minutes / 60);
+    const m = minutes % 60;
+    return h > 0 ? `${h}h ${m}m` : `${m}m`;
+  }
+
+  return { FIRST_DAY, dateKey, dayNumber, shiftKey, songOrder, timeUntilNext };
+})();
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { Daily };
+}

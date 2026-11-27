@@ -3,6 +3,10 @@
  *
  * The flow:  title → loading → round (×5, each followed by a summary) → final
  *
+ * Two modes:
+ *   daily     – the same 5 songs for everyone, once a day (picked by daily.js)
+ *   unlimited – 5 random songs, as many rides as you like
+ *
  * This file picks the songs, plays the music, runs the timer, checks guesses
  * (using match.js), tells the elevator where to go (elevator.js), and updates
  * everything on the page.
@@ -24,6 +28,10 @@
 
   // Everything that changes during a ride lives here.
   const state = {
+    mode: 'daily',  // 'daily' or 'unlimited'
+    dayKey: '',     // today's date, e.g. "2026-11-26"
+    dayNumber: 0,   // which daily ride this is (#1, #2, …)
+    result: null,   // the finished ride shown on the final screen
     rounds: [],     // the songs for this ride: [{ song, preview }]
     spares: [],     // backups in case a preview won't play
     index: 0,       // which round we're on
@@ -189,24 +197,51 @@
   }
 
   // ---------- starting a ride ----------
-  async function startGame() {
+  // Daily ride: one try per day. If today's is already done, show its result.
+  function startDaily() {
+    const key = Daily.dateKey();
+    const saved = store.get(`daily.${key}`, null);
+    if (saved) showDailyResult(key, saved);
+    else startGame('daily');
+  }
+
+  async function startGame(mode) {
     Sfx.init();
     unlockAudio();
-    $('startBtn').disabled = true;
+    setStartButtonsDisabled(true);
     resetRide();
+    state.mode = mode;
+    state.dayKey = Daily.dateKey();
+    state.dayNumber = Daily.dayNumber(state.dayKey);
     showScreen('loading');
     try {
-      const picked = await pickSongs(CONFIG.rounds + 1); // +1 spare
+      const dailyOrder = Daily.songOrder(state.dayKey, SONGS, CONFIG.rounds);
+      let candidates;
+      if (mode === 'daily') {
+        candidates = dailyOrder; // everyone gets the same songs, in the same order
+      } else {
+        // Keep today's daily songs out of unlimited rides, so they stay a surprise.
+        const todays = new Set(dailyOrder.slice(0, CONFIG.rounds).map((s) => s.id));
+        candidates = shuffle(SONGS.filter((s) => !todays.has(s.id)));
+      }
+      const picked = await pickSongs(candidates, CONFIG.rounds + 1); // +1 spare
       if (!picked.length) throw new Error('No previews found');
       state.rounds = picked.slice(0, CONFIG.rounds);
       state.spares = picked.slice(CONFIG.rounds);
+      // Save the daily ride as soon as it starts: leaving halfway still counts as your try.
+      if (mode === 'daily') saveDaily('playing');
       startRound(0);
     } catch (err) {
       showScreen('title');
-      $('bestLine').textContent = 'Couldn’t reach the song service. Check your internet connection and try again.';
+      updateTitle();
+      $('titleError').textContent = 'Couldn’t reach the song service. Check your internet connection and try again.';
     } finally {
-      $('startBtn').disabled = false;
+      setStartButtonsDisabled(false);
     }
+  }
+
+  function setStartButtonsDisabled(disabled) {
+    for (const id of ['dailyBtn', 'unlimitedBtn', 'againBtn']) $(id).disabled = disabled;
   }
 
   function resetRide() {
@@ -220,9 +255,9 @@
     $('indicator').setAttribute('aria-label', 'Floor G');
   }
 
-  // Find previews for `count` random songs, trying more if some are missing.
-  async function pickSongs(count) {
-    const pool = shuffle(SONGS);
+  // Find previews for the first `count` candidates, moving down the list if some are missing.
+  async function pickSongs(candidates, count) {
+    const pool = candidates.slice();
     const picked = [];
     while (picked.length < count && pool.length) {
       const batch = pool.splice(0, count - picked.length);
@@ -249,7 +284,8 @@
       strikes: 0,
       floors: 0,
     };
-    $('roundLabel').textContent = `Song ${index + 1}/${state.rounds.length}`;
+    const prefix = state.mode === 'daily' ? `Daily #${state.dayNumber} · ` : '';
+    $('roundLabel').textContent = `${prefix}Song ${index + 1}/${state.rounds.length}`;
     renderStrikes();
     renderBoard($('board'), state.round, false);
     setTimer(CONFIG.roundSeconds);
@@ -391,7 +427,11 @@
 
     const total = round.slots.length;
     const foundCount = round.revealed.size + (round.yearFloors > 0 ? 1 : 0);
-    state.log.push({ song: round.song, floors: round.floors, found: foundCount, total });
+    state.log.push({
+      title: round.song.title, artist: artistLine(round.song),
+      floors: round.floors, found: foundCount, total,
+    });
+    if (state.mode === 'daily') saveDaily('playing');
     fadeOutMusic();
     setTimeout(showSummary, 1600);
   }
@@ -476,38 +516,125 @@
 
   // ---------- end of the ride ----------
   function showFinal() {
-    const tier = tierForFloor(state.floor);
-    $('finalFloor').textContent = state.floor > 0 ? `Floor ${state.floor}` : 'The ground floor';
+    const result = { mode: state.mode, day: state.dayNumber, floor: state.floor, rounds: state.log };
+    if (state.mode === 'daily') {
+      saveDaily('done');
+      bumpStreak(state.dayKey);
+    }
+    renderFinal(result);
+    Sfx.fanfare();
+  }
+
+  // Save today's daily ride in this browser, so it can only be played once.
+  function saveDaily(status) {
+    store.set(`daily.${state.dayKey}`, {
+      status, day: state.dayNumber, floor: state.floor, rounds: state.log,
+    });
+  }
+
+  // Coming back to a finished daily: replay the climb and show the result.
+  function showDailyResult(key, saved) {
+    if (saved.status !== 'done') { // they left halfway through: that was their try
+      saved.status = 'done';
+      store.set(`daily.${key}`, saved);
+      bumpStreak(key);
+    }
+    Sfx.init();
+    resetRide();
+    $('indicator').classList.add('moving');
+    elevator.goTo(saved.floor, true);
+    renderFinal({ mode: 'daily', day: saved.day, floor: saved.floor, rounds: saved.rounds });
+  }
+
+  // A streak counts the days in a row you've ridden the daily.
+  function bumpStreak(key) {
+    const streak = store.get('streak', { last: null, count: 0 });
+    if (streak.last === key) return;
+    streak.count = streak.last === Daily.shiftKey(key, -1) ? streak.count + 1 : 1;
+    streak.last = key;
+    store.set('streak', streak);
+  }
+
+  function currentStreak() {
+    const streak = store.get('streak', { last: null, count: 0 });
+    const today = Daily.dateKey();
+    const alive = streak.last === today || streak.last === Daily.shiftKey(today, -1);
+    return alive ? streak.count : 0;
+  }
+
+  function renderFinal(result) {
+    state.result = result;
+    const daily = result.mode === 'daily';
+    const tier = tierForFloor(result.floor);
+    $('finalMode').textContent = daily ? `Daily ride #${result.day}` : 'Unlimited ride';
+    $('finalFloor').textContent = result.floor > 0 ? `Floor ${result.floor}` : 'The ground floor';
     $('finalTier').textContent = TIERS[tier].name;
     $('finalBlurb').textContent = TIERS[tier].blurb;
 
     const list = $('finalRounds');
     list.textContent = '';
-    for (const entry of state.log) {
+    for (const entry of result.rounds) {
       const item = el('li');
       item.append(
-        el('span', 'fr-song', `${entry.song.title} · ${artistLine(entry.song)}`),
+        el('span', 'fr-song', `${entry.title} · ${entry.artist}`),
         el('span', 'fr-pts', `+${entry.floors}F (${entry.found}/${entry.total})`));
       list.appendChild(item);
     }
+    if (!result.rounds.length) list.appendChild(el('li', 'muted', 'You left before finishing a song.'));
 
-    const best = store.get('best', 0);
-    if (state.floor > best) {
-      store.set('best', state.floor);
-      $('finalBest').textContent = best > 0 ? `New personal best! (old best: floor ${best})` : 'New personal best!';
+    if (daily) {
+      const days = currentStreak();
+      $('finalBest').textContent = `🔥 ${days}-day streak`;
+      $('finalNext').textContent = `Next daily ride in ${Daily.timeUntilNext()}`;
+      $('againBtn').textContent = 'Unlimited ride ▶';
     } else {
-      $('finalBest').textContent = `Your best: floor ${best}`;
+      const best = store.get('best', 0);
+      if (result.floor > best) {
+        store.set('best', result.floor);
+        $('finalBest').textContent = best > 0 ? `New personal best! (old best: floor ${best})` : 'New personal best!';
+      } else {
+        $('finalBest').textContent = `Your best unlimited ride: floor ${best}`;
+      }
+      $('finalNext').textContent = '';
+      $('againBtn').textContent = 'Ride again ▶';
     }
     $('shareText').hidden = true;
     showScreen('final');
-    Sfx.fanfare();
   }
 
   function shareText() {
-    const tier = tierForFloor(state.floor);
-    const climbs = state.log.map((entry) => `⬆${entry.floors}`).join(' ');
-    const url = location.protocol.startsWith('http') ? `\n${location.href}` : '';
-    return `UPBEAT 🛗 Floor ${floorLabel(state.floor)} · ${TIERS[tier].name}\n${climbs}${url}`;
+    const result = state.result;
+    const tier = tierForFloor(result.floor);
+    const label = result.mode === 'daily' ? `Daily #${result.day}` : 'Unlimited';
+    const climbs = result.rounds.map((entry) => `⬆${entry.floors}`).join(' ');
+    const url = location.protocol.startsWith('http') ? `\n${location.origin}${location.pathname}` : '';
+    return `UPBEAT ${label} 🛗 Floor ${floorLabel(result.floor)} · ${TIERS[tier].name}\n${climbs}${url}`;
+  }
+
+  // ---------- title screen ----------
+  function updateTitle() {
+    const key = Daily.dateKey();
+    const day = Daily.dayNumber(key);
+    const saved = store.get(`daily.${key}`, null);
+    if (saved) {
+      $('dailyBtn').textContent = `✓ Daily #${day}: floor ${saved.floor}`;
+      $('dailyStatus').textContent = `Done for today. Next daily ride in ${Daily.timeUntilNext()}.`;
+    } else {
+      $('dailyBtn').textContent = `▶ Daily ride #${day}`;
+      $('dailyStatus').textContent = 'Same 5 songs for everyone today. One try!';
+    }
+    const days = currentStreak();
+    const best = store.get('best', 0);
+    const bits = [];
+    if (days > 0) bits.push(`🔥 ${days}-day streak`);
+    if (best > 0) bits.push(`Best unlimited ride: floor ${best}`);
+    $('bestLine').textContent = bits.join(' · ');
+    $('titleError').textContent = '';
+  }
+
+  function goHome() {
+    showScreen('title');
+    updateTitle();
   }
 
   async function onShare() {
@@ -553,11 +680,19 @@
   // ---------- wire up the buttons ----------
   function init() {
     setupSettings();
-    const best = store.get('best', 0);
-    if (best > 0) $('bestLine').textContent = `Your best ride: floor ${best}`;
+    updateTitle();
 
-    $('startBtn').addEventListener('click', startGame);
-    $('againBtn').addEventListener('click', startGame);
+    $('dailyBtn').addEventListener('click', startDaily);
+    $('unlimitedBtn').addEventListener('click', () => startGame('unlimited'));
+    $('againBtn').addEventListener('click', () => startGame('unlimited'));
+    $('homeBtn').addEventListener('click', goHome);
+    // Keep the countdowns fresh (and roll over to the new daily at midnight).
+    setInterval(() => {
+      if (!$('screen-title').hidden) updateTitle();
+      if (!$('screen-final').hidden && state.result && state.result.mode === 'daily') {
+        $('finalNext').textContent = `Next daily ride in ${Daily.timeUntilNext()}`;
+      }
+    }, 20000);
     $('guessForm').addEventListener('submit', onGuess);
     $('nextBtn').addEventListener('click', onNext);
     $('closeDoorsBtn').addEventListener('click', () => endRound('skip'));

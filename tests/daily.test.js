@@ -1,0 +1,86 @@
+/*
+ * Tests for the daily ride picker.
+ * Run them with:   node tests/daily.test.js
+ */
+const assert = require('node:assert/strict');
+Object.assign(globalThis, require('../js/config.js'));
+const { SONGS } = require('../js/songs.js');
+const { Daily } = require('../js/daily.js');
+
+let passed = 0;
+let failed = 0;
+function test(name, fn) {
+  try {
+    fn();
+    passed++;
+  } catch (err) {
+    failed++;
+    console.log(`✗ ${name}\n    ${err.message.split('\n').join('\n    ')}`);
+  }
+}
+
+const today = (key) => Daily.songOrder(key, SONGS, CONFIG.rounds).slice(0, CONFIG.rounds).map((s) => s.id);
+
+test('the first day is Daily #1', () => {
+  assert.equal(Daily.dayNumber(Daily.FIRST_DAY), 1);
+  assert.equal(Daily.dayNumber('2026-11-27'), 2);
+  assert.equal(Daily.dayNumber('2027-01-01'), 37);
+});
+
+test('dateKey uses the local date', () => {
+  assert.equal(Daily.dateKey(new Date(2026, 0, 5, 23, 59)), '2026-01-05');
+});
+
+test('shiftKey crosses months, years and leap days', () => {
+  assert.equal(Daily.shiftKey('2026-12-31', 1), '2027-01-01');
+  assert.equal(Daily.shiftKey('2027-03-01', -1), '2027-02-28');
+  assert.equal(Daily.shiftKey('2028-02-28', 1), '2028-02-29');
+});
+
+test('the same day always gives the same songs', () => {
+  assert.deepEqual(today('2026-12-03'), today('2026-12-03'));
+});
+
+test('the order still includes every song (spares come after the first 5)', () => {
+  const order = Daily.songOrder('2026-12-03', SONGS, CONFIG.rounds);
+  assert.equal(order.length, SONGS.length);
+  assert.equal(new Set(order.map((s) => s.id)).size, SONGS.length);
+});
+
+test('no song repeats within a cycle of days', () => {
+  const daysPerCycle = Math.floor(SONGS.length / CONFIG.rounds);
+  const seen = new Set();
+  for (let i = 0; i < daysPerCycle; i++) {
+    for (const id of today(Daily.shiftKey(Daily.FIRST_DAY, i))) {
+      assert.ok(!seen.has(id), `${id} repeats on day ${i + 1}`);
+      seen.add(id);
+    }
+  }
+});
+
+test('consecutive days differ, across many weeks', () => {
+  for (let i = 0; i < 120; i++) {
+    const a = today(Daily.shiftKey(Daily.FIRST_DAY, i)).join();
+    const b = today(Daily.shiftKey(Daily.FIRST_DAY, i + 1)).join();
+    assert.notEqual(a, b);
+  }
+});
+
+test('the order of songs.js does not change the daily pick', () => {
+  const reversed = SONGS.slice().reverse();
+  assert.deepEqual(
+    Daily.songOrder('2026-12-10', reversed, 5).slice(0, 5).map((s) => s.id),
+    today('2026-12-10'));
+});
+
+test('dates before launch still work', () => {
+  assert.equal(today('2026-01-01').length, CONFIG.rounds);
+});
+
+test('countdown text', () => {
+  assert.equal(Daily.timeUntilNext(new Date(2026, 10, 26, 19, 48)), '4h 12m');
+  assert.equal(Daily.timeUntilNext(new Date(2026, 10, 26, 23, 30)), '30m');
+});
+
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

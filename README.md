@@ -17,6 +17,11 @@ A pop song plays for 30 seconds. Type anything you know about it (the artist, th
 
 Three wrong guesses and the doors close. Five songs per ride.
 
+## Two ways to ride
+
+- **Daily ride**: the same five songs for everyone, one try per day (leaving halfway still counts). It builds a streak and has its own share text, so friends can compare floors. A new ride unlocks at midnight in your own time zone.
+- **Unlimited ride**: five random songs, as many times as you like. It never uses today's daily songs, so it can't spoil them.
+
 ## Play it on your computer
 
 1. Download this folder (on GitHub: the green **Code** button, then **Download ZIP**, then unzip it).
@@ -34,16 +39,18 @@ Plain HTML, CSS and JavaScript. No frameworks and no build step, so every line y
 | `css/style.css` | The 8-bit look, plus six colour themes that switch as you climb |
 | `js/config.js` | **Start here.** Rounds, timer, point values, and the building's zones |
 | `js/songs.js` | The song pool and every guessable fact |
+| `js/daily.js` | Picks the same five songs for everyone each day, with no server |
 | `js/match.js` | Decides if a guess is right (typos, "the", accents, years, lists of names) |
 | `js/itunes.js` | Finds each song's 30-second preview with Apple's free iTunes Search API |
 | `js/sound.js` | Chiptune sound effects made in code, with no audio files |
 | `js/elevator.js` | Draws the building and the elevator on a tiny 144×192 canvas |
 | `js/game.js` | Runs the game: rounds, the timer, the board, and the screens |
 | `tests/match.test.js` | Automatic checks for the guess logic and the song data |
+| `tests/daily.test.js` | Automatic checks for the daily song picker |
 
 ### Follow one round through the code
 
-1. **Start** is clicked → `startGame()` in `game.js` → `pickSongs()` asks `itunes.js` for previews.
+1. **Daily ride** or **Unlimited ride** is clicked → `startGame()` in `game.js`. For a daily ride, `Daily.songOrder()` in `daily.js` turns today's date into the same song list everyone gets; then `pickSongs()` asks `itunes.js` for previews.
 2. `startRound()` turns the song into board "slots" with `buildSlots()` from `match.js`, then plays the music.
 3. Each time you press Enter → `onGuess()` → `evaluateGuess()` in `match.js` decides what you hit.
 4. Right answers call `award()`, which tells the elevator `goTo()` a higher floor. As it passes each floor, `onFloorPass()` checks whether you've reached a new zone and re-themes the page.
@@ -62,9 +69,10 @@ If you have [Node.js](https://nodejs.org) installed:
 
 ```
 node tests/match.test.js
+node tests/daily.test.js
 ```
 
-It checks the guess logic, and that no song's answers accidentally match each other (for example, a nickname that's also an album title).
+They check the guess logic, that no song's answers accidentally match each other (for example, a nickname that's also an album title), and that the daily picker gives everyone the same songs without repeats.
 
 ## Put it online (free)
 
@@ -78,7 +86,6 @@ The song facts in `js/songs.js` were compiled from memory and should be double-c
 
 ## Ideas for later
 
-- A daily ride: the same five songs for everyone, with a shareable score
 - More genres (hip-hop, rock, country), each with its own building
 - Hints that cost floors
 - A leaderboard (this needs a small server)
