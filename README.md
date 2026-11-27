@@ -113,4 +113,4 @@ The song facts in `js/songs.js` were compiled from memory and should be double-c
 
 ## Credits
 
-Song previews provided courtesy of iTunes. Pixel font: [Press Start 2P](https://fonts.google.com/specimen/Press+Start+2P) by CodeMan38 (SIL Open Font License). Built with Claude.
+Song previews provided courtesy of iTunes. Pixel font: [Press Start 2P](https://fonts.google.com/specimen/Press+Start+2P) by CodeMan38 (SIL Open Font License). 
