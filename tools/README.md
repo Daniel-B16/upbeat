@@ -38,7 +38,17 @@ Some hits were covers: Wikipedia's article on "I Will Always Love You" starts wi
 node tools/build-chart-songs.js ~/Downloads/upbeat-songs.json ~/Downloads/upbeat-covers.json
 ```
 
-Finally, run the tests (`node tests/match.test.js`) to catch answers that clash.
+## 4. Country, record label and connections
+
+Every song in a ride must be able to give all 45 floors: it needs the main artist's country, an album (or the record label, when the album shares the song's or artist's name, or is a soundtrack) and at least two connections (writers, producers, featured artists, samples, films/shows/games it was used in, or the original singer of a cover). `collect-extra.js` (a browser script; instructions at its top) reads each song's Wikipedia article and Wikidata for the label, samples, placements and where the artist is from, into `upbeat-extra.json`. Build with all three files:
+
+```
+node tools/build-chart-songs.js ~/Downloads/upbeat-songs.json ~/Downloads/upbeat-covers.json ~/Downloads/upbeat-extra.json --report
+```
+
+The build keeps only real placements (not talk-show performances, covers by a TV cast, parodies or videos "inspired by" a film), prefers songs that can give 45 floors, and lists the rest in `build-report.json` under `short`. Rides skip those songs. The hand-made songs in `js/songs.js` get the same facts written by hand (`handMade` in the report has what Wikipedia says about them).
+
+Finally, run the tests (`node tests/match.test.js`) to catch answers that clash and songs that can't give 45 floors.
 
 ## Found a wrong fact?
 

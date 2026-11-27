@@ -8,22 +8,23 @@
 const CONFIG = {
   rounds: 5,          // songs per ride
   roundSeconds: 30,   // timer per song (iTunes previews are about 30 seconds long)
-  perfectBonus: 5,    // extra floors for finding every fact on a song
+  paidConnections: 2, // how many connections per song earn floors
   store: 'US',        // which iTunes storefront to pull previews from
 };
 
-// How many floors each kind of correct guess is worth.
-// The deeper the knowledge, the higher you climb.
+// How many floors each fact is worth, per song. Each kind pays once.
+// A perfect song is 4 + 6 + 2 + 3 + 6 + 6 + 9 + 9 = 45 floors.
 const FLOORS = {
-  artist: 2,
-  featured: 3,
-  title: 4,
-  album: 5,
-  genre: 5,
-  credit: 7,      // each songwriter or producer you name
-  yearExact: 6,   // you only get ONE year guess per song
-  yearOff1: 3,
-  yearOff2: 1,
+  artist: 4,      // a main artist (naming one is enough)
+  title: 6,       // the song's title
+  genre: 2,       // its genre; broad ones like "pop" count
+  country: 3,     // where the main artist is from (a band: where it formed)
+  decade: 3,      // the right decade ("the 2010s"), one try per song…
+  yearExact: 6,   // …or the exact year: 6 in all (one try per song)
+  yearOff2: 1,    // a year guess two off (one off, or the right decade, earns the decade's 3)
+  album: 6,       // the album; for singles and title tracks, the record label
+  connection: 9,  // a featured artist, writer, producer, sample, film/TV placement
+                  // or the original performer of a cover: the first two pay
 };
 
 // The building gets nicer the higher you go.

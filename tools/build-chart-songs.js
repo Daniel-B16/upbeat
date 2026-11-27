@@ -229,6 +229,9 @@ function leadAlbum(lead) {
 }
 
 // Album titles that are only a symbol, and how people say them.
+// Artists whose names can't be typed: how people say them, and who they are
+// (so their own writing credits aren't counted as extra connections).
+const SYMBOL_ARTISTS = { '¥$': ['Ye and Ty Dolla Sign', 'YS', 'Kanye West', 'Ye', 'Ty Dolla Sign', 'Tyrone Griffin Jr.'] };
 const SYMBOL_ALBUMS = { '+': ['Plus'], '×': ['Multiply', 'x'], '÷': ['Divide'], '=': ['Equals'], '-': ['Subtract'], '?': ['Question Mark'] };
 
 function cleanAlbum(text) {
@@ -433,6 +436,7 @@ function artistEntry(p, raw) {
     aliases.push(a);
   };
   addAlias(p.name);
+  (SYMBOL_ARTISTS[shown] || []).forEach(addAlias);
   const wd = wikidataFor(p.name, raw);
   if (wd) {
     wd.birth.forEach(addAlias);
@@ -490,21 +494,35 @@ Object.assign(globalThis, require(path.join(ROOT, 'js/config.js')));
 const M = require(path.join(ROOT, 'js/match.js'));
 
 function declash(song) {
-  const clashes = (answer, own) => M.buildSlots(song)
-    .filter((slot) => slot.answers && slot.cat !== own && !(own === 'title' && slot.cat === 'album') && !(own === 'album' && slot.cat === 'title'))
+  // Would `answer` (belonging to the slot that `isOwn` picks out) also fill another slot?
+  const clashes = (answer, isOwn) => M.buildSlots(song)
+    .filter((slot) => slot.answers && !isOwn(slot))
     .some((slot) => M.slotMatches(answer, slot));
-  song.genres = song.genres.filter((g) => !clashes(g, 'genre'));
+  const holds = (name) => (slot) => slot.answers.some((a) => key(a) === key(name));
+  song.genres = song.genres.filter((g) => !clashes(g, (slot) => slot.cat === 'genre'));
   for (const list of [song.artists, song.featured, song.credits]) {
     for (const p of list) {
       if (!p.aliases) continue;
-      p.aliases = p.aliases.filter((a) => !clashes(a, list === song.credits ? 'credit' : 'artist'));
+      p.aliases = p.aliases.filter((a) => !clashes(a, holds(p.name)));
       if (!p.aliases.length) delete p.aliases;
     }
   }
-  if (song.albumAliases) song.albumAliases = song.albumAliases.filter((a) => !clashes(a, 'album'));
+  if (song.albumAliases) song.albumAliases = song.albumAliases.filter((a) => !clashes(a, (slot) => slot.cat === 'album'));
 }
 
 // ------------------------------------------------------------------ main ---
+
+function indexMore(raw, dir) {
+  if (!raw.more || raw.more.byTitle) return;
+  raw.more.byTitle = {};
+  // The collector keyed pages by song id; data/pages.json says which article each id is.
+  const idsFile = path.join(dir || '.', 'pages.json');
+  const ids = fs.existsSync(idsFile) ? JSON.parse(fs.readFileSync(idsFile, 'utf8')) : {};
+  // (Keys are song ids in the first pass and article names in later ones.)
+  for (const [id, entry] of Object.entries(raw.more.pages)) {
+    for (const name of [entry.title, ids[id] || id]) if (name) raw.more.byTitle[name] = entry;
+  }
+}
 
 function load(file) {
   const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -522,6 +540,87 @@ function load(file) {
 function existingSongs() {
   const { SONGS } = require(path.join(ROOT, 'js/songs.js'));
   return SONGS;
+}
+
+// ------------------------------------------------- country, label, links ---
+
+// Wikidata's names for some countries, shortened to what people say.
+const COUNTRY_NAMES = {
+  'Kingdom of the Netherlands': 'Netherlands', 'Kingdom of Denmark': 'Denmark', "People's Republic of China": 'China',
+  'Republic of Ireland': 'Ireland', 'United Kingdom of Great Britain and Ireland': 'United Kingdom', 'Kingdom of Great Britain': 'United Kingdom',
+  'England': 'United Kingdom', 'Scotland': 'United Kingdom', 'Wales': 'United Kingdom', 'Northern Ireland': 'United Kingdom',
+  'United States of America': 'United States', 'Republic of Korea': 'South Korea', 'Korea': 'South Korea',
+};
+const countryName = (c) => COUNTRY_NAMES[c] || c;
+// A placement: the recording was used in a film, show or game. Not a live
+// performance on a talk show, a cover by the cast, or a video that pays homage.
+const PLACED = /\b(featured (in|on|during)|used (in|on|for|during|over)|appears? (in|on)|appeared (in|on)|soundtracks?|episodes?|scenes?|trailers?|(opening|end|closing) (credits|titles|sequence)|montage|played (in|during|over|at)|plays (in|during|over)|heard (in|during)|included (in|on))\b/i;
+const REVERSE_SAMPLE = /\b(samples?|sampled|sampling|interpolates?|interpolated|interpolating) (this|the) (song|track|single|record)\b|\bsampled (by|in|on)\b/i;
+// Shows where songs are performed or covered, not placed.
+const STAGE_SHOWS = /making the video|youtube rewind|total request live|top of the pops|saturday night live|ellen|tonight show|late show|late night|kimmel|good morning america|^today$|idol|the voice|x factor|got talent|dancing with the stars|lip sync battle|^glee$|unplugged|grammy|awards|super bowl|night football|^wogan$|^106 & park$|^the view$|soul train|american bandstand|^sunrise$|^duets$|graham norton|jonathan ross|jools holland|letterman|conan|leno|oprah|corden|colbert|fallon|daily show|strictly come|eurovision|kelly clarkson show|wendy williams/i;
+const NOT_PLACED = /\b(perform\w*|sang|sung|sings|live|appearance|debut\w*|parod\w*|spoof\w*|based on|inspired|homage|tribute|referenc\w*|cover\w*|mash-?up|music video|lip[- ]sync\w*|talk show|chat show|interview\w*|reminiscent|recall\w*|evok\w*|resembl\w*|compar\w*|allud\w*|nod to|imagery|aesthetic|reviewer|critic\w*)\b/i;
+
+// Facts from upbeat-extra.json: where the main artist is from, the record
+// label, and connections beyond the credits (samples, film/TV placements,
+// the original performer of a cover).
+function moreFacts(titles, s, raw, original) {
+  const more = raw.more;
+  const out = {};
+  if (!more) return out;
+  const entry = titles.map((t) => more.byTitle[t]).find(Boolean);
+  if (!entry || entry.error) return out;
+  const qid = (p) => (p.target && (more.targets[p.target] || (raw.people[p.target] || {}).qid)) || qidOf(p, raw);
+
+  // Country: where a band formed, where a solo act was born (citizenship counts too).
+  const countries = [];
+  for (const p of s.main) {
+    const c = more.countries[qid(p)];
+    if (!c) continue;
+    // A solo act born abroad (Zach Bryan, born on a base in Japan) is from
+    // the country they're a citizen of; their birthplace still counts.
+    const home = c.born.filter((b) => c.citizen.map(countryName).includes(countryName(b)));
+    const first = c.human ? [...home, ...c.citizen, ...c.origin] : [...c.origin, ...c.formed];
+    for (const name of [...first, ...c.citizen, ...c.formed, ...c.born].map(countryName)) {
+      if (!countries.includes(name)) countries.push(name);
+    }
+  }
+  if (countries.length) out.country = countries.slice(0, 4);
+
+  // The record label, from the infobox of this version of the song.
+  const box = entry.boxes.find((b) => b.artist.some(([t]) => s.main.some((p) => p.target === t))) || entry.boxes[0];
+  if (box) {
+    let labels = box.labelLinks.map((l) => plain(l)).filter(Boolean);
+    if (!labels.length && box.label) labels = box.label.split(/\s*[*•,·]\s*|\s{2,}/).map((l) => l.trim()).filter((l) => l && l.length < 40);
+    labels = labels.filter((l, i) => labels.findIndex((m) => key(m) === key(l)) === i && !/^(various|independent)$/i.test(l));
+    if (labels.length) out.label = labels.slice(0, 3);
+  }
+
+  // Connections: samples, then film/TV/game placements, then the original artist.
+  const links = [];
+  const known = new Set([s.title, s.album, ...s.main.map((p) => p.name)].map(key));
+  for (const sm of entry.samples) {
+    // "Drake samples this song on his…" is the other way round.
+    if (REVERSE_SAMPLE.test(sm.text) || /\b(would have|could have|wished|instead of|rather than|(did ?n[o']t|does ?n[o']t|not) (sample|interpolate))\b/i.test(sm.text)) continue;
+    const name = plain(sm.song[1]);
+    if (!key(name) || known.has(key(name)) || links.some((l) => key(l.name) === key(name))) continue;
+    const link = { kind: 'sample', name };
+    // (Not "by the American [[industrial rock]] band…": that's a genre, not who.)
+    if (sm.artist && !/\b(rock|pop|hip hop|rap|soul|funk|jazz|r&b|disco|country|electronic|house|metal|punk|reggae|music|band|group|singer|musician|rapper)\b/i.test(sm.artist[1])) link.by = plain(sm.artist[1]);
+    links.push(link);
+  }
+  let media = 0;
+  for (const m of entry.media) {
+    // Only placements: the song was used in it, not a parody or a video "based on" it.
+    if (!PLACED.test(m.text) || NOT_PLACED.test(m.text) || STAGE_SHOWS.test(m.target) || STAGE_SHOWS.test(m.shown || '')) continue;
+    const kind = more.works[more.targets[m.target]];
+    const name = m.shown || m.target.replace(/\s*\([^)]*\)\s*$/, '');
+    if (!kind || !key(name) || known.has(key(name)) || links.some((l) => key(l.name) === key(name)) || media >= 3) continue;
+    links.push({ kind, name });
+    media++;
+  }
+  if (original) links.push({ kind: 'original', name: original.alias || original.name });
+  if (links.length) out.links = links.slice(0, 5);
+  return out;
 }
 
 // Apple's genre names, in the words the game uses (null: not a genre to guess)
@@ -544,7 +643,9 @@ function build(raw) {
   for (const [page, info] of Object.entries(raw.pages)) {
     if (!info.infobox) { skip('no infobox', page); continue; }
     let s = parseSong(page, info, raw);
+    let original = null; // for a cover: who recorded it first
     if (s.otherVersion && !extra.notCovers.includes(page)) {
+      original = s.main[0];
       // The chart hit was someone else's version (a cover). Its facts live in
       // a later infobox of the article, collected by collect-covers.js.
       const cover = extra.coverInfoboxes[page];
@@ -558,7 +659,12 @@ function build(raw) {
     if (s.year < OLDEST) { skip('before 1980', page); continue; }
     if (EXPLICIT_TITLE.test(s.title)) { skip('explicit title', page); continue; }
     if (s.main.some((p) => SKIP_ARTISTS.includes(p.name))) { skip('skipped artist', page); continue; }
-    if (existingKeys.has(`${titleKey(s.title)}|${key(s.main[0].name)}`)) { skip('already in songs.js', page); continue; }
+    if (existingKeys.has(`${titleKey(s.title)}|${key(s.main[0].name)}`)) {
+      skip('already in songs.js', page);
+      // The same facts for the hand-made songs, to copy into songs.js by hand.
+      (report.handMade = report.handMade || {})[s.title] = moreFacts([page, info.title], s, raw, original);
+      continue;
+    }
 
     const appleMain = [];
     for (const p of s.main) { const wd = wikidataFor(p.name, raw); if (wd) appleMain.push(...wd.apple); }
@@ -592,6 +698,7 @@ function build(raw) {
       _old: s.year < 2000,
     };
     if (firstChartYear === s.year + 1) song.altYears = [firstChartYear];
+    Object.assign(song, moreFacts([page, info.title], s, raw, original));
     // No genres on Wikipedia? Fall back on Apple's genre for the track.
     if (!song.genres.length && APPLE_GENRES[extra.appleGenres[track.id]]) song.genres = [APPLE_GENRES[extra.appleGenres[track.id]]];
     usedTracks.add(String(track.id));
@@ -607,13 +714,21 @@ function build(raw) {
   // top 12% of the modern hits.
   const bar = modern.length ? modern[Math.floor(modern.length * 0.12)]._score : Infinity;
   const famousOld = old.filter((s) => s._score >= bar);
-  const picked = [...famousOld, ...modern].sort((a, b) => b._score - a._score).slice(0, TARGET);
+  // Every song in a ride must be able to give all 45 floors (see FLOORS in
+  // config.js), so songs missing a fact only make it if there aren't
+  // enough complete ones.
+  const perfect = M.maxFloors.bind(null);
+  songs.forEach((s) => { declash(s); s._max = perfect(s); });
+  const full = (s) => s._max === M.PERFECT_FLOORS;
+  const ranked = [...famousOld, ...modern].sort((a, b) => (full(b) - full(a)) || (b._score - a._score));
+  const picked = ranked.slice(0, TARGET);
+  report.short = picked.filter((s) => !full(s)).map((s) => s._page);
   report.bar = bar;
   report.oldTotal = old.length;
   report.oldKept = picked.filter((s) => s._old).length;
+  report.notPickedPages = songs.filter((s) => !picked.includes(s)).map((s) => s._page);
   report.notPicked = songs.filter((s) => !picked.includes(s)).map((s) => `${s.title} — ${s.artists[0].name} (${s.year}, ${s._views})`);
 
-  picked.forEach(declash);
 
   // Stable ids
   for (const s of picked.sort((a, b) => a.billboard.year - b.billboard.year || (a.billboard.rank || 999) - (b.billboard.rank || 999))) {
@@ -653,6 +768,9 @@ function songLine(s) {
   if (s.altYears) parts.push(`altYears: [${s.altYears.join(', ')}]`);
   parts.push(`genres: [${s.genres.map(q).join(', ')}]`);
   parts.push(`credits: ${creditList(s.credits)}`);
+  if (s.country) parts.push(`country: [${s.country.map(q).join(', ')}]`);
+  if (s.label) parts.push(`label: [${s.label.map(q).join(', ')}]`);
+  if (s.links) parts.push(`links: [${s.links.map((l) => `{ kind: ${q(l.kind)}, name: ${q(l.name)}${l.by ? `, by: ${q(l.by)}` : ''} }`).join(', ')}]`);
   parts.push(`billboard: { year: ${s.billboard.year}${s.billboard.rank ? `, rank: ${s.billboard.rank}` : ''} }`);
   return `  { ${parts.join(', ')} },`;
 }
@@ -693,8 +811,23 @@ if (require.main === module) {
     process.exit(1);
   }
   const raw = load(file);
-  const extraFile = process.argv.slice(3).find((a) => !a.startsWith('--'));
-  if (extraFile) raw.extra = JSON.parse(fs.readFileSync(extraFile, 'utf8'));
+  // Optional: upbeat-covers.json (collect-covers.js) and upbeat-extra.json (collect-extra.js)
+  for (const extraFile of process.argv.slice(3).filter((a) => !a.startsWith('--'))) {
+    const data = JSON.parse(fs.readFileSync(extraFile, 'utf8'));
+    if (data.countries) {
+      // upbeat-extra.json; a later one (a second pass) adds to and overrides the first
+      raw.moreDir = raw.moreDir || path.dirname(extraFile);
+      raw.more = raw.more
+        ? {
+          pages: { ...raw.more.pages, ...data.pages },
+          targets: { ...raw.more.targets, ...data.targets },
+          works: { ...raw.more.works, ...data.works },
+          countries: { ...raw.more.countries, ...data.countries },
+        }
+        : data;
+    } else raw.extra = data;
+  }
+  indexMore(raw, raw.moreDir);
   const report = build(raw);
   const count = write(report, raw);
   console.log(`wrote ${count} songs to js/songs-charts.js`);

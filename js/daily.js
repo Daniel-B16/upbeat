@@ -65,7 +65,8 @@ const Daily = (() => {
    * The song pool grew on this day: the 30 hand-made songs were joined by
    * 1,000 chart hits. Earlier rides keep using only the original 30, so a ride
    * that already happened (or is happening today) never changes its songs.
-   * Chart hits are the songs with a `billboard` field.
+   * Chart hits are the songs with a `billboard` field. game.js passes in
+   * only the songs that can give all 45 floors (canBePerfect in match.js).
    */
   const BIG_POOL_DAY = '2026-11-28';
 

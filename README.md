@@ -2,20 +2,21 @@
 
 **Guess the song. Ride the elevator.**
 
-A hit song plays for 30 seconds. Type anything you know about it (the artist, the title, the year, who wrote it), one guess at a time. Every right answer banks floors, and when the song ends the elevator rides up with all of them. You start in a condemned lobby with flickering bulbs; know enough and you'll ride past the Orbital Deck into the Spirit Realm.
+A hit song plays for 30 seconds. Type anything you know about it (the artist, the title, where they're from, a film it was in), one guess at a time. You don't say which kind of fact it is: Upbeat works that out. Every right answer banks floors, and when the song ends the elevator rides up with all of them. You start in a condemned lobby with flickering bulbs; know enough and you'll ride past the Orbital Deck into the Spirit Realm.
 
-| Guess | Floors |
+| Fact | Floors per song |
 |---|---|
-| Artist | 2 |
-| Featured artist | 3 |
-| Song title | 4 |
-| Album | 5 |
-| Genre ("pop" counts, and so does "dance-pop") | 5 |
-| Release year (one try per song; type "year 1999" if it could be mistaken for a title) | 6 exact · 3 if off by 1 · 1 if off by 2 |
-| Each songwriter or producer | 7 |
-| Every fact on a song | +5 bonus |
+| Main artist | 4 |
+| Song title | 6 |
+| Broad genre ("pop" counts, and so does "dance-pop") | 2 |
+| Main artist's country (where a band formed; where a solo act comes from) | 3 |
+| Release decade or exact year (one try at each: "the 90s", "2019", or "year 1999" if it could be mistaken for a title) | 3 for the decade, 6 in all for the exact year |
+| Album, or the record label when the album shares the song's or artist's name (or was a soundtrack) | 6 |
+| Connections: a writer, producer, featured artist, sample, film/TV/game placement, or the original singer of a cover | 9 each for the first two |
 
-Misses cost nothing: keep guessing until the time runs out, or press **Close Doors** when you're done. You get one year guess per song. Stuck? **Need an idea?** points you at a kind of fact you haven't found. After each song, the recap shows every answer plus one interesting fact you missed. Five songs per ride, drawn from 1,030 songs: 30 written by hand, plus 1,000 of the biggest hits from Billboard's year-end charts, mostly from 2000 to today, with only the most famous from the '80s and '90s.
+The year pays its best award once: get the decade (3) and then the exact year, and you get 3 more. A near-miss year (one off) is worth the same as the decade, two off is worth 1. Someone who wrote *and* produced the song is one connection, and so is a film series ("Twilight" and "Breaking Dawn" are the same connection on *It Will Rain*). A third connection is recognised but earns nothing. A perfect song is worth 45 floors, five of them 225, and every song in a ride can give all 45.
+
+Misses cost nothing: keep guessing until the time runs out, or press **Close Doors** when you're done. Stuck? **Need an idea?** points you at a kind of fact you haven't found. After each song, the recap shows every answer plus one interesting fact you missed. Five songs per ride, drawn from songs that can each give all 45 floors: 30 written by hand, plus the biggest hits from Billboard's year-end charts, mostly from 2000 to today, with only the most famous from the '80s and '90s.
 
 | Zone | Starts at floor |
 |---|---|
@@ -76,14 +77,14 @@ Plain HTML, CSS and JavaScript. No frameworks and no build step, so every line y
 
 1. **Daily ride** or **Unlimited ride** is clicked → `startGame()` in `game.js`. For a daily ride, `Daily.songOrder()` in `daily.js` turns today's date into the same song list everyone gets; then `pickSongs()` asks `itunes.js` for previews.
 2. `startRound()` turns the song into hidden "slots" (the facts to find) with `buildSlots()` from `match.js`, then plays the music.
-3. Each time you press Enter → `onGuess()` → `evaluateGuess()` in `match.js` decides what you found. Titles and albums are checked before years, so "1999" can score a song called 1999 without using up your year guess.
+3. Each time you press Enter → `onGuess()` → `scoreGuess()` in `match.js` decides what you found and what it's worth (the year's best award, the two paid connections). Titles and albums are checked before years, so "1999" can score a song called 1999 without using up your year guess.
 4. Right answers call `award()`, which banks the floors (you'll see the total next to the song number). While the song plays, the elevator waits with its doors open and its speakers sending out music notes.
 5. Time runs out, you press Close Doors, or you find everything → `endRound()` → `rideUp()`: the doors close, the elevator `goTo()`s the new floor with everything you banked, and the doors open again. As it passes each floor, `onFloorPass()` checks whether you've reached a new zone and re-themes the page. Then `showSummary()`.
 
 ## Good first changes to try
 
 - Make rounds shorter: in `js/config.js`, change `roundSeconds: 30` to `20`.
-- Make songwriters worth more: change `credit: 7` in `FLOORS`.
+- Make connections worth more: change `connection: 9` in `FLOORS` (and the 45 in the tests).
 - Add a song: copy one of the entries in `js/songs.js`, change the facts, then run the tests (below) to catch mistakes.
 - Restyle a zone: find `body[data-tier="2"]` in `css/style.css` and change its colours.
 

@@ -21,6 +21,14 @@
  *                           Credits that ARE the performer (e.g. Taylor Swift on a
  *                           Taylor Swift song) aren't guessable — you already got
  *                           points for naming the artist.
+ *   country               – where the main artist is from (a band: where it formed;
+ *                           a solo act: where they come from). The first is shown.
+ *   label                 – record labels. Guessable instead of the album when the
+ *                           album shares the song's or the artist's name.
+ *   links                 – more connections: [{ kind, name, by, aliases }], kind is
+ *                           film, tv, game, sample or original (the first singer of
+ *                           a cover). With the credits and featured artists, every
+ *                           song needs at least two connections to be worth 45 floors.
  *
  * These 30 songs were written by hand. The other 1,000 live in
  * songs-charts.js, which is generated from Billboard's year-end charts and
@@ -28,7 +36,9 @@
  *
  * Accuracy note: the facts below were put together from memory, then
  * checked against Wikipedia in November 2026 (years, albums and main credits
- * match; a few minor co-writers are left out). Spot an error? Fix it right here.
+ * match; a few minor co-writers are left out). Countries, labels and links
+ * come from Wikipedia and Wikidata; the placements were checked against
+ * news coverage. Spot an error? Fix it right here.
  */
 
 const SONGS = [
@@ -40,6 +50,7 @@ const SONGS = [
     album: 'After Hours',
     year: 2019,
     genres: ['Synth-pop', 'Synthwave', 'New wave', 'Electropop'],
+    country: ['Canada'],
     credits: [
       { name: 'The Weeknd', roles: ['writer', 'producer'] },
       { name: 'Max Martin', roles: ['writer', 'producer'], aliases: ['Martin Sandberg'] },
@@ -57,6 +68,8 @@ const SONGS = [
     albumAliases: ['When We All Fall Asleep', 'WWAFAWDWG'],
     year: 2019,
     genres: ['Electropop', 'Dark pop', 'Trap-pop', 'Alt-pop', 'Electronic', 'Minimalist pop'],
+    country: ['United States'],
+    links: [{ kind: 'film', name: 'Brightburn' }],
     credits: [
       { name: 'Billie Eilish', roles: ['writer'] },
       { name: "Finneas O'Connell", roles: ['writer', 'producer'], aliases: ['Finneas'] },
@@ -70,6 +83,7 @@ const SONGS = [
     album: 'Future Nostalgia',
     year: 2020,
     genres: ['Disco-pop', 'Nu-disco', 'Disco', 'Dance-pop', 'Funk-pop'],
+    country: ['United Kingdom', 'Albania', 'Kosovo'],
     credits: [
       { name: 'Dua Lipa', roles: ['writer'] },
       { name: 'Clarence Coffee Jr.', roles: ['writer'], aliases: ['Clarence Coffee'] },
@@ -86,6 +100,7 @@ const SONGS = [
     albumAliases: ["1989 (Taylor's Version)"],
     year: 2014,
     genres: ['Dance-pop', 'Bubblegum pop', 'Electropop', 'Teen pop'],
+    country: ['United States'],
     credits: [
       { name: 'Taylor Swift', roles: ['writer'] },
       { name: 'Max Martin', roles: ['writer', 'producer'], aliases: ['Martin Sandberg'] },
@@ -101,6 +116,8 @@ const SONGS = [
     year: 2010,
     altYears: [2011],
     genres: ['Soul', 'Soul-pop', 'Blue-eyed soul', 'Blues', 'Gospel'],
+    country: ['United Kingdom'],
+    links: [{ kind: 'film', name: 'I Am Number Four' }],
     credits: [
       { name: 'Adele', roles: ['writer'] },
       { name: 'Paul Epworth', roles: ['writer', 'producer'] },
@@ -114,6 +131,8 @@ const SONGS = [
     album: 'The Fame Monster',
     year: 2009,
     genres: ['Electropop', 'Dance-pop', 'Synth-pop', 'Electro-house', 'House'],
+    country: ['United States'],
+    links: [{ kind: 'game', name: 'Just Dance 2015', aliases: ['Just Dance'] }],
     credits: [
       { name: 'Lady Gaga', roles: ['writer', 'producer'] },
       { name: 'RedOne', roles: ['writer', 'producer'], aliases: ['Nadir Khayat', 'Red One'] },
@@ -128,6 +147,8 @@ const SONGS = [
     year: 2004,
     altYears: [2003],
     genres: ['Dance-pop', 'Electropop', 'Techno-pop', 'Synth-pop', 'Electro'],
+    country: ['United States'],
+    links: [{ kind: 'sample', name: 'Tere Mere Beech Mein', by: 'Laxmikant–Pyarelal', aliases: ['Laxmikant Pyarelal'] }],
     credits: [
       { name: 'Cathy Dennis', roles: ['writer'] },
       { name: 'Christian Karlsson', roles: ['writer', 'producer'], aliases: ['Bloodshy', 'Bloodshy & Avant'] },
@@ -143,6 +164,7 @@ const SONGS = [
     album: 'Teenage Dream',
     year: 2010,
     genres: ['Dance-pop', 'Electropop', 'Europop', 'Power pop'],
+    country: ['United States'],
     credits: [
       { name: 'Katy Perry', roles: ['writer'] },
       { name: 'Mikkel S. Eriksen', roles: ['writer', 'producer'], aliases: ['Stargate', 'Mikkel Eriksen'] },
@@ -160,6 +182,7 @@ const SONGS = [
     year: 2019,
     altYears: [2020],
     genres: ['Pop rock', 'Soft rock', 'Funk rock', 'Funk-pop', 'Power pop', 'Psychedelic pop'],
+    country: ['United Kingdom'],
     credits: [
       { name: 'Harry Styles', roles: ['writer'] },
       { name: 'Mitch Rowland', roles: ['writer'] },
@@ -176,6 +199,8 @@ const SONGS = [
     album: 'SOUR',
     year: 2021,
     genres: ['Pop ballad', 'Power ballad', 'Piano ballad', 'Ballad', 'Bedroom pop', 'Indie pop', 'Alt-pop'],
+    country: ['United States'],
+    links: [{ kind: 'tv', name: 'The Summer I Turned Pretty' }],
     credits: [
       { name: 'Olivia Rodrigo', roles: ['writer'] },
       { name: 'Dan Nigro', roles: ['writer', 'producer'], aliases: ['Daniel Nigro'] },
@@ -189,6 +214,7 @@ const SONGS = [
     album: 'Endless Summer Vacation',
     year: 2023,
     genres: ['Disco-pop', 'Disco', 'Funk-pop', 'Nu-disco', 'Dance-pop', 'Soft rock'],
+    country: ['United States'],
     credits: [
       { name: 'Miley Cyrus', roles: ['writer'] },
       { name: 'Gregory Aldae Hein', roles: ['writer'], aliases: ['Gregory Hein', 'Greg Hein'] },
@@ -206,6 +232,7 @@ const SONGS = [
     albumAliases: ['Short and Sweet'],
     year: 2024,
     genres: ['Synth-funk', 'Disco-pop', 'Dance-pop', 'Funk-pop', 'Nu-disco', 'Funk'],
+    country: ['United States'],
     credits: [
       { name: 'Sabrina Carpenter', roles: ['writer'] },
       { name: 'Amy Allen', roles: ['writer'] },
@@ -223,6 +250,7 @@ const SONGS = [
     year: 2011,
     altYears: [2012],
     genres: ['Bubblegum pop', 'Dance-pop', 'Teen pop', 'Electropop', 'Synth-pop'],
+    country: ['Canada'],
     credits: [
       { name: 'Carly Rae Jepsen', roles: ['writer'] },
       { name: 'Tavish Crowe', roles: ['writer'] },
@@ -239,6 +267,7 @@ const SONGS = [
     albumAliases: ['Sasha Fierce', 'I Am Sasha Fierce'],
     year: 2008,
     genres: ['Dance-pop', 'R&B', 'RnB', 'Contemporary R&B', 'Bounce'],
+    country: ['United States'],
     credits: [
       { name: 'Beyoncé', roles: ['writer', 'producer'] },
       { name: 'Tricky Stewart', roles: ['writer', 'producer'], aliases: ['Christopher Stewart'] },
@@ -255,6 +284,7 @@ const SONGS = [
     album: 'Good Girl Gone Bad',
     year: 2007,
     genres: ['R&B', 'RnB', 'Dance-pop', 'Pop rock', 'Contemporary R&B'],
+    country: ['Barbados'],
     credits: [
       { name: 'The-Dream', roles: ['writer'], aliases: ['Terius Nash', 'The Dream'] },
       { name: 'Tricky Stewart', roles: ['writer', 'producer'], aliases: ['Christopher Stewart'] },
@@ -270,6 +300,7 @@ const SONGS = [
     album: 'Arrival',
     year: 1976,
     genres: ['Disco', 'Europop', 'Euro disco', 'Dance-pop', 'Schlager'],
+    country: ['Sweden'],
     credits: [
       { name: 'Benny Andersson', roles: ['writer', 'producer'], aliases: ['Benny'] },
       { name: 'Björn Ulvaeus', roles: ['writer', 'producer'], aliases: ['Bjorn'] },
@@ -285,6 +316,8 @@ const SONGS = [
     year: 1983,
     altYears: [1982],
     genres: ['Post-disco', 'Dance-pop', 'Funk', 'R&B', 'RnB', 'Boogie', 'Disco'],
+    country: ['United States'],
+    links: [{ kind: 'game', name: 'Grand Theft Auto: Vice City', aliases: ['GTA Vice City', 'Vice City'] }],
     credits: [
       { name: 'Michael Jackson', roles: ['writer', 'producer'] },
       { name: 'Quincy Jones', roles: ['producer'] },
@@ -299,6 +332,8 @@ const SONGS = [
     year: 1998,
     altYears: [1999],
     genres: ['Teen pop', 'Dance-pop', 'Bubblegum pop', 'Pop rock'],
+    country: ['United States'],
+    label: ['Jive Records'],
     credits: [
       { name: 'Max Martin', roles: ['writer', 'producer'], aliases: ['Martin Sandberg'] },
       { name: 'Rami Yacoub', roles: ['producer'], aliases: ['Rami'] },
@@ -312,6 +347,7 @@ const SONGS = [
     album: 'Millennium',
     year: 1999,
     genres: ['Teen pop', 'Pop ballad', 'Power ballad', 'Soft rock', 'Pop rock'],
+    country: ['United States'],
     credits: [
       { name: 'Max Martin', roles: ['writer', 'producer'], aliases: ['Martin Sandberg'] },
       { name: 'Andreas Carlsson', roles: ['writer'] },
@@ -326,6 +362,8 @@ const SONGS = [
     album: 'Midnights',
     year: 2022,
     genres: ['Synth-pop', 'Electropop', 'Indie pop', 'Pop rock', 'Dream pop'],
+    country: ['United States'],
+    links: [{ kind: 'tv', name: 'You', aliases: ['You (TV series)'] }],
     credits: [
       { name: 'Taylor Swift', roles: ['writer', 'producer'] },
       { name: 'Jack Antonoff', roles: ['writer', 'producer'] },
@@ -339,6 +377,7 @@ const SONGS = [
     album: "Harry's House",
     year: 2022,
     genres: ['Synth-pop', 'New wave', 'Synth-rock', 'Indie pop', 'Electropop'],
+    country: ['United Kingdom'],
     credits: [
       { name: 'Harry Styles', roles: ['writer'] },
       { name: 'Tyler Johnson', roles: ['writer', 'producer'] },
@@ -355,6 +394,7 @@ const SONGS = [
     year: 2014,
     altYears: [2015],
     genres: ['Funk', 'Funk-pop', 'Minneapolis sound', 'Boogie', 'Disco', 'Electro-funk', 'Soul'],
+    country: ['United Kingdom', 'United States'],
     credits: [
       { name: 'Mark Ronson', roles: ['writer', 'producer'] },
       { name: 'Bruno Mars', roles: ['writer', 'producer'] },
@@ -370,6 +410,8 @@ const SONGS = [
     album: '21',
     year: 2011,
     genres: ['Soul', 'Piano ballad', 'Pop ballad', 'Ballad', 'Soul-pop'],
+    country: ['United Kingdom'],
+    links: [{ kind: 'tv', name: 'Saturday Night Live', aliases: ['SNL'] }],
     credits: [
       { name: 'Adele', roles: ['writer', 'producer'] },
       { name: 'Dan Wilson', roles: ['writer', 'producer'] },
@@ -383,6 +425,8 @@ const SONGS = [
     album: 'The Fame',
     year: 2008,
     genres: ['Electropop', 'Synth-pop', 'Dance-pop', 'Electro', 'Europop'],
+    country: ['United States'],
+    links: [{ kind: 'tv', name: 'South Park' }],
     credits: [
       { name: 'Lady Gaga', roles: ['writer'] },
       { name: 'RedOne', roles: ['writer', 'producer'], aliases: ['Nadir Khayat', 'Red One'] },
@@ -397,6 +441,7 @@ const SONGS = [
     albumAliases: ['BE (Deluxe Edition)'],
     year: 2020,
     genres: ['Disco-pop', 'Disco', 'Funk-pop', 'Nu-disco', 'K-pop', 'Dance-pop'],
+    country: ['South Korea'],
     credits: [
       { name: 'David Stewart', roles: ['writer', 'producer'] },
       { name: 'Jessica Agombar', roles: ['writer', 'producer'] },
@@ -410,6 +455,7 @@ const SONGS = [
     album: 'Prism',
     year: 2013,
     genres: ['Power pop', 'Pop rock', 'Dance-pop'],
+    country: ['United States'],
     credits: [
       { name: 'Katy Perry', roles: ['writer'] },
       { name: 'Dr. Luke', roles: ['writer', 'producer'], aliases: ['Lukasz Gottwald', 'Doctor Luke'] },
@@ -428,6 +474,7 @@ const SONGS = [
     year: 2009,
     altYears: [2008],
     genres: ['Pop ballad', 'Power ballad', 'R&B', 'RnB', 'Soul', 'Ballad'],
+    country: ['United States'],
     credits: [
       { name: 'Beyoncé', roles: ['writer', 'producer'] },
       { name: 'Ryan Tedder', roles: ['writer', 'producer'] },
@@ -443,6 +490,7 @@ const SONGS = [
     album: 'Breakaway',
     year: 2004,
     genres: ['Pop rock', 'Power pop', 'Pop punk', 'Alternative rock', 'Rock'],
+    country: ['United States'],
     credits: [
       { name: 'Max Martin', roles: ['writer', 'producer'], aliases: ['Martin Sandberg'] },
       { name: 'Dr. Luke', roles: ['writer', 'producer'], aliases: ['Lukasz Gottwald', 'Doctor Luke'] },
@@ -456,6 +504,7 @@ const SONGS = [
     album: 'Purpose',
     year: 2015,
     genres: ['Tropical house', 'Dancehall', 'Dancehall-pop', 'EDM', 'Electropop', 'Moombahton'],
+    country: ['Canada'],
     credits: [
       { name: 'Justin Bieber', roles: ['writer'] },
       { name: 'Julia Michaels', roles: ['writer'] },
@@ -474,6 +523,8 @@ const SONGS = [
     year: 2018,
     altYears: [2019],
     genres: ['R&B', 'RnB', 'Pop R&B', 'Contemporary R&B', 'Trap-pop'],
+    country: ['United States'],
+    label: ['Republic Records'],
     credits: [
       { name: 'Ariana Grande', roles: ['writer'] },
       { name: 'Victoria Monét', roles: ['writer'] },

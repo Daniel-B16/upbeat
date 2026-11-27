@@ -16,10 +16,10 @@
 
   const $ = (id) => document.getElementById(id);
   const SCREENS = ['title', 'loading', 'round', 'summary', 'compare', 'final'];
-  const CATEGORY_ORDER = ['artist', 'featured', 'title', 'album', 'year', 'genre', 'credit'];
+  const CATEGORY_ORDER = ['artist', 'title', 'album', 'year', 'genre', 'country', 'link'];
   const CATEGORY_NAMES = {
-    artist: 'Artist', featured: 'Featuring', title: 'Song', album: 'Album',
-    year: 'Year', genre: 'Genre', credit: 'Writers & producers',
+    artist: 'Artist', title: 'Song', album: 'Album', year: 'Year', genre: 'Genre',
+    country: 'Country', link: 'Connections',
   };
   // A silent sound, played on the Start click so phones allow music later.
   const SILENT_WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
@@ -148,8 +148,7 @@
   // when the song ends (see rideUp), carrying everything you earned.
   function award(floors) {
     if (floors <= 0) return;
-    state.floor += floors;
-    state.round.floors += floors;
+    state.floor += floors; // (round.floors is kept by scoreGuess in match.js)
     floatPoints(`+${floors}`);
     showBanked();
   }
@@ -249,14 +248,16 @@
     state.dayNumber = Daily.dayNumber(state.dayKey);
     showScreen('loading');
     try {
-      const dailyOrder = Daily.songOrder(state.dayKey, SONGS, CONFIG.rounds);
+      // Only songs worth the full 45 floors go in rides (match.js).
+      const pool = SONGS.filter((s) => !s.billboard || canBePerfect(s));
+      const dailyOrder = Daily.songOrder(state.dayKey, pool, CONFIG.rounds);
       let candidates;
       if (mode === 'daily') {
         candidates = dailyOrder; // everyone gets the same songs, in the same order
       } else {
         // Keep today's daily songs out of unlimited rides, so they stay a surprise.
         const todays = new Set(dailyOrder.slice(0, CONFIG.rounds).map((s) => s.id));
-        candidates = shuffle(SONGS.filter((s) => !todays.has(s.id)));
+        candidates = shuffle(pool.filter((s) => !todays.has(s.id)));
       }
       const picked = await pickSongs(candidates, CONFIG.rounds + 1); // +1 spare
       if (rideId !== state.rideId) return; // they went back to the lobby while we were loading
@@ -311,15 +312,10 @@
     state.index = index;
     const { song, preview } = state.rounds[index];
     state.round = {
-      song, preview,
-      slots: buildSlots(song),
-      revealed: new Set(),
-      fresh: new Set(),     // just-found slots, for the flip animation
-      yearUsed: false,
-      yearGuess: null,
-      yearFloors: 0,
-      floors: 0,
-      hint: 0,              // which idea "Need an idea?" offers next
+      ...startScoring(song), // the facts to find and what's been found (match.js)
+      preview,
+      fresh: new Set(),      // just-found slots, for the flip animation
+      hint: 0,               // which idea "Need an idea?" offers next
     };
     const prefix = state.mode === 'daily' ? `Daily #${state.dayNumber} · ` : '';
     $('roundLabel').textContent = `${prefix}Song ${index + 1}/${state.rounds.length}`;
@@ -381,58 +377,58 @@
     if (!guess) return;
 
     const round = state.round;
-    const result = evaluateGuess(guess, round);
-    let gained = 0;
+    const result = scoreGuess(guess, round);
+    const facts = [];
 
-    for (const id of result.hits) {
-      const slot = round.slots.find((s) => s.id === id);
-      round.revealed.add(id);
-      gained += slot.floors;
-      addDiscovery(CATEGORY_NAMES[slot.cat], slot.display, slot.floors);
+    for (const { slot, floors } of result.found) {
+      const name = slot.cat === 'link' ? `Connection (${slot.roles.join(' & ')})` : CATEGORY_NAMES[slot.cat];
+      addDiscovery(name, slot.display, floors, floors ? '' : 'close');
+      facts.push(`${name}: ${slot.display}${slot.cat === 'link' && !floors ? ' (your two connections are already paid)' : ''}`);
     }
 
     let yearNote = '';
     if (result.year) {
-      round.yearUsed = true;
-      round.yearGuess = result.year.guess;
-      round.yearFloors = result.year.floors;
-      gained += result.year.floors;
-      renderYearStatus();
-      // A missed year stays a secret until the recap.
-      if (result.year.floors === FLOORS.yearExact) {
-        addDiscovery('Year', String(result.year.guess), result.year.floors);
-      } else if (result.year.floors > 0) {
-        addDiscovery('Year', `${result.year.guess}: close!`, result.year.floors, 'close');
-        yearNote = `Year guess used: ${result.year.guess} is close, but not exact.`;
+      const { guess: y, floors: worth, added } = result.year;
+      if (worth === FLOORS.yearExact) {
+        addDiscovery('Year', String(y), added);
+        facts.push(`Year: ${y}`);
+      } else if (worth > 0) {
+        if (added) addDiscovery('Year', `${y}: close!`, added, 'close');
+        yearNote = `Year guess used: ${y} is close, but not exact.`;
       } else {
-        yearNote = `Year guess used: it isn’t ${result.year.guess}.`;
+        yearNote = `Year guess used: it isn’t ${y}.`; // a missed year stays secret until the recap
+      }
+    }
+    if (result.decade) {
+      const label = `the ${result.decade.guess}s`;
+      if (result.decade.right) {
+        if (result.decade.added) addDiscovery('Decade', label, result.decade.added);
+        facts.push(`Decade: ${label}`);
+      } else {
+        yearNote = `Decade guess used: it isn’t from ${label}.`;
       }
     }
 
-    award(gained);
+    award(result.gained);
+    renderYearStatus();
 
     // Tell the player what happened
-    if (gained > 0) {
-      const facts = result.hits.map((id) => {
-        const slot = round.slots.find((s) => s.id === id);
-        return `${CATEGORY_NAMES[slot.cat]}: ${slot.display}`;
-      });
-      if (result.year && result.year.floors === FLOORS.yearExact) facts.push(`Year: ${result.year.guess}`);
+    if (result.gained > 0 || facts.length) {
       const parts = [facts.join(' + '), yearNote.replace(/\.$/, '')].filter(Boolean);
-      setFeedback(`DING! ${parts.join(' · ')}. +${gained}F banked`, 'good');
+      setFeedback(`${result.gained > 0 ? 'DING! ' : ''}${parts.join(' · ')}. +${result.gained}F banked`, result.gained > 0 ? 'good' : 'info');
     } else if (yearNote) {
       setFeedback(`${yearNote} Keep guessing other facts.`, 'info');
     } else if (result.yearAlreadyUsed) {
       setFeedback('Year guess used. Keep guessing other facts.', 'info');
+    } else if (result.decadeAlreadyUsed) {
+      setFeedback('Decade guess used. Keep guessing other facts.', 'info');
     } else if (result.already) {
       setFeedback('Already found that one. +0F', 'info');
     } else {
       setFeedback('No match yet.', 'quiet');
     }
 
-    const textSlots = round.slots.filter((s) => s.cat !== 'year');
-    const everything = textSlots.every((s) => round.revealed.has(s.id)) && round.yearUsed;
-    if (everything) endRound(round.yearFloors === FLOORS.yearExact ? 'perfect' : 'cleared');
+    if (roundComplete(round)) endRound(round.floors >= maxFloors(round.song) ? 'perfect' : 'cleared');
   }
 
   // A found fact appears at the top of the list, with the floors it banked.
@@ -444,34 +440,37 @@
     $('foundList').prepend(item);
   }
 
+  // One decade guess and one year guess per song.
   function renderYearStatus() {
-    const used = state.round.yearUsed;
-    $('yearStatus').textContent = used ? 'Year guess used' : 'Year: 1 try';
-    $('yearStatus').classList.toggle('used', used);
+    const { yearUsed, decadeUsed } = state.round;
+    $('yearStatus').textContent = `${decadeUsed ? 'Decade guess used' : 'Decade: 1 try'} · ${yearUsed ? 'Year guess used' : 'Year: 1 try'}`;
+    $('yearStatus').classList.toggle('used', yearUsed);
   }
 
   // "Need an idea?": point at a kind of fact still out there (it never gives the answer).
   const IDEAS = {
-    artist: (n, found) => (found ? 'Someone else is performing on it too. Who?' : 'Who’s performing it? Name the artist.'),
+    artist: () => 'Who’s performing it? Name the artist.',
     title: () => 'What’s the song called?',
-    featured: () => 'Somebody is featured on this one. Who?',
-    album: () => 'Which album is it from?',
+    album: (n, f, slot) => (slot && slot.isLabel ? 'Which record label put it out?' : 'Which album is it from?'),
     genre: () => 'What genre is it? Broad answers like “pop” or “rap” count.',
-    credit: (n) => `Who wrote or produced it? ${n} name${n === 1 ? '' : 's'} to find.`,
-    year: () => 'What year did it come out? You get one try (type “year 2015” if it could be mistaken for a title).',
+    country: () => 'Which country is the artist from?',
+    link: () => 'Name a connection: a writer, producer, featured artist, sample, or a film or show it was in.',
+    year: () => 'When did it come out? Try the decade (“the 2010s”) and the exact year: one try each.',
   };
   function onHint() {
     const round = state.round;
     if (!round || !state.playing) return;
-    const open = CATEGORY_ORDER.filter((cat) => (cat === 'year'
-      ? !round.yearUsed
-      : round.slots.some((s) => s.cat === cat && !round.revealed.has(s.id))));
+    const open = CATEGORY_ORDER.filter((cat) => {
+      if (cat === 'year') return !round.yearUsed || (!round.decadeUsed && round.yearCredit < FLOORS.decade);
+      if (cat === 'link' && round.linksPaid >= CONFIG.paidConnections) return false;
+      return round.slots.some((s) => s.cat === cat && !round.revealed.has(s.id));
+    });
     if (!open.length) setFeedback('You’ve found everything!', 'info');
     else {
       const cat = open[round.hint++ % open.length];
       const ofCat = round.slots.filter((s) => s.cat === cat);
       const left = ofCat.filter((s) => !round.revealed.has(s.id)).length;
-      setFeedback(`Idea: ${IDEAS[cat](left, ofCat.length - left)}`, 'info');
+      setFeedback(`Idea: ${IDEAS[cat](left, ofCat.length - left, ofCat[0])}`, 'info');
     }
     $('guessInput').focus();
   }
@@ -485,8 +484,7 @@
     const round = state.round;
 
     if (reason === 'perfect') {
-      award(CONFIG.perfectBonus);
-      setFeedback(`PERFECT! Every fact found. Bonus +${CONFIG.perfectBonus}F`, 'good');
+      setFeedback(`PERFECT! All ${round.floors} floors found.`, 'good');
       Sfx.fanfare();
     } else if (reason === 'cleared') {
       setFeedback('Board cleared! Doors closing…', 'good');
@@ -497,7 +495,7 @@
     }
 
     const total = round.slots.length;
-    const foundCount = round.revealed.size + (round.yearFloors > 0 ? 1 : 0);
+    const foundCount = round.revealed.size + (round.yearCredit > 0 ? 1 : 0);
     state.log.push({
       title: round.song.title, artist: artistLine(round.song),
       floors: round.floors, found: foundCount, total,
@@ -536,17 +534,18 @@
     if (round.fresh.has(slot.id) && !revealAll) tile.classList.add('pop');
 
     if (slot.cat === 'year') {
-      if (round.yearUsed) {
-        const exact = round.yearFloors === FLOORS.yearExact;
-        tile.classList.add(exact ? 'found' : round.yearFloors > 0 ? 'close' : 'wrong');
-        tile.append(
-          el('span', 'ans', exact ? slot.display : `${round.yearGuess} → ${slot.display}`),
-          el('span', 'pts', `+${round.yearFloors}F`));
+      const credit = round.yearCredit;
+      if (credit === FLOORS.yearExact) {
+        tile.classList.add('found');
+        tile.append(el('span', 'ans', slot.display), el('span', 'pts', `+${credit}F`));
+      } else if (credit > 0) {
+        tile.classList.add('close');
+        tile.append(el('span', 'ans', revealAll ? slot.display : `${decadeLabel(round.song.year)}`), el('span', 'pts', `+${credit}F`));
       } else if (revealAll) {
         tile.classList.add('missed');
         tile.append(el('span', 'ans', slot.display), el('span', 'pts', `${FLOORS.yearExact}F`));
       } else {
-        tile.append(el('span', 'q', '????'), el('span', 'pts', `${FLOORS.yearExact}F · 1 try`));
+        tile.append(el('span', 'q', '????'), el('span', 'pts', `${FLOORS.yearExact}F`));
       }
       return tile;
     }
@@ -554,8 +553,9 @@
     const found = round.revealed.has(slot.id);
     const roles = slot.roles ? ` (${slot.roles.join(', ')})` : '';
     if (found) {
+      const paid = round.paid[slot.id] !== undefined ? round.paid[slot.id] : slot.floors;
       tile.classList.add('found');
-      tile.append(el('span', 'ans', slot.display + (revealAll ? roles : '')), el('span', 'pts', `+${slot.floors}F`));
+      tile.append(el('span', 'ans', slot.display + (revealAll ? roles : '')), el('span', 'pts', `+${paid}F`));
     } else if (revealAll) {
       tile.classList.add('missed');
       tile.append(el('span', 'ans', slot.display + roles), el('span', 'pts', `${slot.floors}F`));
@@ -570,16 +570,16 @@
   // which album it's on, which beats the genre…
   function missedFact(round) {
     const missed = (cat) => round.slots.filter((s) => s.cat === cat && !round.revealed.has(s.id));
-    const credit = missed('credit')[0];
-    if (credit) {
-      const did = credit.roles.length > 1 ? 'co-wrote and produced it' : credit.roles[0] === 'producer' ? 'produced it' : 'co-wrote it';
-      return `You missed: ${credit.display} ${did}.`;
+    const link = missed('link')[0];
+    if (link) {
+      const kinds = link.roles.join(' and ');
+      return `You missed: ${link.display} (${kinds}).`;
     }
-    const featured = missed('featured')[0];
-    if (featured) return `You missed: ${featured.display} is featured on it.`;
     const album = missed('album')[0];
-    if (album) return `You missed: it’s from the album ${album.display}.`;
-    if (round.yearFloors !== FLOORS.yearExact) return `You missed: it came out in ${round.song.year}.`;
+    if (album) return album.isLabel ? `You missed: it came out on ${album.display.replace(' (record label)', '')}.` : `You missed: it’s from the album ${album.display}.`;
+    const country = missed('country')[0];
+    if (country) return `You missed: the artist is from ${country.display}.`;
+    if (round.yearCredit < FLOORS.yearExact) return `You missed: it came out in ${round.song.year}.`;
     const genre = missed('genre')[0];
     if (genre) return `You missed: it’s ${genre.display.toLowerCase()}.`;
     const title = missed('title')[0];
@@ -588,6 +588,8 @@
     if (artist) return `You missed: it’s by ${artist.display}.`;
     return 'You found every fact. Nice!';
   }
+
+  const decadeLabel = (year) => `${Math.floor(year / 10) * 10}s`;
 
   function showSummary() {
     const round = state.round;
