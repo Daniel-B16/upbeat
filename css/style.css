@@ -124,7 +124,7 @@ body[data-tier="5"] .logo { text-shadow: 0 0 8px var(--accent), 4px 4px 0 #2a003
   display: inline-block;
   width: 0.875em;
   height: 0.875em;
-  margin-right: 0.125em;
+  margin-right: 0;
   vertical-align: 0.125em;
   fill: currentColor;
   filter: drop-shadow(4px 4px 0 var(--ink));

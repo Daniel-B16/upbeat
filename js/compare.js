@@ -3,8 +3,8 @@
  *
  * Two elevator shafts in one tower: AVG (today's average rider) on the left,
  * YOU on the right. Both cars start on the ground floor and rise together.
- * The lower score stops first; the other keeps climbing while the camera
- * zooms out to keep both in view, so you watch the gap open up.
+ * The lower score stops first; then the other sets off again, gently, while
+ * the camera zooms out to keep both in view, so you watch the gap open up.
  *
  * Around the tower, the scenery changes with altitude to match each zone:
  * a smoggy street, office buildings, skyscraper tops and the sun, clouds,
@@ -299,9 +299,18 @@ function createCompare(canvas) {
    */
   function play(avg, you, { onDone, onPass, onArrive } = {}) {
     const myRun = ++runId;
-    const top = Math.max(avg, you, 1);
-    const hold = reduceMotion ? 0.2 : 0.9;                                  // pause on the ground
-    const rise = reduceMotion ? 0.5 : clamp(1.6 + top * 0.016, 2.2, 5.5); // seconds to climb
+    const lower = Math.max(0, Math.min(avg, you));
+    const higher = Math.max(avg, you, 0);
+    const gap = higher - lower;
+    // The ride has two parts. First both cars climb together to the lower
+    // score and stop there. Then the leader sets off again, slowly at first,
+    // so you can watch the gap open instead of seeing a car jump away.
+    // Bigger gaps get more time, but not in proportion (that would drag).
+    const hold = reduceMotion ? 0.2 : 0.9;                                          // on the ground
+    const together = lower <= 0 ? 0 : reduceMotion ? 0.4 : clamp(1.4 + lower * 0.012, 1.6, 3.2); // climb side by side
+    const pause = gap > 0 ? (reduceMotion ? 0.1 : 0.35) : 0;                         // the lower car lands
+    const apart = gap > 0 ? (reduceMotion ? 0.4 : clamp(1.3 + 0.9 * Math.log2(1 + gap / 3), 1.5, 5.5)) : 0;
+    const total = together + pause + apart;
     const start = performance.now();
     let lastPassed = 0;
     let avgArrived = avg <= 0;
@@ -310,13 +319,16 @@ function createCompare(canvas) {
 
     function frame(now) {
       if (myRun !== runId) return;
-      const t = (now - start) / 1000;
-      const p = clamp((t - hold) / rise, 0, 1);
-      const climb = top * ease(p);   // both cars ride this curve...
-      const a = Math.min(avg, climb); // ...until each reaches its own floor
-      const y = Math.min(you, climb);
+      const t = (now - start) / 1000 - hold;
+      const p1 = clamp(t / together, 0, 1);                   // part one: side by side
+      const p2 = apart ? clamp((t - together - pause) / apart, 0, 1) : 1; // part two: pulling away
+      const shared = lower * ease(p1);
+      const leader = shared + gap * ease(p2);
+      const a = avg >= you ? leader : shared;
+      const y = you > avg ? leader : shared;
       const lo = Math.min(a, y);
       const hi = Math.max(a, y);
+      const p = clamp(t / total, 0, 1);
       // Zoom out just enough to keep both cars (and their tags) on screen
       const floorH = Math.min(ZOOMED_IN - 12 * ease(p), (H - TOP - BOTTOM) / Math.max(1, hi - lo));
       const cam = {

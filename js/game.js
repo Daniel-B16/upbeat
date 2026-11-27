@@ -879,7 +879,10 @@
     arrow.style.height = `${inkHeight}px`;
     arrow.style.verticalAlign = `${-a.actualBoundingBoxDescent}px`; // bottom of the A's ink
     arrow.style.marginLeft = `${-left}px`;
-    arrow.style.marginRight = `${a.width - inkWidth + left + spacing}px`;
+    // One font pixel (1/8 em) tighter than a real "A": the triangle's sloped
+    // sides leave more empty space than a letter does, so the T looked far away.
+    const fontPixel = parseFloat(style.fontSize) / 8;
+    arrow.style.marginRight = `${a.width - inkWidth + left + spacing - fontPixel}px`;
   }
 
   // ---------- wire up the buttons ----------
