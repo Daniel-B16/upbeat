@@ -1,18 +1,19 @@
 /*
- * itunes.js — finds a 30-second preview for each song using Apple's free
- * iTunes Search API (no account or key needed).
+ * itunes.js — gets each song's 30-second preview from Apple's free iTunes API
+ * (no account or key needed). Docs: https://performance-partners.apple.com/search-api
  *
- * Docs: https://performance-partners.apple.com/search-api
+ * Every song in songs.js stores its iTunes ID, so we use Apple's *lookup*
+ * service: one request fetches the previews for a whole ride at once.
+ * (We used to *search* by artist and title, but Apple rate-limits searches
+ * hard and starts answering "403 Forbidden", which broke the game.)
+ * Search is still used as a backup for any song added without an itunesId.
  *
  * We use a technique called JSONP: instead of fetch(), we add a <script> tag
  * whose URL asks iTunes to wrap the results in a function call. It works even
  * when you open index.html straight from your computer.
- *
- * Apple limits the API to roughly 20 searches a minute, so results are
- * remembered for the rest of your visit.
  */
 const ITunes = (() => {
-  const cache = new Map();
+  const cache = new Map(); // song id -> preview (or null if Apple has none)
   let counter = 0;
 
   function jsonp(url, timeoutMs = 8000) {
@@ -36,60 +37,75 @@ const ITunes = (() => {
     });
   }
 
-  // Versions we'd rather not play: remixes, live recordings, karaoke, etc.
+  function toPreview(result) {
+    if (!result || !result.previewUrl) return null;
+    return {
+      previewUrl: result.previewUrl,
+      artwork: (result.artworkUrl100 || '').replace('100x100bb', '300x300bb'),
+      link: result.trackViewUrl || '',
+    };
+  }
+
+  // One request for many songs: lookup?id=1,2,3
+  async function lookupMany(songs) {
+    const wanted = songs.filter((s) => s.itunesId && !cache.has(s.id));
+    if (!wanted.length) return;
+    const ids = wanted.map((s) => s.itunesId).join(',');
+    const data = await jsonp(`https://itunes.apple.com/lookup?id=${ids}&entity=song&country=${CONFIG.store}`);
+    const byTrack = new Map((data.results || []).map((r) => [r.trackId, r]));
+    for (const song of wanted) cache.set(song.id, toPreview(byTrack.get(song.itunesId)));
+  }
+
+  // ---------- backup: search by artist + title (rate-limited by Apple) ----------
   const AVOID = ['remix', 'live', 'acoustic', 'karaoke', 'instrumental', 'sped up', 'slowed', 'version', 'cover', 'tribute', 'demo', 'edit'];
 
-  // Give each search result a score; the highest score wins.
   function scoreResult(result, song) {
     const wantTitle = compact(stripParens(song.title));
     const gotTitle = compact(stripParens(result.trackName || ''));
     let score = 0;
     if (gotTitle === wantTitle) score += 10;
     else if (gotTitle.includes(wantTitle)) score += 4;
-    else return -1; // wrong song
-
+    else return -1;
     const gotArtist = compact(result.artistName || '');
-    if (!song.artists.some((a) => gotArtist.includes(compact(a.name)))) return -1; // wrong artist
+    if (!song.artists.some((a) => gotArtist.includes(compact(a.name)))) return -1;
     score += 6;
-
     const text = `${result.trackName} ${result.collectionName}`.toLowerCase();
-    const songTitle = song.title.toLowerCase();
     for (const word of AVOID) {
-      const asWord = new RegExp(`\\b${word}\\b`); // "edit" shouldn't match "Edition"
-      if (asWord.test(text) && !asWord.test(songTitle)) score -= 5;
+      const asWord = new RegExp(`\\b${word}\\b`);
+      if (asWord.test(text) && !asWord.test(song.title.toLowerCase())) score -= 5;
     }
     if (compact(result.collectionName || '').includes(compact(song.album))) score += 3;
     return score;
   }
 
-  // Returns { previewUrl, artwork, link } or null if no preview was found.
-  async function findPreview(song) {
-    if (cache.has(song.id)) return cache.get(song.id);
-
+  async function searchOne(song) {
     const term = `${song.artists[0].name} ${stripParens(song.title)}`;
-    const url = 'https://itunes.apple.com/search'
-      + `?term=${encodeURIComponent(term)}&media=music&entity=song&limit=15&country=${CONFIG.store}`;
-    const data = await jsonp(url);
-
+    const data = await jsonp('https://itunes.apple.com/search'
+      + `?term=${encodeURIComponent(term)}&media=music&entity=song&limit=15&country=${CONFIG.store}`);
     let best = null;
     let bestScore = -1;
     for (const result of data.results || []) {
       if (!result.previewUrl) continue;
       const score = scoreResult(result, song);
-      if (score > bestScore) {
-        best = result;
-        bestScore = score;
-      }
+      if (score > bestScore) { best = result; bestScore = score; }
     }
-
-    const preview = best && {
-      previewUrl: best.previewUrl,
-      artwork: (best.artworkUrl100 || '').replace('100x100bb', '300x300bb'),
-      link: best.trackViewUrl || '',
-    };
-    cache.set(song.id, preview);
-    return preview;
+    cache.set(song.id, toPreview(best));
   }
 
-  return { findPreview };
+  // ---------- what the game calls ----------
+  // Fetch previews for a list of songs ahead of time (one request for all of them).
+  async function prefetch(songs) {
+    await lookupMany(songs);
+  }
+
+  // Returns { previewUrl, artwork, link } or null if no preview was found.
+  async function findPreview(song) {
+    if (!cache.has(song.id)) {
+      if (song.itunesId) await lookupMany([song]);
+      else await searchOne(song);
+    }
+    return cache.get(song.id) || null;
+  }
+
+  return { prefetch, findPreview };
 })();

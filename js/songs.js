@@ -5,6 +5,9 @@
  * a player can guess. Add `aliases` for anything people commonly type
  * differently: nicknames, real names, other spellings.
  *
+ *   itunesId              – the song's ID in Apple's catalogue, used to fetch its
+ *                           30-second preview (find one by looking the song up on
+ *                           music.apple.com: it's the number at the end of the link)
  *   title / titleAliases  – the song name
  *   artists               – main artist(s):        [{ name, aliases }]
  *   featured              – featured artist(s):    [{ name, aliases }]   (optional)
@@ -25,6 +28,7 @@
 const SONGS = [
   {
     id: 'blinding-lights',
+    itunesId: 1499378607,
     title: 'Blinding Lights',
     artists: [{ name: 'The Weeknd', aliases: ['Abel Tesfaye', 'Abel'] }],
     album: 'After Hours',
@@ -40,6 +44,7 @@ const SONGS = [
   },
   {
     id: 'bad-guy',
+    itunesId: 1450695739,
     title: 'bad guy',
     artists: [{ name: 'Billie Eilish', aliases: ['Billie', 'Eilish', "Billie Eilish O'Connell"] }],
     album: 'When We All Fall Asleep, Where Do We Go?',
@@ -53,6 +58,7 @@ const SONGS = [
   },
   {
     id: 'levitating',
+    itunesId: 1551179407,
     title: 'Levitating',
     artists: [{ name: 'Dua Lipa', aliases: ['Dua', 'Lipa'] }],
     album: 'Future Nostalgia',
@@ -67,6 +73,7 @@ const SONGS = [
   },
   {
     id: 'shake-it-off',
+    itunesId: 1440936016,
     title: 'Shake It Off',
     artists: [{ name: 'Taylor Swift', aliases: ['Taylor', 'Swift', 'T-Swift', 'Tay'] }],
     album: '1989',
@@ -81,6 +88,7 @@ const SONGS = [
   },
   {
     id: 'rolling-in-the-deep',
+    itunesId: 1544491233,
     title: 'Rolling in the Deep',
     artists: [{ name: 'Adele', aliases: ['Adele Adkins', 'Adkins'] }],
     album: '21',
@@ -94,6 +102,7 @@ const SONGS = [
   },
   {
     id: 'bad-romance',
+    itunesId: 1476095084,
     title: 'Bad Romance',
     artists: [{ name: 'Lady Gaga', aliases: ['Gaga', 'Stefani Germanotta', 'Mother Monster'] }],
     album: 'The Fame Monster',
@@ -106,6 +115,7 @@ const SONGS = [
   },
   {
     id: 'toxic',
+    itunesId: 251948354,
     title: 'Toxic',
     artists: [{ name: 'Britney Spears', aliases: ['Britney', 'Spears', 'Brit'] }],
     album: 'In the Zone',
@@ -121,6 +131,7 @@ const SONGS = [
   },
   {
     id: 'firework',
+    itunesId: 716192625,
     title: 'Firework',
     artists: [{ name: 'Katy Perry', aliases: ['Katy', 'Perry', 'Katheryn Hudson', 'Katy Hudson'] }],
     album: 'Teenage Dream',
@@ -136,6 +147,7 @@ const SONGS = [
   },
   {
     id: 'watermelon-sugar',
+    itunesId: 1485802967,
     title: 'Watermelon Sugar',
     artists: [{ name: 'Harry Styles', aliases: ['Harry', 'Styles'] }],
     album: 'Fine Line',
@@ -151,6 +163,7 @@ const SONGS = [
   },
   {
     id: 'drivers-license',
+    itunesId: 1560735424,
     title: 'drivers license',
     titleAliases: ["driver's license", 'drivers licence', "driver's licence"],
     artists: [{ name: 'Olivia Rodrigo', aliases: ['Olivia', 'Rodrigo', 'Liv'] }],
@@ -164,6 +177,7 @@ const SONGS = [
   },
   {
     id: 'flowers',
+    itunesId: 1702906535,
     title: 'Flowers',
     artists: [{ name: 'Miley Cyrus', aliases: ['Miley', 'Cyrus', 'Destiny Hope Cyrus'] }],
     album: 'Endless Summer Vacation',
@@ -179,6 +193,7 @@ const SONGS = [
   },
   {
     id: 'espresso',
+    itunesId: 1750307362,
     title: 'Espresso',
     artists: [{ name: 'Sabrina Carpenter', aliases: ['Sabrina', 'Carpenter'] }],
     album: "Short n' Sweet",
@@ -194,6 +209,7 @@ const SONGS = [
   },
   {
     id: 'call-me-maybe',
+    itunesId: 1442997912,
     title: 'Call Me Maybe',
     artists: [{ name: 'Carly Rae Jepsen', aliases: ['Carly Rae', 'Carly', 'Jepsen', 'CRJ'] }],
     album: 'Kiss',
@@ -209,6 +225,7 @@ const SONGS = [
   },
   {
     id: 'single-ladies',
+    itunesId: 296016899,
     title: 'Single Ladies (Put a Ring on It)',
     titleAliases: ['Put a Ring on It'],
     artists: [{ name: 'Beyoncé', aliases: ['Beyonce Knowles', 'Queen Bey', 'Bey', 'Knowles'] }],
@@ -225,6 +242,7 @@ const SONGS = [
   },
   {
     id: 'umbrella',
+    itunesId: 1441154437,
     title: 'Umbrella',
     artists: [{ name: 'Rihanna', aliases: ['RiRi', 'Robyn Fenty', 'Robyn Rihanna Fenty', 'Fenty'] }],
     featured: [{ name: 'Jay-Z', aliases: ['Jay Z', 'Hov', 'Hova', 'Shawn Carter'] }],
@@ -240,6 +258,7 @@ const SONGS = [
   },
   {
     id: 'dancing-queen',
+    itunesId: 1440820267,
     title: 'Dancing Queen',
     artists: [{ name: 'ABBA' }],
     album: 'Arrival',
@@ -253,6 +272,7 @@ const SONGS = [
   },
   {
     id: 'billie-jean',
+    itunesId: 269573364,
     title: 'Billie Jean',
     artists: [{ name: 'Michael Jackson', aliases: ['MJ', 'Jackson', 'King of Pop'] }],
     album: 'Thriller',
@@ -266,6 +286,7 @@ const SONGS = [
   },
   {
     id: 'baby-one-more-time',
+    itunesId: 268284600,
     title: '...Baby One More Time',
     artists: [{ name: 'Britney Spears', aliases: ['Britney', 'Spears', 'Brit'] }],
     album: '...Baby One More Time',
@@ -279,6 +300,7 @@ const SONGS = [
   },
   {
     id: 'i-want-it-that-way',
+    itunesId: 283567164,
     title: 'I Want It That Way',
     artists: [{ name: 'Backstreet Boys', aliases: ['BSB', 'Backstreet'] }],
     album: 'Millennium',
@@ -292,6 +314,7 @@ const SONGS = [
   },
   {
     id: 'anti-hero',
+    itunesId: 1650841515,
     title: 'Anti-Hero',
     artists: [{ name: 'Taylor Swift', aliases: ['Taylor', 'Swift', 'T-Swift', 'Tay'] }],
     album: 'Midnights',
@@ -304,6 +327,7 @@ const SONGS = [
   },
   {
     id: 'as-it-was',
+    itunesId: 1615585008,
     title: 'As It Was',
     artists: [{ name: 'Harry Styles', aliases: ['Harry', 'Styles'] }],
     album: "Harry's House",
@@ -317,6 +341,7 @@ const SONGS = [
   },
   {
     id: 'uptown-funk',
+    itunesId: 943946671,
     title: 'Uptown Funk',
     artists: [{ name: 'Mark Ronson', aliases: ['Ronson'] }],
     featured: [{ name: 'Bruno Mars', aliases: ['Bruno', 'Peter Hernandez', 'Peter Gene Hernandez'] }],
@@ -333,6 +358,7 @@ const SONGS = [
   },
   {
     id: 'someone-like-you',
+    itunesId: 1544491998,
     title: 'Someone Like You',
     artists: [{ name: 'Adele', aliases: ['Adele Adkins', 'Adkins'] }],
     album: '21',
@@ -345,6 +371,7 @@ const SONGS = [
   },
   {
     id: 'poker-face',
+    itunesId: 1440818665,
     title: 'Poker Face',
     artists: [{ name: 'Lady Gaga', aliases: ['Gaga', 'Stefani Germanotta', 'Mother Monster'] }],
     album: 'The Fame',
@@ -357,6 +384,7 @@ const SONGS = [
   },
   {
     id: 'dynamite',
+    itunesId: 1596532400,
     title: 'Dynamite',
     artists: [{ name: 'BTS', aliases: ['Bangtan Boys', 'Bangtan', 'Bangtan Sonyeondan'] }],
     album: 'BE',
@@ -370,6 +398,7 @@ const SONGS = [
   },
   {
     id: 'roar',
+    itunesId: 1440871461,
     title: 'Roar',
     artists: [{ name: 'Katy Perry', aliases: ['Katy', 'Perry', 'Katheryn Hudson', 'Katy Hudson'] }],
     album: 'Prism',
@@ -385,6 +414,7 @@ const SONGS = [
   },
   {
     id: 'halo',
+    itunesId: 296016893,
     title: 'Halo',
     artists: [{ name: 'Beyoncé', aliases: ['Beyonce Knowles', 'Queen Bey', 'Bey', 'Knowles'] }],
     album: 'I Am... Sasha Fierce',
@@ -400,6 +430,7 @@ const SONGS = [
   },
   {
     id: 'since-u-been-gone',
+    itunesId: 275765380,
     title: 'Since U Been Gone',
     titleAliases: ['Since You Been Gone', "Since You've Been Gone"],
     artists: [{ name: 'Kelly Clarkson', aliases: ['Kelly', 'Clarkson'] }],
@@ -413,6 +444,7 @@ const SONGS = [
   },
   {
     id: 'sorry',
+    itunesId: 1440826320,
     title: 'Sorry',
     artists: [{ name: 'Justin Bieber', aliases: ['Bieber', 'Justin', 'Biebs', 'JB'] }],
     album: 'Purpose',
@@ -428,6 +460,7 @@ const SONGS = [
   },
   {
     id: 'thank-u-next',
+    itunesId: 1450330686,
     title: 'thank u, next',
     titleAliases: ['Thank You Next'],
     artists: [{ name: 'Ariana Grande', aliases: ['Ariana', 'Ari', 'Grande'] }],

@@ -269,6 +269,8 @@
   async function pickSongs(candidates, count) {
     const pool = candidates.slice();
     const picked = [];
+    // One request to Apple for this ride's songs (plus a few backups).
+    try { await ITunes.prefetch(pool.slice(0, count + 4)); } catch (e) { /* findPreview retries below */ }
     while (picked.length < count && pool.length) {
       const batch = pool.splice(0, count - picked.length);
       const found = await Promise.all(batch.map((song) =>
