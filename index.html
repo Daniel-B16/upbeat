@@ -11,10 +11,15 @@
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body data-tier="0">
+  <!-- The pixel-art hotel lobby behind the title screen (drawn by js/lobby.js) -->
+  <div class="lobby-bg" id="lobbyBg" aria-hidden="true"><canvas id="lobbyCanvas"></canvas></div>
+
   <div class="app">
     <header class="topbar">
-      <h1 class="logo" aria-label="Upbeat">
-        <span>U</span><span>P</span><span>B</span><span>E</span><span class="flicker">A</span><span>T</span>
+      <h1 class="logo">
+        <a class="logo-link" id="logoLink" href="./" aria-label="Upbeat: back to the lobby">
+          <span>U</span><span>P</span><span>B</span><span>E</span><span class="flicker">A</span><span>T</span>
+        </a>
       </h1>
       <div class="indicator" id="indicator" role="img" aria-label="Current floor">
         <span class="arrow" aria-hidden="true">▲</span>
@@ -52,6 +57,7 @@
             <p class="small mode-note muted">5 random songs. Ride as often as you like.</p>
           </div>
           <p class="small muted" id="bestLine"></p>
+          <p class="small lobby-line" id="lobbyLine"></p>
           <p class="small error-line" id="titleError" role="alert"></p>
         </div>
 
@@ -127,6 +133,17 @@
     </footer>
   </div>
 
+  <!-- Shown when you click the logo in the middle of a ride -->
+  <div class="modal" id="leaveModal" role="dialog" aria-modal="true" aria-labelledby="leaveText" hidden>
+    <div class="box modal-box">
+      <p id="leaveText"></p>
+      <div class="final-actions">
+        <button class="btn" id="leaveStay" type="button">Keep riding</button>
+        <button class="btn btn-ghost" id="leaveGo" type="button">Back to the lobby</button>
+      </div>
+    </div>
+  </div>
+
   <audio id="music" preload="auto"></audio>
   <noscript><p>Upbeat needs JavaScript turned on.</p></noscript>
 
@@ -138,6 +155,7 @@
   <script src="js/itunes.js"></script>
   <script src="js/sound.js"></script>
   <script src="js/elevator.js"></script>
+  <script src="js/lobby.js"></script>
   <script src="js/game.js"></script>
 </body>
 </html>

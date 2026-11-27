@@ -22,6 +22,12 @@ Three wrong guesses and the doors close. Five songs per ride.
 - **Daily ride**: the same five songs for everyone, one try per day (leaving halfway still counts). It builds a streak and has its own share text, so friends can compare floors. A new ride unlocks at midnight in your own time zone.
 - **Unlimited ride**: five random songs, as many times as you like. It never uses today's daily songs, so it can't spoil them.
 
+Click the **UPBEAT** logo any time to return to the lobby (mid-ride, it asks first).
+
+## Your lobby
+
+The title screen is a hotel lobby, and it has six looks, one for each zone of the building, from a condemned lobby with a rusty cage elevator up to an orbital space station. Which one you get depends on how high your most recent daily ride climbed, so a great daily earns you a renovation.
+
 ## Play it on your computer
 
 1. Download this folder (on GitHub: the green **Code** button, then **Download ZIP**, then unzip it).
@@ -44,6 +50,7 @@ Plain HTML, CSS and JavaScript. No frameworks and no build step, so every line y
 | `js/itunes.js` | Finds each song's 30-second preview with Apple's free iTunes Search API |
 | `js/sound.js` | Chiptune sound effects made in code, with no audio files |
 | `js/elevator.js` | Draws the building and the elevator on a tiny 144×192 canvas |
+| `js/lobby.js` | Draws the hotel lobby behind the title screen, in six styles |
 | `js/game.js` | Runs the game: rounds, the timer, the board, and the screens |
 | `tests/match.test.js` | Automatic checks for the guess logic and the song data |
 | `tests/daily.test.js` | Automatic checks for the daily song picker |

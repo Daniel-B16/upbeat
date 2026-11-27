@@ -1,0 +1,470 @@
+/*
+ * lobby.js — the hotel lobby drawn behind the title screen.
+ *
+ * It's a front view: elevator doors in the middle, the hotel's UPBEAT sign
+ * above them, a reception desk, and furniture repeating off to each side.
+ * There are six looks, one for each zone of the building (see TIERS in
+ * config.js). game.js picks the look from your most recent daily ride:
+ * climb higher and your lobby gets renovated.
+ *
+ * Like elevator.js, it draws tiny pixels and lets CSS scale them up.
+ * It reuses PALETTES, SPRITES, GLYPHS and seededRandom from elevator.js.
+ */
+
+// Extra colours the lobby needs on top of each zone's palette.
+const LOBBY_LOOK = [
+  { ceiling: '#221c17', floorA: '#3a322a', floorB: '#2c251f', sign: '#1c1713', letters: '#d08a2a' },
+  { ceiling: '#e6e0cf', floorA: '#6e6e68', floorB: '#64645f', sign: '#2c4f70', letters: '#f4f0e2' },
+  { ceiling: '#3e0d15', floorA: '#e8dcc0', floorB: '#7a1f2c', sign: '#2a0a10', letters: '#ffd98a' },
+  { ceiling: '#e8eef4', floorA: '#3a404a', floorB: '#424954', sign: '#0c141c', letters: '#5fd0ff' },
+  { ceiling: '#120a1a', floorA: '#140c1c', floorB: '#1b1226', sign: '#08040c', letters: '#ffd34d' },
+  { ceiling: '#05050f', floorA: '#101024', floorB: '#15152e', sign: '#000000', letters: '#ff3ad0' },
+];
+
+// 3×5 letters for the hotel sign.
+const SIGN_GLYPHS = {
+  U: ['101', '101', '101', '101', '111'], P: ['111', '101', '111', '100', '100'],
+  B: ['110', '101', '110', '101', '110'], E: ['111', '100', '110', '100', '111'],
+  A: ['010', '101', '111', '101', '101'], T: ['111', '010', '010', '010', '010'],
+};
+
+function createLobby(canvas) {
+  const ctx = canvas.getContext('2d');
+  let W = 0;
+  let H = 0;
+  let tier = 0;
+  let focus = { x: 0, y: 0, w: 100, h: 120 }; // where the elevator should stand
+  let time = 0;
+  let running = false;
+  let lastFrame = 0;
+
+  // ---------- drawing helpers ----------
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  function rect(x, y, w, h, color) {
+    ctx.fillStyle = color;
+    ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+  }
+  function sprite(name, x, y) {
+    const { rows, colors } = SPRITES[name];
+    for (let r = 0; r < rows.length; r++) {
+      for (let c = 0; c < rows[r].length; c++) {
+        if (rows[r][c] !== '.') rect(x + c, y + r, 1, 1, colors[rows[r][c]]);
+      }
+    }
+  }
+  const onFloor = (name, x, fy) => sprite(name, x, fy - SPRITES[name].rows.length);
+  function disc(cx, cy, r, color) {
+    for (let dy = -r; dy <= r; dy++) {
+      const half = Math.floor(Math.sqrt(r * r - dy * dy));
+      rect(cx - half, cy + dy, half * 2 + 1, 1, color);
+    }
+  }
+  function letters(font, str, x, y, colorFor) {
+    [...str].forEach((ch, i) => {
+      const glyph = font[ch];
+      const color = colorFor(i);
+      for (let r = 0; r < 5; r++) {
+        for (let c = 0; c < 3; c++) if (glyph[r][c] === '1') rect(x + i * 4 + c, y + r, 1, 1, color);
+      }
+    });
+  }
+
+  // ---------- the wall ----------
+  function wall(P, L, floorY, ceilH) {
+    rect(0, 0, W, floorY, P.wall);
+    const rnd = seededRandom(tier * 101 + 7);
+    if (tier === 0) {
+      for (let i = 0; i < W / 6; i++) rect(rnd() * W, ceilH + rnd() * (floorY - ceilH - 8), 3 + rnd() * 7, 2 + rnd() * 5, P.wallDark);
+      for (let i = 0; i < W / 25; i++) {
+        let x = rnd() * W;
+        for (let y = ceilH; y < ceilH + 6 + rnd() * 14; y++) { rect(x, y, 1, 1, '#2a221b'); x += rnd() < 0.5 ? -1 : 1; }
+      }
+      rect(0, floorY - 10, W, 10, P.wallDark);
+    } else if (tier === 1) {
+      rect(0, floorY - 14, W, 14, P.wallDark);
+      rect(0, floorY - 15, W, 1, P.trim);
+    } else if (tier === 2) {
+      for (let x = 0; x < W; x += 4) rect(x, ceilH, 2, floorY - ceilH, P.wallDark);
+      rect(0, floorY - 14, W, 14, '#5a1520');
+      rect(0, floorY - 15, W, 1, P.trim);
+      rect(0, ceilH, W, 2, P.trim);
+    } else if (tier === 4) {
+      for (let x = 2; x < W; x += 6) for (let y = ceilH + 3; y < floorY - 2; y += 6) rect(x, y, 1, 1, '#3a2650');
+      rect(0, ceilH, W, 1, P.trim);
+    } else if (tier === 5) {
+      for (let i = 0; i < W * floorY / 90; i++) {
+        const x = rnd() * W;
+        const y = ceilH + rnd() * (floorY - ceilH);
+        const on = Math.sin(time * 3 + i * 1.3) > -0.4;
+        rect(x, y, 1, 1, on ? (i % 4 ? '#ffffff' : '#00f0ff') : '#222244');
+      }
+      rect(0, ceilH + 1, W, 1, P.trim);
+    }
+    rect(0, floorY - 2, W, 2, tier === 0 ? '#2a221b' : P.trim); // skirting board
+  }
+
+  // A window, painting or porthole on the wall, centred at x.
+  function wallFeature(x, top, floorY, variant) {
+    const P = PALETTES[tier];
+    const h = floorY - top;
+    if (tier === 0) {
+      const wx = x - 10;
+      const wy = top + 6;
+      rect(wx - 1, wy - 1, 22, 16, '#2a221b');
+      rect(wx, wy, 20, 14, '#14141c');
+      for (let i = 0; i < 20; i++) {
+        rect(wx + i, wy + 3 + Math.floor(i * 0.4), 1, 2, '#7a5a34');
+        rect(wx + i, wy + 10 - Math.floor(i * 0.4), 1, 2, '#6a4c2a');
+      }
+    } else if (tier === 1) {
+      if (variant % 2) { // notice board
+        rect(x - 9, top + 7, 18, 12, '#8a6038');
+        rect(x - 8, top + 8, 16, 10, '#c09a64');
+        rect(x - 6, top + 9, 5, 4, '#ffffff');
+        rect(x + 1, top + 11, 5, 5, '#ffe08a');
+      } else { // window with blinds
+        rect(x - 11, top + 5, 22, 16, P.trim);
+        rect(x - 10, top + 6, 20, 14, '#9fd3f0');
+        for (let y = top + 6; y < top + 16; y += 2) rect(x - 10, y, 20, 1, '#efe7cf');
+      }
+    } else if (tier === 2) {
+      if (variant % 2) { // pair of sconces
+        for (const dx of [-8, 6]) { rect(x + dx, top + 12, 2, 4, P.trim); rect(x + dx, top + 9, 2, 3, P.light); }
+      } else { // painting
+        rect(x - 11, top + 5, 22, 15, P.trim);
+        rect(x - 9, top + 7, 18, 11, '#8ec5e8');
+        rect(x - 9, top + 13, 18, 5, '#4a8a3a');
+        rect(x + 3, top + 8, 3, 3, '#fff0a0');
+      }
+    } else if (tier === 3) { // floor-to-ceiling glass
+      const wx = x - 20;
+      const wh = h - 6;
+      rect(wx, top + 2, 40, wh, '#6fbfe8');
+      rect(wx, top + 2 + wh * 0.6, 40, wh * 0.4, '#a9d8f2');
+      const rnd = seededRandom(x * 7);
+      for (let i = 0; i < 5; i++) {
+        const bh = 3 + Math.floor(rnd() * 10);
+        rect(wx + 2 + i * 8, top + 2 + wh - bh, 5, bh, '#8fb0c8');
+      }
+      const cloudX = wx + ((time * 3 + x) % 34);
+      rect(cloudX, top + 8, 8, 2, '#ffffff');
+      rect(cloudX + 2, top + 7, 4, 1, '#ffffff');
+      rect(x, top + 2, 1, wh, P.trim);
+      rect(wx, top + 2, 40, 1, P.trim);
+    } else if (tier === 4) { // tall night window
+      const wx = x - 18;
+      const wh = h - 8;
+      rect(wx - 1, top + 3, 38, wh + 2, P.trim);
+      rect(wx, top + 4, 36, wh, '#141a3a');
+      rect(wx + 27, top + 7, 3, 3, '#fff6d0');
+      const rnd = seededRandom(x * 13);
+      let bx = wx;
+      while (bx < wx + 36) {
+        const bw = 3 + Math.floor(rnd() * 4);
+        const bh = 6 + Math.floor(rnd() * (wh - 10));
+        const w = Math.min(bw, wx + 36 - bx);
+        rect(bx, top + 4 + wh - bh, w, bh, '#0a0c1e');
+        for (let i = 0; i < 4; i++) {
+          if (rnd() < 0.6) rect(bx + Math.floor(rnd() * w), top + 5 + wh - bh + Math.floor(rnd() * (bh - 2)), 1, 1, '#ffd34d');
+        }
+        bx += bw + 1;
+      }
+    } else { // porthole with a planet
+      const cy = top + Math.min(20, h / 2);
+      disc(x, cy, 12, P.trim);
+      disc(x, cy, 11, '#000010');
+      disc(x + 2, cy + 1, 6, variant % 2 ? '#c86a3a' : '#3a7ad8');
+      rect(x - 1, cy - 1, 3, 2, variant % 2 ? '#e89a5a' : '#3ac87a');
+      rect(x - 9, cy + 1, 19, 1, '#ff3ad0');
+    }
+  }
+
+  // ---------- ceiling lights ----------
+  function light(x, ceilH) {
+    const P = PALETTES[tier];
+    if (tier === 0) {
+      const off = seededRandom(x * 31 + Math.floor(time * 8))() < 0.15;
+      rect(x, ceilH, 1, 6, '#222222');
+      rect(x - 1, ceilH + 6, 3, 2, off ? '#5a5030' : P.light);
+    } else if (tier === 1) {
+      rect(x - 10, ceilH - 2, 20, 2, P.light);
+    } else if (tier === 2 || tier === 4) { // chandeliers
+      const sparkle = Math.sin(time * 5 + x) > 0.3 ? '#ffffff' : P.light;
+      rect(x, ceilH, 1, 4, P.trim);
+      rect(x - 6, ceilH + 4, 13, 1, P.trim);
+      rect(x - 4, ceilH + 6, 9, 1, P.trim);
+      for (const dx of [-6, -3, 0, 3, 6]) rect(x + dx, ceilH + 2, 1, 2, P.light);
+      rect(x - 2, ceilH + 7, 1, 1, sparkle);
+      rect(x + 2, ceilH + 7, 1, 1, sparkle);
+      rect(x, ceilH + 8, 1, 1, '#ffffff');
+    } else if (tier === 3) {
+      rect(x - 3, ceilH - 1, 6, 1, P.light);
+    } else {
+      const c = Math.sin(time * 4 + x) > 0 ? '#00f0ff' : '#ff3ad0';
+      rect(x - 6, ceilH + 2, 12, 1, c);
+    }
+  }
+
+  // ---------- furniture standing on the floor ----------
+  function floorItem(x, fy, variant) {
+    const v = variant % 3;
+    if (tier === 0) {
+      if (v === 0) { // crates
+        for (const [cx, cy, w, h] of [[x - 10, fy - 10, 12, 10], [x + 3, fy - 8, 10, 8], [x - 7, fy - 18, 9, 8]]) {
+          rect(cx, cy, w, h, '#3a2814');
+          rect(cx + 1, cy + 1, w - 2, h - 2, '#6e4a26');
+          rect(cx + 1, cy + Math.floor(h / 2), w - 2, 1, '#4a3018');
+        }
+      } else if (v === 1) { // puddle and rat
+        rect(x - 8, fy, 16, 1, '#3c4652');
+        onFloor('rat', x + 6, fy);
+      } else { // tipped-over chair
+        rect(x - 6, fy - 3, 12, 3, '#5a4632');
+        rect(x + 4, fy - 9, 2, 7, '#5a4632');
+      }
+    } else if (tier === 1) {
+      if (v === 0) onFloor('plant', x - 4, fy);
+      else if (v === 1) { rect(x - 3, fy - 10, 7, 10, '#e4e4e0'); rect(x - 2, fy - 15, 5, 5, '#7fc4f0'); }
+      else { rect(x - 10, fy - 6, 20, 2, '#8a6038'); rect(x - 9, fy - 4, 1, 4, '#5c3d22'); rect(x + 8, fy - 4, 1, 4, '#5c3d22'); }
+    } else if (tier === 2) {
+      if (v === 0) onFloor('palm', x - 5, fy);
+      else if (v === 1) { // luggage cart
+        rect(x - 8, fy - 2, 16, 1, '#d6a83c');
+        rect(x - 8, fy - 18, 1, 16, '#d6a83c');
+        rect(x + 7, fy - 18, 1, 16, '#d6a83c');
+        rect(x - 8, fy - 19, 16, 1, '#d6a83c');
+        rect(x - 6, fy - 9, 7, 7, '#3d6d99');
+        rect(x + 1, fy - 12, 5, 10, '#8a3a2a');
+        rect(x - 6, fy - 1, 2, 1, '#222');
+        rect(x + 4, fy - 1, 2, 1, '#222');
+      } else { // armchair
+        rect(x - 6, fy - 12, 12, 6, '#a8202e');
+        rect(x - 7, fy - 7, 14, 4, '#c8303e');
+        rect(x - 6, fy - 3, 1, 3, '#d6a83c');
+        rect(x + 5, fy - 3, 1, 3, '#d6a83c');
+      }
+    } else if (tier === 3) {
+      if (v === 0) onFloor('whitePlant', x - 4, fy);
+      else if (v === 1) { rect(x - 5, fy - 7, 10, 3, '#e86a4a'); rect(x - 5, fy - 12, 3, 5, '#e86a4a'); rect(x - 4, fy - 4, 1, 4, '#c4ccd4'); rect(x + 3, fy - 4, 1, 4, '#c4ccd4'); }
+      else { rect(x - 10, fy - 5, 20, 2, '#c4ccd4'); rect(x - 8, fy - 3, 1, 3, '#9aa4b0'); rect(x + 7, fy - 3, 1, 3, '#9aa4b0'); }
+    } else if (tier === 4) {
+      if (v === 0) { // sofa
+        rect(x - 12, fy - 10, 24, 5, '#1f6f6f');
+        rect(x - 12, fy - 5, 24, 3, '#2a8a8a');
+        rect(x - 14, fy - 8, 3, 6, '#1f6f6f');
+        rect(x + 11, fy - 8, 3, 6, '#1f6f6f');
+        rect(x - 11, fy - 2, 1, 2, '#f0c040');
+        rect(x + 10, fy - 2, 1, 2, '#f0c040');
+      } else if (v === 1) { rect(x - 5, fy - 6, 11, 6, '#3a2650'); rect(x - 5, fy - 6, 11, 1, '#f0c040'); onFloor('trophy', x - 3, fy - 6); }
+      else { // grand piano
+        rect(x - 10, fy - 10, 20, 5, '#0a0a0a');
+        rect(x - 10, fy - 6, 14, 1, '#ffffff');
+        rect(x - 9, fy - 5, 1, 5, '#0a0a0a');
+        rect(x + 8, fy - 5, 1, 5, '#0a0a0a');
+        rect(x + 4, fy - 15, 6, 5, '#141414');
+      }
+    } else {
+      if (v === 0) onFloor('robot', x - 3, fy);
+      else if (v === 1) { // hologram
+        rect(x - 6, fy - 2, 12, 2, '#333366');
+        ctx.globalAlpha = 0.25 + 0.15 * Math.sin(time * 8 + x);
+        for (let i = 0; i < 12; i++) rect(x - Math.floor(i / 2), fy - 3 - i, 1 + Math.floor(i / 2) * 2, 1, '#00f0ff');
+        ctx.globalAlpha = 1;
+        sprite('note', x - 3, fy - 13 + Math.round(Math.sin(time * 2 + x)));
+      } else onFloor('whitePlant', x - 4, fy);
+    }
+  }
+
+  function pillar(x, ceilH, floorY) {
+    const P = PALETTES[tier];
+    const h = floorY - ceilH;
+    if (tier === 0) { rect(x - 3, ceilH, 6, h, '#5a5046'); rect(x - 3, ceilH, 1, h, '#6a6056'); rect(x + 1, ceilH + h * 0.4, 2, 3, '#3a322a'); }
+    else if (tier === 1) { rect(x - 2, ceilH, 4, h, P.wallDark); }
+    else if (tier === 2) { rect(x - 3, ceilH, 6, h, '#e8dcc0'); rect(x - 4, ceilH, 8, 2, P.trim); rect(x - 4, floorY - 3, 8, 3, P.trim); rect(x - 1, ceilH + 2, 1, h - 5, '#d0c4a8'); }
+    else if (tier === 3) { rect(x - 2, ceilH, 4, h, '#c4ccd4'); rect(x - 1, ceilH, 1, h, '#ffffff'); }
+    else if (tier === 4) { rect(x - 2, ceilH, 4, h, P.trim); rect(x - 1, ceilH, 1, h, '#fff0a0'); }
+    else { rect(x - 1, ceilH, 2, h, Math.sin(time * 3 + x) > 0 ? '#00f0ff' : '#5ae8ff'); }
+  }
+
+  // ---------- the floor ----------
+  function floor(L, floorY, cx, doorW) {
+    rect(0, floorY, W, H - floorY, L.floorA);
+    const rnd = seededRandom(tier * 37 + 3);
+    if (tier === 0 || tier === 2) { // checker tiles
+      const size = tier === 0 ? 6 : 8;
+      for (let y = floorY; y < H; y += size) {
+        for (let x = 0; x < W; x += size) {
+          if (((x + y) / size) % 2 < 1) rect(x, y, size, size, L.floorB);
+          if (tier === 0 && rnd() < 0.05) rect(x + 1, y + 1, size - 2, size - 2, '#16120f'); // missing tile
+        }
+      }
+    } else if (tier === 1) {
+      for (let i = 0; i < W * (H - floorY) / 12; i++) rect(rnd() * W, floorY + rnd() * (H - floorY), 1, 1, L.floorB);
+    } else if (tier === 3) {
+      for (let y = floorY + 3; y < H; y += 5) rect(0, y, W, 1, L.floorB);
+    } else if (tier === 4) {
+      for (let x = 0; x < W; x += 12) rect(x, floorY, 1, H - floorY, '#3a2a10');
+      for (let y = floorY + 8; y < H; y += 10) rect(0, y, W, 1, '#3a2a10');
+    } else {
+      for (let x = 0; x < W; x += 14) rect(x, floorY, 1, H - floorY, '#1a1a40');
+      for (let y = floorY + 10; y < H; y += 12) rect(0, y, W, 1, '#1a1a40');
+      rect(0, floorY, W, 1, '#ff3ad0');
+    }
+    if (tier === 2 || tier === 4) { // a carpet runner from the elevator to you
+      const color = tier === 2 ? '#9e1c2b' : '#4a1f6a';
+      for (let y = floorY; y < H; y++) {
+        const half = doorW / 2 + 2 + (y - floorY) * 0.5;
+        rect(cx - half, y, half * 2, 1, color);
+        rect(cx - half, y, 1, 1, '#d6a83c');
+        rect(cx + half - 1, y, 1, 1, '#d6a83c');
+      }
+    }
+  }
+
+  // ---------- the elevator, the sign and the front desk ----------
+  function elevatorDoors(cx, floorY, doorW, doorH) {
+    const P = PALETTES[tier];
+    const x = cx - doorW / 2;
+    const y = floorY - doorH;
+    rect(x - 3, y - 3, doorW + 6, doorH + 3, tier === 0 ? '#5e5142' : P.trim);
+    rect(x, y, doorW, doorH, P.carHi);
+    rect(cx, y, 1, doorH, P.carDark);
+    if (tier === 0) {
+      for (let i = 2; i < doorW; i += 3) if (i !== 11) rect(x + i, y, 1, doorH, P.carDark);
+      rect(x, y + Math.floor(doorH / 2), doorW, 1, P.carDark);
+      rect(x + 3, y + 5, 3, 2, '#4a2a12');
+    } else if (tier === 1) {
+      rect(x + 2, y + 3, doorW / 2 - 4, doorH - 6, P.car);
+      rect(cx + 2, y + 3, doorW / 2 - 4, doorH - 6, P.car);
+    } else if (tier === 2) {
+      for (const dx of [-doorW / 4, doorW / 4]) {
+        rect(cx + dx, y + doorH / 2 - 2, 1, 1, P.carDark);
+        rect(cx + dx - 1, y + doorH / 2 - 1, 3, 1, P.carDark);
+        rect(cx + dx, y + doorH / 2, 1, 1, P.carDark);
+      }
+    } else if (tier === 3) {
+      rect(x + 2, y + 3, doorW / 2 - 4, doorH / 3, '#7ec8f0');
+      rect(cx + 2, y + 3, doorW / 2 - 4, doorH / 3, '#7ec8f0');
+    } else if (tier === 4) {
+      for (let i = 0; i < 5; i++) {
+        const on = Math.sin(time * 6 + i * 2) > 0.5;
+        rect(x + 3 + i * (doorW - 6) / 4, y + 4 + (i % 2) * 10, 1, 1, on ? '#ffffff' : P.car);
+      }
+    } else {
+      rect(x - 4, y - 4, 1, doorH + 4, P.trim);
+      rect(x + doorW + 3, y - 4, 1, doorH + 4, P.trim);
+      rect(x + 2, y + doorH / 2, doorW - 4, 1, '#ff3ad0');
+    }
+
+    // Floor display above the doors: always "G", you're in the lobby
+    rect(cx - 7, y - 13, 14, 9, '#000000');
+    ctx.fillStyle = P.digit;
+    GLYPHS.G.forEach((row, r) => [...row].forEach((bit, c) => { if (bit === '1') ctx.fillRect(cx - 1 + c, y - 11 + r, 1, 1); }));
+    rect(cx - 5, y - 10, 2, 2, Math.sin(time * 3) > 0 ? '#7fff7f' : '#224422');
+
+    // Call button
+    rect(x + doorW + 5, y + doorH / 2 - 4, 4, 8, tier === 0 ? '#5e5142' : P.trim);
+    rect(x + doorW + 6, y + doorH / 2 - 2, 2, 2, Math.sin(time * 2) > 0 ? '#ffd34d' : '#6a5a20');
+  }
+
+  function hotelSign(cx, y) {
+    const L = LOBBY_LOOK[tier];
+    rect(cx - 15, y - 2, 30, 9, L.sign);
+    rect(cx - 15, y - 2, 30, 1, PALETTES[tier].trim);
+    // In the condemned lobby a couple of letters have burned out.
+    letters(SIGN_GLYPHS, 'UPBEAT', cx - 12, y, (i) => {
+      if (tier === 0 && (i === 4 || (i === 1 && Math.sin(time * 9) > 0.6))) return '#3a2a1a';
+      return L.letters;
+    });
+  }
+
+  function frontDesk(x, floorY) {
+    const P = PALETTES[tier];
+    const body = ['#5a4632', '#8a6038', '#5a2a18', '#e2eaf0', '#1a0f24', '#0a0a1c'][tier];
+    const top = ['#6a5642', '#b0845a', '#d6a83c', '#aeb9c2', '#f0c040', '#00f0ff'][tier];
+    if (tier === 5) onFloor('robot', x + 12, floorY - 6); // the receptionist
+    rect(x, floorY - 12, 32, 12, body);
+    rect(x - 1, floorY - 13, 34, 2, top);
+    if (tier === 0) { rect(x + 6, floorY - 9, 4, 1, '#3a2a1a'); rect(x + 20, floorY - 6, 6, 1, '#3a2a1a'); }
+    if (tier === 1) { rect(x + 20, floorY - 20, 9, 7, '#d8d0b8'); rect(x + 21, floorY - 19, 7, 5, '#3a6a4a'); }
+    if (tier === 2) { rect(x + 24, floorY - 15, 3, 2, P.trim); rect(x + 25, floorY - 16, 1, 1, P.trim); rect(x + 2, floorY - 9, 28, 1, P.trim); }
+    if (tier === 3) { rect(x + 18, floorY - 21, 10, 8, '#1a1f26'); rect(x + 19, floorY - 20, 8, 6, '#5fd0ff'); }
+    if (tier === 4) { rect(x + 4, floorY - 21, 1, 8, P.trim); rect(x + 2, floorY - 23, 5, 3, '#fff2c0'); }
+    if (tier === 5) rect(x + 2, floorY - 5, 28, 1, '#ff3ad0');
+  }
+
+  // ---------- the whole scene ----------
+  function draw() {
+    const P = PALETTES[tier];
+    const L = LOBBY_LOOK[tier];
+    const cx = Math.round(focus.x + focus.w / 2);
+    const floorY = clamp(Math.round(focus.y + focus.h * 0.9), 40, H - 8);
+    const doorH = clamp(Math.round(focus.h * 0.42), 34, 56);
+    const doorW = Math.round((doorH * 0.7) / 2) * 2;
+    const ceilH = 6;
+    const bay = 48;
+    const keepClearL = cx - doorW / 2 - 34;
+    const keepClearR = cx + doorW / 2 + 52;
+
+    wall(P, L, floorY, ceilH);
+    const reach = Math.ceil(W / bay) + 1;
+    for (let k = -reach; k <= reach; k++) {
+      const bx = cx + k * bay;
+      // Wall decorations can sit right beside the elevator; only the doors need clear wall.
+      if (k !== 0) wallFeature(bx, ceilH, floorY, Math.abs(k));
+      const px = cx + (k + 0.5) * bay;
+      if (Math.abs(px - cx) > doorW / 2 + 14) pillar(px, ceilH, floorY);
+    }
+    rect(0, 0, W, ceilH, L.ceiling);
+    if (tier === 1) for (let x = 0; x < W; x += 12) rect(x, 0, 1, ceilH, '#c8c2b0');
+    if (tier === 0) rect(0, 3, W, 2, '#3a3530'); // an exposed pipe
+    for (let k = -reach; k <= reach; k++) if (k !== 0) light(cx + k * bay, ceilH);
+
+    floor(L, floorY, cx, doorW);
+    for (let k = -reach; k <= reach; k++) {
+      const bx = cx + k * bay;
+      if (k !== 0 && (bx < keepClearL - 16 || bx > keepClearR + 16)) floorItem(bx, floorY, Math.abs(k) + (k < 0 ? 1 : 0));
+    }
+
+    elevatorDoors(cx, floorY, doorW, doorH);
+    hotelSign(cx, floorY - doorH - 25);
+    floorItem(cx - doorW / 2 - 18, floorY, tier === 5 ? 1 : 0); // something beside the elevator
+    frontDesk(cx + doorW / 2 + 14, floorY);
+  }
+
+  function frame(now) {
+    if (!running) return;
+    if (now - lastFrame > 80) { // ~12 frames a second is plenty for 8-bit
+      time += Math.min(0.2, (now - lastFrame) / 1000);
+      lastFrame = now;
+      if (W && H) draw();
+    }
+    requestAnimationFrame(frame);
+  }
+
+  return {
+    // cssWidth/cssHeight: size of the area to cover. focusRect: where the
+    // elevator should stand, in CSS pixels. scale: CSS pixels per game pixel.
+    layout(cssWidth, cssHeight, focusRect, scale) {
+      W = Math.ceil(cssWidth / scale);
+      H = Math.ceil(cssHeight / scale);
+      canvas.width = W;
+      canvas.height = H;
+      canvas.style.width = `${W * scale}px`;
+      canvas.style.height = `${H * scale}px`;
+      focus = {
+        x: focusRect.x / scale, y: focusRect.y / scale,
+        w: focusRect.width / scale, h: focusRect.height / scale,
+      };
+      draw();
+    },
+    setTier(t) { tier = t; if (W && H) draw(); },
+    start() {
+      if (running) return;
+      running = true;
+      lastFrame = performance.now();
+      requestAnimationFrame(frame);
+    },
+    stop() { running = false; },
+  };
+}

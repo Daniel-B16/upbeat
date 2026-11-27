@@ -43,12 +43,15 @@
     timeLeft: 0,
     lastTick: null,
     playing: false, // true while the clock is running
+    inRide: false,  // true from Start until the final screen
+    rideId: 0,      // changes when a ride starts or is abandoned, so stale timers do nothing
   };
 
   const elevator = createElevator($('scene'), {
     onPass: onFloorPass,
     onArrive: onFloorArrive,
   });
+  const lobby = createLobby($('lobbyCanvas'));
 
   // ---------- small helpers ----------
   function el(tag, className, textContent) {
@@ -61,6 +64,8 @@
 
   function showScreen(name) {
     for (const s of SCREENS) $(`screen-${s}`).hidden = s !== name;
+    if (name === 'title') enterLobby();
+    else leaveLobby();
   }
 
   function setFeedback(message, tone) {
@@ -210,6 +215,8 @@
     unlockAudio();
     setStartButtonsDisabled(true);
     resetRide();
+    state.inRide = true;
+    const rideId = ++state.rideId;
     state.mode = mode;
     state.dayKey = Daily.dateKey();
     state.dayNumber = Daily.dayNumber(state.dayKey);
@@ -225,6 +232,7 @@
         candidates = shuffle(SONGS.filter((s) => !todays.has(s.id)));
       }
       const picked = await pickSongs(candidates, CONFIG.rounds + 1); // +1 spare
+      if (rideId !== state.rideId) return; // they went back to the lobby while we were loading
       if (!picked.length) throw new Error('No previews found');
       state.rounds = picked.slice(0, CONFIG.rounds);
       state.spares = picked.slice(CONFIG.rounds);
@@ -232,8 +240,8 @@
       if (mode === 'daily') saveDaily('playing');
       startRound(0);
     } catch (err) {
+      state.inRide = false;
       showScreen('title');
-      updateTitle();
       $('titleError').textContent = 'Couldn’t reach the song service. Check your internet connection and try again.';
     } finally {
       setStartButtonsDisabled(false);
@@ -433,7 +441,8 @@
     });
     if (state.mode === 'daily') saveDaily('playing');
     fadeOutMusic();
-    setTimeout(showSummary, 1600);
+    const rideId = state.rideId;
+    setTimeout(() => { if (rideId === state.rideId) showSummary(); }, 1600);
   }
 
   // ---------- the board of facts ----------
@@ -516,6 +525,7 @@
 
   // ---------- end of the ride ----------
   function showFinal() {
+    state.inRide = false;
     const result = { mode: state.mode, day: state.dayNumber, floor: state.floor, rounds: state.log };
     if (state.mode === 'daily') {
       saveDaily('done');
@@ -630,11 +640,108 @@
     if (best > 0) bits.push(`Best unlimited ride: floor ${best}`);
     $('bestLine').textContent = bits.join(' · ');
     $('titleError').textContent = '';
+
+    const last = lastDailyRide();
+    const tier = last ? tierForFloor(last.floor) : 0;
+    const next = TIERS[tier + 1];
+    let line = last
+      ? `Your lobby: ${lobbyName(tier)}, earned on Daily #${last.day} (floor ${last.floor}).`
+      : 'Your lobby: Condemned. Ride the daily to start fixing this place up.';
+    if (last && next) line += ` Reach floor ${next.from} on a daily ride to upgrade to ${next.name}.`;
+    if (last && !next) line += ' It doesn’t get any better than this.';
+    $('lobbyLine').textContent = line;
   }
 
   function goHome() {
     showScreen('title');
+  }
+
+  // ---------- the lobby (title screen) ----------
+  // Your most recent daily ride decides how fancy the lobby is.
+  function lastDailyRide() {
+    let latest = null;
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && key.startsWith('upbeat.daily.') && (!latest || key > latest)) latest = key;
+      }
+    } catch (e) { return null; }
+    return latest ? store.get(latest.slice('upbeat.'.length), null) : null;
+  }
+
+  function lobbyName(tier) {
+    return tier === 0 ? TIERS[0].name : `${TIERS[tier].name} lobby`;
+  }
+
+  function enterLobby() {
+    const last = lastDailyRide();
+    const tier = last ? tierForFloor(last.floor) : 0;
+    document.body.classList.add('in-lobby');
+    document.body.dataset.tier = String(tier);
+    $('tierName').textContent = lobbyName(tier);
+    $('floorNum').textContent = floorLabel(0);
+    lobby.setTier(tier);
+    layoutLobby();
+    lobby.start();
     updateTitle();
+  }
+
+  function leaveLobby() {
+    if (!document.body.classList.contains('in-lobby')) return;
+    document.body.classList.remove('in-lobby');
+    lobby.stop();
+    applyTier(state.tier);
+  }
+
+  // Size the lobby picture to the page, with the elevator where the
+  // building usually stands (left column on desktop, top on phones).
+  function layoutLobby() {
+    if (!document.body.classList.contains('in-lobby')) return;
+    const wrap = $('lobbyBg');
+    wrap.style.height = '0px';
+    const width = document.documentElement.clientWidth;
+    const height = Math.max(window.innerHeight, document.querySelector('.app').offsetHeight);
+    wrap.style.height = `${height}px`;
+    const spot = $('scene').getBoundingClientRect();
+    const focus = { x: spot.left + window.scrollX, y: spot.top + window.scrollY, width: spot.width, height: spot.height };
+    lobby.layout(width, height, focus, width < 760 ? 3 : 4);
+  }
+
+  // ---------- leaving a ride early (UPBEAT logo) ----------
+  function onLogoClick(event) {
+    event.preventDefault();
+    const midRide = state.inRide && $('screen-final').hidden && $('screen-title').hidden;
+    if (!midRide) { goHome(); return; }
+    const leavingDaily = state.mode === 'daily' && store.get(`daily.${state.dayKey}`, null);
+    $('leaveText').textContent = leavingDaily
+      ? 'Leave this ride? It’s your daily try: you keep the floors from songs you finished, but you can’t ride today’s daily again.'
+      : 'Leave this ride? Your progress on it won’t be saved.';
+    $('leaveModal').hidden = false;
+    $('leaveStay').focus();
+  }
+
+  function closeLeaveModal() {
+    $('leaveModal').hidden = true;
+  }
+
+  function abandonRide() {
+    closeLeaveModal();
+    state.rideId++; // cancels loading and pending screen changes
+    state.inRide = false;
+    state.playing = false;
+    clearInterval(state.timer);
+    music.pause();
+    if (state.mode === 'daily') {
+      const saved = store.get(`daily.${state.dayKey}`, null);
+      if (saved && saved.status !== 'done') {
+        saved.status = 'done';
+        store.set(`daily.${state.dayKey}`, saved);
+        bumpStreak(state.dayKey);
+      }
+    }
+    elevator.reset();
+    setStartButtonsDisabled(false);
+    goHome();
   }
 
   async function onShare() {
@@ -680,12 +787,24 @@
   // ---------- wire up the buttons ----------
   function init() {
     setupSettings();
-    updateTitle();
+    showScreen('title');
 
     $('dailyBtn').addEventListener('click', startDaily);
     $('unlimitedBtn').addEventListener('click', () => startGame('unlimited'));
     $('againBtn').addEventListener('click', () => startGame('unlimited'));
     $('homeBtn').addEventListener('click', goHome);
+    $('logoLink').addEventListener('click', onLogoClick);
+    $('leaveGo').addEventListener('click', abandonRide);
+    $('leaveStay').addEventListener('click', closeLeaveModal);
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !$('leaveModal').hidden) closeLeaveModal();
+    });
+    let resizeTimer = null;
+    window.addEventListener('resize', () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(layoutLobby, 120);
+    });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(layoutLobby);
     // Keep the countdowns fresh (and roll over to the new daily at midnight).
     setInterval(() => {
       if (!$('screen-title').hidden) updateTitle();
