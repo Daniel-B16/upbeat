@@ -26,7 +26,7 @@
 
   const music = $('music');
   let currentRider = 'male'; // 'male' or 'female' (see avatar.js)
-  let howOpener = null;      // what had focus when How to Play opened, so it gets focus back
+  let panelOpener = null;    // what had focus when a lobby panel opened, so it gets focus back
 
   // Everything that changes during a ride lives here.
   const state = {
@@ -502,9 +502,10 @@
     currentRider = AVATAR_KINDS.includes(kind) ? kind : 'male';
     lobby.setRider(currentRider);
     elevator.setRider(currentRider);
+    $('riderName').textContent = currentRider.charAt(0).toUpperCase() + currentRider.slice(1);
   }
 
-  // The Change rider button beside your rider in the lobby: the next look in the list.
+  // The Change rider button in Settings: the next look in the list.
   function onChangeRider() {
     const next = AVATAR_KINDS[(AVATAR_KINDS.indexOf(currentRider) + 1) % AVATAR_KINDS.length];
     store.set('rider', next);
@@ -908,8 +909,7 @@
     $('lobbyLine').textContent = line;
   }
 
-  // The lines in How to Play that depend on today: the ride number, whether
-  // you've had your go, and your streak and best ride.
+  // The line in How to Play that depends on today: the ride number, and whether you've had your go.
   function fillHowToday() {
     const key = Daily.dateKey();
     const day = Daily.dayNumber(key);
@@ -917,12 +917,6 @@
     let today = `Ride #${day} · Same five songs for everyone.`;
     if (saved) today += ` You’ve finished it. Next ride in ${Daily.timeUntilNext()}.`;
     $('howToday').textContent = today;
-    const days = currentStreak();
-    const best = store.get('best', 0);
-    const bits = [];
-    if (days > 0) bits.push(`${days}-day streak`);
-    if (best > 0) bits.push(`best Unlimited Ride: floor ${best}`);
-    $('howRecord').textContent = bits.length ? `Your records: ${bits.join(', ')}.` : '';
   }
 
   function goHome() {
@@ -956,6 +950,7 @@
     // The lobby elevator shows the floor your last daily ride reached ("G" if you haven't ridden one).
     lobby.setDisplay(last ? String(last.floor) : 'G');
     lobby.setTier(tier);
+    moveSoundControls(true);
     updateTitle();     // fill in the buttons first, so the stage has its final size
     alignLogoArrow();  // the sign's letters are much bigger than the header logo's
     layoutLobby();
@@ -965,7 +960,9 @@
 
   function leaveLobby() {
     if (!document.body.classList.contains('in-lobby')) return;
+    closePanels({ focus: false });
     document.body.classList.remove('in-lobby', 'lobby-hover');
+    moveSoundControls(false);
     $('logoLink').setAttribute('aria-label', 'Upbeat: back to the lobby');
     lobby.stop();
     Sfx.hush('lobby'); // stop the piano (or the phone…) mid-tune
@@ -995,19 +992,13 @@
       sign: fit.sign,
       quiet: { from: play.top + window.scrollY, to: rowBottom + window.scrollY },
     });
-    placeRiderButton(stage);
   }
 
-  // Put the Change rider button just left of your rider, up by their chest.
-  function placeRiderButton(stage) {
-    const button = $('riderBtn');
-    const spot = lobby.riderSpot();
-    const body = spot.h * 0.2 + 6;             // about how far their hair and elbows reach from the middle
-    const right = spot.x - body;
-    const left = Math.max(6 - stage.left - window.scrollX, right - stage.left - window.scrollX - button.offsetWidth);
-    const chest = spot.foot - spot.h * 0.62;
-    button.style.left = `${Math.round(left)}px`;
-    button.style.top = `${Math.round(chest - stage.top - window.scrollY - button.offsetHeight / 2)}px`;
+  // In the lobby the music volume and sound-effects switch live behind the
+  // Settings button; during a ride they're back in the footer.
+  function moveSoundControls(toSettings) {
+    const into = $(toSettings ? 'settingsAudio' : 'footerAudio');
+    if ($('musicCtl').parentNode !== into) into.append($('musicCtl'), $('sfxBtn'));
   }
 
   // ---------- clicking things in the lobby ----------
@@ -1060,27 +1051,47 @@
     $('howZones').textContent = `Your floors add up over the ride. The zones start at floor: ${zones.join(', ')}.`;
   }
 
-  function openHow() {
-    howOpener = document.activeElement;
-    fillHowToday();      // the countdown moves on while the lobby is open
-    $('howModal').hidden = false;
-    $('howBody').scrollTop = 0;
+  // The two lobby panels, How to Play and Settings, open and close the same
+  // way: nothing behind them can be tabbed to, Tab stays inside, Esc or a click
+  // outside closes them, and focus goes back to the button that opened them.
+  const PANELS = {
+    how: { modal: 'howModal', first: 'howClose', opener: 'howBtn' },
+    settings: { modal: 'settingsModal', first: 'settingsClose', opener: 'settingsBtn' },
+  };
+
+  function openPanel(name) {
+    const panel = PANELS[name];
+    if (openPanelName()) return;
+    panelOpener = document.activeElement;
+    if (name === 'how') {
+      fillHowToday();      // the countdown moves on while the lobby is open
+      $('howBody').scrollTop = 0;
+    }
+    $(panel.modal).hidden = false;
     document.querySelector('.app').inert = true; // nothing behind the panel can be tabbed to
-    $('howClose').focus();
+    $(panel.first).focus();
   }
 
-  function closeHow() {
-    if ($('howModal').hidden) return;
-    $('howModal').hidden = true;
+  function openPanelName() {
+    return Object.keys(PANELS).find((name) => !$(PANELS[name].modal).hidden) || null;
+  }
+
+  // Close whichever panel is open. Focus goes back to its button, unless a ride is starting.
+  function closePanels({ focus = true } = {}) {
+    const name = openPanelName();
+    if (!name) return;
+    $(PANELS[name].modal).hidden = true;
     document.querySelector('.app').inert = false;
-    (howOpener && document.contains(howOpener) ? howOpener : $('howBtn')).focus();
-    howOpener = null;
+    if (focus) (panelOpener && document.contains(panelOpener) ? panelOpener : $(PANELS[name].opener)).focus();
+    panelOpener = null;
   }
 
-  // Keep Tab inside the panel while it's open.
-  function trapHowFocus(event) {
-    if (event.key !== 'Tab' || $('howModal').hidden) return;
-    const order = [$('howClose'), $('howBody'), $('howBack')];
+  // Keep Tab inside the open panel.
+  function trapPanelFocus(event) {
+    const name = openPanelName();
+    if (event.key !== 'Tab' || !name) return;
+    const order = [...$(PANELS[name].modal).querySelectorAll('button, input, [tabindex="0"]')].filter((node) => !node.disabled && node.offsetParent !== null);
+    if (!order.length) return;
     const at = order.indexOf(document.activeElement);
     const next = event.shiftKey ? (at <= 0 ? order.length - 1 : at - 1) : (at < 0 || at === order.length - 1 ? 0 : at + 1);
     event.preventDefault();
@@ -1154,7 +1165,7 @@
     const sfxButton = $('sfxBtn');
     const updateSfx = () => {
       const muted = Sfx.isMuted();
-      sfxButton.textContent = muted ? 'SFX: Off' : 'SFX: On';
+      $('sfxState').textContent = muted ? 'Off' : 'On';
       sfxButton.setAttribute('aria-pressed', String(muted));
     };
     Sfx.setMuted(store.get('sfxMuted', false));
@@ -1234,13 +1245,15 @@
     $('leaveStay').addEventListener('click', closeLeaveModal);
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && !$('leaveModal').hidden) closeLeaveModal();
-      if (e.key === 'Escape') closeHow();
-      trapHowFocus(e);
+      if (e.key === 'Escape') closePanels();
+      trapPanelFocus(e);
     });
-    $('howBtn').addEventListener('click', openHow);
-    $('howClose').addEventListener('click', closeHow);
-    $('howBack').addEventListener('click', closeHow);
-    $('howModal').addEventListener('click', (e) => { if (e.target === $('howModal')) closeHow(); }); // a click outside the panel
+    $('howBtn').addEventListener('click', () => openPanel('how'));
+    $('settingsBtn').addEventListener('click', () => openPanel('settings'));
+    for (const id of ['howClose', 'howBack', 'settingsClose']) $(id).addEventListener('click', () => closePanels());
+    for (const { modal } of Object.values(PANELS)) {
+      $(modal).addEventListener('click', (e) => { if (e.target === $(modal)) closePanels(); }); // a click outside the panel
+    }
     let resizeTimer = null;
     window.addEventListener('resize', () => {
       clearTimeout(resizeTimer);

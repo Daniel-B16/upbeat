@@ -318,9 +318,12 @@ body[data-tier="0"] .indicator .num { animation: flicker 3s steps(1) infinite; }
 
 /* ---------- footer ---------- */
 .footer { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: auto; font-size: 9px; }
+.footer-audio { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; }
 .ctl { display: flex; align-items: center; gap: 8px; }
 .ctl input { accent-color: var(--accent); }
 .credit-line { margin: 0 0 0 auto; }
+.lbl-long { display: none; }          /* ("Music volume", "Sound effects": only in the Settings panel) */
+.btn-settings { display: none; }       /* the Settings button is only for the lobby */
 
 /* ---------- small screens: stack the building on top ---------- */
 @media (max-width: 760px) {
@@ -561,30 +564,6 @@ body.in-lobby #screen-title { flex: 1 1 auto; display: flex; flex-direction: col
   min-height: 120px;
   max-height: 500px;
 }
-/* Change rider: a small button beside your rider (game.js places it) */
-.rider-btn {
-  position: absolute;
-  left: 0;
-  top: 0;
-  z-index: 2;
-  width: 8em;
-  pointer-events: auto;
-  font: inherit;
-  font-size: 9px;
-  line-height: 1.3;
-  letter-spacing: 0;
-  text-align: center;
-  text-transform: uppercase;
-  padding: 6px 4px;
-  color: var(--lob-cream);
-  background: rgba(11, 8, 5, 0.9);
-  border: 3px solid var(--lob-muted);
-  cursor: pointer;
-}
-.rider-btn:hover { background: #2a1f10; border-color: var(--lob-cream); }
-.rider-btn:active { transform: translateY(2px); }
-.rider-btn:focus-visible { outline: 4px solid var(--good); outline-offset: 2px; }
-
 /* ---- the controls, standing on the carpet (no panel behind them) ---- */
 .lobby-menu {
   pointer-events: none; /* only the buttons take clicks; the rest falls through to the lobby */
@@ -655,9 +634,71 @@ body.in-lobby #screen-title { flex: 1 1 auto; display: flex; flex-direction: col
 .error-line { margin: 10px 0 0; padding: 4px 10px; font-size: 10px; line-height: 1.6; color: var(--lob-error); background: rgba(8, 6, 4, 0.85); }
 .error-line:empty { display: none; }
 
-/* The footer keeps the sound controls and the music credit */
-body.in-lobby .footer { color: var(--lob-cream); }
-body.in-lobby .credit-line { color: var(--lob-muted); }
+/* The lobby footer: one small Settings button, and the music credit */
+body.in-lobby .footer { color: var(--lob-cream); flex-wrap: nowrap; gap: 12px; }
+body.in-lobby .credit-line { flex: 1 1 auto; min-width: 0; margin: 0 0 0 auto; font-size: 10px; line-height: 1.5; text-align: right; color: var(--lob-muted); }
+body.in-lobby .btn-settings {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  min-height: 40px;
+  padding: 8px 14px;
+  font-size: 10px;
+  color: var(--lob-cream);
+  background: rgba(8, 6, 4, 0.62);
+  border: 2px solid rgba(246, 236, 210, 0.55);
+  box-shadow: none;
+}
+body.in-lobby .btn-settings:hover { filter: none; color: var(--gold-hi); background: rgba(8, 6, 4, 0.85); border-color: var(--gold); }
+body.in-lobby .btn-settings:active { box-shadow: none; }
+body.in-lobby .btn-settings:focus-visible { outline: 4px solid var(--gold-hi); outline-offset: 3px; }
+
+/* ---- Settings: a small sheet that keeps the elevator and your rider in view ----
+   On a wide screen it pops up above the Settings button, off to the left of the elevator;
+   on a phone it's a short sheet along the bottom. */
+.modal-sheet { place-items: end center; padding: 8px; background: rgba(0, 0, 0, 0.3); }
+@media (min-width: 761px) {
+  .modal-sheet { place-items: end start; padding: 0 16px 66px; }
+}
+.settings-box {
+  --panel: #17110b; --panel-hi: #2b2012; --panel-lo: #0e0a06;
+  --ink: #050302; --text: var(--lob-cream); --accent: var(--gold);
+  width: min(100%, 360px);
+  padding: 0;
+}
+.settings-box .how-head { padding: 4px 10px 4px 18px; }
+.settings-body { padding: 0 18px 4px; }
+.set-row, .settings-audio .ctl, .settings-audio .btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 46px;
+  padding: 2px 0;
+  border: 0;
+  border-bottom: 2px dotted rgba(205, 191, 157, 0.35);
+}
+.set-name { margin: 0; font-size: 12px; line-height: 1.5; text-transform: uppercase; color: var(--lob-cream); }
+.set-name span { color: var(--gold); }
+.settings-box .btn-small { min-height: 44px; min-width: 44px; padding: 8px 14px; font-size: 10px; }
+.settings-audio .lbl-long { display: inline; }
+.settings-audio .lbl-short, .settings-audio .colon { display: none; }
+.settings-audio .ctl { font-size: 12px; text-transform: uppercase; color: var(--lob-cream); }
+.settings-audio .ctl input { flex: 1 1 auto; max-width: 240px; min-height: 44px; accent-color: var(--gold); }
+/* the Sound effects switch is a whole row: label on the left, On/Off on the right */
+.settings-audio .btn {
+  font-size: 12px;
+  text-align: left;
+  color: var(--lob-cream);
+  background: transparent;
+  box-shadow: none;
+  padding: 2px 0;
+}
+.settings-audio .btn #sfxState { margin-left: auto; padding: 8px 16px; color: #1a1006; background: var(--gold); border: 3px solid var(--ink); }
+.settings-audio .btn[aria-pressed="true"] #sfxState { color: var(--lob-cream); background: #3a3126; }
+.settings-audio .btn:last-child { border-bottom: 0; }
+.settings-audio .btn:focus-visible, .settings-box .btn:focus-visible { outline: 4px solid var(--gold-hi); outline-offset: 3px; }
 
 /* ---- How to Play ---- */
 .how-box {
@@ -710,9 +751,9 @@ body.in-lobby .credit-line { color: var(--lob-muted); }
   /* Phones: everything in the lobby has to fit one screen, so trim the spacing */
   body.in-lobby .app { padding: 6px 8px; gap: 8px; }
   body.in-lobby .footer { padding: 6px 10px; gap: 6px 12px; }
+  body.in-lobby .credit-line { font-size: 9px; }
   .menu-row { gap: 8px; margin-top: 10px; }
   .credit-line { font-size: 8px; }
-  .rider-btn { width: 8em; font-size: 8px; padding: 5px 3px; }
   .modal { padding: 8px; }
   .how-head { padding: 10px 12px; }
   .how-body { padding: 12px 12px 6px; }

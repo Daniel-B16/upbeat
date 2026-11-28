@@ -93,14 +93,29 @@ test('the old opening paragraph and scoring table are gone from the lobby', () =
   assert.ok(!html.includes('data-rider'));
 });
 
-test('the lobby has Daily (primary), Unlimited, How to Play and Change rider, and no panel or status lines', () => {
+test('the lobby has Daily (primary), Unlimited, How to Play and one Settings button, and no stats or status lines', () => {
   assert.equal(idOf('dailyLabel'), 'Play Daily Ride');
-  for (const gone of ['dailyStatus', 'dailyNext', 'bestLine']) assert.ok(!html.includes(`id="${gone}"`), gone);
-  assert.ok(!html.includes('Same five songs for everyone</p>\n            <div class="menu-row">'));
+  for (const gone of ['dailyStatus', 'dailyNext', 'bestLine', 'howRecord', 'lobbyStats']) assert.ok(!html.includes(`id="${gone}"`), gone);
+  assert.ok(!html.includes('rider-btn'), 'no floating Change rider sign');
   assert.equal(idOf('unlimitedBtn'), 'Unlimited Ride');
   assert.equal(idOf('howBtn'), 'How to Play');
-  assert.equal(idOf('riderBtn'), 'Change rider');
+  assert.equal(idOf('settingsBtn'), 'Settings');
   assert.match(html, /id="howModal" role="dialog" aria-modal="true" aria-labelledby="howTitle" hidden/);
+});
+
+test('Settings is a dialog holding Change rider, Music volume and Sound effects; the footer keeps the iTunes credit', () => {
+  assert.match(html, /id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" hidden/);
+  const modal = html.slice(html.indexOf('id="settingsModal"'));
+  assert.ok(modal.includes('id="riderBtn"') && idOf('riderBtn') === 'Change rider', 'Change rider is in Settings');
+  assert.ok(modal.indexOf('id="riderBtn"') < modal.indexOf('id="settingsAudio"'), 'rider row comes before the sound controls');
+  assert.ok(!html.slice(0, html.indexOf('id="settingsModal"')).includes('id="riderBtn"'), 'and not anywhere in the lobby above it');
+  assert.equal(idOf('settingsClose'), 'Close');
+  // the sound controls are one set (moved into Settings in the lobby): long labels for Settings, short ones in a ride
+  assert.equal(html.split('id="volume"').length - 1, 1);
+  assert.equal(html.split('id="sfxBtn"').length - 1, 1);
+  assert.equal(idOf('musicCtl'), 'Music Music volume');
+  assert.equal(idOf('sfxBtn'), 'SFX Sound effects : On');
+  assert.match(html, /<p class="small muted credit-line">Song previews provided courtesy of iTunes\.<\/p>/);
 });
 
 test('How to Play opens with the example and covers every rule', () => {

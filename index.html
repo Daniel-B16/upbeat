@@ -48,10 +48,7 @@
         <!-- TITLE: the lobby. The sign above the elevator is the header; the elevator
              itself is drawn behind the page (js/lobby.js) where the stage is. -->
         <div class="screen" id="screen-title">
-          <div class="lobby-stage" id="lobbyStage">
-            <button class="rider-btn" id="riderBtn" type="button">Change rider</button>
-            <span class="sr-only" id="riderNow" role="status" aria-live="polite"></span>
-          </div>
+          <div class="lobby-stage" id="lobbyStage"></div>
           <div class="lobby-menu" id="lobbyMenu">
             <button class="btn btn-daily" id="dailyBtn" type="button">
               <svg class="btn-arrow" id="dailyArrow" viewBox="0 0 7 7" aria-hidden="true" shape-rendering="crispEdges"><rect x="3" y="0" width="1" height="2"/><rect x="2" y="2" width="3" height="2"/><rect x="1" y="4" width="5" height="2"/><rect x="0" y="6" width="7" height="1"/></svg>
@@ -146,8 +143,12 @@
     </main>
 
     <footer class="footer">
-      <label class="ctl">Music <input type="range" id="volume" min="0" max="1" step="0.05" value="0.8"></label>
-      <button class="btn btn-small btn-ghost" id="sfxBtn" type="button" aria-pressed="false">SFX: On</button>
+      <!-- In a ride these stay here; in the lobby game.js moves them into the Settings panel -->
+      <div class="footer-audio" id="footerAudio">
+        <label class="ctl" id="musicCtl"><span class="lbl-short">Music</span><span class="lbl-long">Music volume</span> <input type="range" id="volume" min="0" max="1" step="0.05" value="0.8"></label>
+        <button class="btn btn-small btn-ghost" id="sfxBtn" type="button" aria-pressed="false"><span class="lbl-short">SFX</span><span class="lbl-long">Sound effects</span><span class="colon">: </span><span id="sfxState">On</span></button>
+      </div>
+      <button class="btn btn-small btn-settings" id="settingsBtn" type="button" aria-haspopup="dialog">Settings</button>
       <p class="small muted credit-line">Song previews provided courtesy of iTunes.</p>
     </footer>
   </div>
@@ -159,6 +160,24 @@
       <div class="final-actions">
         <button class="btn" id="leaveStay" type="button">Keep riding</button>
         <button class="btn btn-ghost" id="leaveGo" type="button">Back to the lobby</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings: rider, music volume and sound effects. Opened from the lobby footer, closed with the button, Esc or a click outside -->
+  <div class="modal modal-sheet" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" hidden>
+    <div class="box settings-box" id="settingsBox">
+      <div class="how-head">
+        <h2 id="settingsTitle">Settings</h2>
+        <button class="btn btn-small" id="settingsClose" type="button">Close</button>
+      </div>
+      <div class="settings-body">
+        <div class="set-row">
+          <p class="set-name">Rider: <span id="riderName">Male</span></p>
+          <button class="btn btn-small" id="riderBtn" type="button">Change rider</button>
+          <span class="sr-only" id="riderNow" role="status" aria-live="polite"></span>
+        </div>
+        <div class="settings-audio" id="settingsAudio"></div>
       </div>
     </div>
   </div>
@@ -204,7 +223,6 @@
         <h3>Daily and Unlimited</h3>
         <p class="how-today" id="howToday"></p>
         <p>The Daily Ride is the same five songs for everyone, one try a day, with a new ride at midnight. An Unlimited Ride is five random songs, as often as you like.</p>
-        <p class="how-note" id="howRecord"></p>
 
         <h3>Your lobby</h3>
         <p id="lobbyLine"></p>

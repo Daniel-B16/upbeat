@@ -1039,15 +1039,6 @@ function createLobby(canvas, { onSound } = {}) {
     setRider(kind) { riderKind = kind; if (W && H) draw(); },
     // Is your rider leaning on the wall yet? (for tests)
     riderSettled() { return riderDone; },
-    // Where your rider ends up leaning, in CSS pixels: the column they stand on,
-    // the row under their shoes, and their height. (So the page can put the
-    // Change rider button beside them.)
-    riderSpot() {
-      const { cx, floorY, doorH, doorW } = geometry();
-      const h = Math.round(doorH * 0.72);
-      const x = cx - doorW / 2 - 4 - Math.round(h * 0.22);
-      return { x: x * pixel, foot: (floorY + 1) * pixel, h: h * pixel };
-    },
     // Text for the floor display above the elevator: digits or "G".
     setDisplay(text) { display = String(text); if (W && H) draw(); },
     start() {
