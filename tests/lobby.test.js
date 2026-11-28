@@ -53,8 +53,16 @@ test('more room never makes the doors noticeably shorter (a few pixels, when the
   }
 });
 
-test('a tight room still gets a usable elevator (the zone sign is the first thing to go)', () => {
-  const tight = chooseLobbyFit(130, 1366);
+test('the zone plaque stays whenever the doors can still be a decent size (a short laptop, a phone)', () => {
+  for (const [room, width] of [[219, 1288], [248, 1366], [257, 375], [226, 360], [245, 944]]) {
+    const fit = chooseLobbyFit(room, width);
+    assert.equal(fit.sign, true, `${width}: room ${room}`);
+    assert.ok(fit.doorH * fit.scale >= 100, `${width}: room ${room} gave ${fit.doorH * fit.scale}px doors`);
+  }
+});
+
+test('a really tight room still gets a usable elevator (the zone sign is the first thing to go)', () => {
+  const tight = chooseLobbyFit(100, 1366);
   assert.equal(tight.sign, false);
   assert.ok(tight.doorH * tight.scale >= 60);
   const tiny = chooseLobbyFit(60, 375); // nothing fits well: still returns something drawable
@@ -69,8 +77,14 @@ const idOf = (id) => {
   return m ? text(m[2]) : null;
 };
 
-test('the sign says exactly the agreed two lines', () => {
-  assert.equal(idOf('lobbyPitch'), 'Listen to five songs. Type what you know about each one. Every correct guess takes the elevator higher.');
+test('the line under the sign says exactly the agreed words, once', () => {
+  assert.equal(idOf('lobbyPitch'), 'Listen to five songs. Type what you know to climb higher.');
+  assert.equal(html.split('Listen to five songs').length - 1, 1);
+});
+
+test('the sign holds only the wordmark: the instruction is outside it', () => {
+  const header = html.slice(html.indexOf('<header'), html.indexOf('</header>'));
+  assert.ok(!header.includes('lobbyPitch'));
 });
 
 test('the old opening paragraph and scoring table are gone from the lobby', () => {
@@ -79,8 +93,10 @@ test('the old opening paragraph and scoring table are gone from the lobby', () =
   assert.ok(!html.includes('data-rider'));
 });
 
-test('the lobby has Daily (primary), Unlimited, How to Play and Change rider, and How to Play opens a dialog', () => {
+test('the lobby has Daily (primary), Unlimited, How to Play and Change rider, and no panel or status lines', () => {
   assert.equal(idOf('dailyLabel'), 'Play Daily Ride');
+  for (const gone of ['dailyStatus', 'dailyNext', 'bestLine']) assert.ok(!html.includes(`id="${gone}"`), gone);
+  assert.ok(!html.includes('Same five songs for everyone</p>\n            <div class="menu-row">'));
   assert.equal(idOf('unlimitedBtn'), 'Unlimited Ride');
   assert.equal(idOf('howBtn'), 'How to Play');
   assert.equal(idOf('riderBtn'), 'Change rider');

@@ -25,13 +25,14 @@
           <span>U</span><span>P</span><span>B</span><span>E</span><svg class="logo-arrow flicker" viewBox="0 0 7 7" preserveAspectRatio="none" aria-hidden="true" shape-rendering="crispEdges"><rect x="3" y="0" width="1" height="2"/><rect x="2" y="2" width="3" height="2"/><rect x="1" y="4" width="5" height="2"/><rect x="0" y="6" width="7" height="1"/></svg><span>T</span>
         </a>
       </h1>
-      <!-- Shown only in the lobby, on the sign under the title -->
-      <p class="lobby-pitch" id="lobbyPitch"><span>Listen to five songs. Type what you know about each one.</span> <span>Every correct guess takes the elevator higher.</span></p>
       <div class="indicator" id="indicator" role="img" aria-label="Current floor">
         <span class="arrow" aria-hidden="true">▲</span>
         <span class="num" id="floorNum">G</span>
       </div>
     </header>
+
+    <!-- Shown only in the lobby: one line over the scene, just under the sign -->
+    <p class="lobby-pitch" id="lobbyPitch">Listen to five songs. Type what you know to climb higher.</p>
 
     <main class="layout">
       <!-- The 8-bit building (drawn by js/elevator.js) -->
@@ -56,13 +57,10 @@
               <svg class="btn-arrow" id="dailyArrow" viewBox="0 0 7 7" aria-hidden="true" shape-rendering="crispEdges"><rect x="3" y="0" width="1" height="2"/><rect x="2" y="2" width="3" height="2"/><rect x="1" y="4" width="5" height="2"/><rect x="0" y="6" width="7" height="1"/></svg>
               <span id="dailyLabel">Play Daily Ride</span>
             </button>
-            <p class="ride-line" id="dailyStatus">Same five songs for everyone</p>
-            <p class="ride-next" id="dailyNext"></p>
             <div class="menu-row">
-              <button class="btn btn-outline" id="unlimitedBtn" type="button">Unlimited Ride</button>
-              <button class="btn btn-outline btn-how" id="howBtn" type="button" aria-haspopup="dialog">How to Play</button>
+              <button class="btn btn-sec" id="unlimitedBtn" type="button">Unlimited Ride</button>
+              <button class="btn btn-sec" id="howBtn" type="button" aria-haspopup="dialog">How to Play</button>
             </div>
-            <p class="best-line" id="bestLine"></p>
             <p class="error-line" id="titleError" role="alert"></p>
           </div>
         </div>
@@ -204,7 +202,9 @@
         <p>Done with a song early? Press Close Doors to bank your floors and move on. When a song ends, the elevator rides up by the floors you banked.</p>
 
         <h3>Daily and Unlimited</h3>
+        <p class="how-today" id="howToday"></p>
         <p>The Daily Ride is the same five songs for everyone, one try a day, with a new ride at midnight. An Unlimited Ride is five random songs, as often as you like.</p>
+        <p class="how-note" id="howRecord"></p>
 
         <h3>Your lobby</h3>
         <p id="lobbyLine"></p>

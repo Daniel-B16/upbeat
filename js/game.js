@@ -892,16 +892,9 @@
     const day = Daily.dayNumber(key);
     const saved = store.get(`daily.${key}`, null);
     // Once today's ride is done, the big button opens the saved result instead.
-    $('dailyLabel').textContent = saved ? 'View today’s result' : 'Play Daily Ride';
+    $('dailyLabel').textContent = saved ? 'View today’s result' : `Play Daily Ride #${day}`;
     $('dailyArrow').toggleAttribute('hidden', Boolean(saved)); // (an SVG has no .hidden property)
-    $('dailyStatus').textContent = `Ride #${day} · Same five songs for everyone`;
-    $('dailyNext').textContent = saved ? `Next ride in ${Daily.timeUntilNext()}` : '';
-    const days = currentStreak();
-    const best = store.get('best', 0);
-    const bits = [];
-    if (days > 0) bits.push(`🔥 ${days}-day streak`);
-    if (best > 0) bits.push(`Best unlimited ride: floor ${best}`);
-    $('bestLine').textContent = bits.join(' · ');
+    fillHowToday();
     $('titleError').textContent = '';
 
     const last = lastDailyRide();
@@ -913,6 +906,23 @@
     if (last && next) line += ` Reach floor ${next.from} on a Daily Ride to upgrade to ${next.name}.`;
     if (last && !next) line += ' It doesn’t get any better than this.';
     $('lobbyLine').textContent = line;
+  }
+
+  // The lines in How to Play that depend on today: the ride number, whether
+  // you've had your go, and your streak and best ride.
+  function fillHowToday() {
+    const key = Daily.dateKey();
+    const day = Daily.dayNumber(key);
+    const saved = store.get(`daily.${key}`, null);
+    let today = `Ride #${day} · Same five songs for everyone.`;
+    if (saved) today += ` You’ve finished it. Next ride in ${Daily.timeUntilNext()}.`;
+    $('howToday').textContent = today;
+    const days = currentStreak();
+    const best = store.get('best', 0);
+    const bits = [];
+    if (days > 0) bits.push(`${days}-day streak`);
+    if (best > 0) bits.push(`best Unlimited Ride: floor ${best}`);
+    $('howRecord').textContent = bits.length ? `Your records: ${bits.join(', ')}.` : '';
   }
 
   function goHome() {
@@ -975,11 +985,15 @@
     wrap.style.height = `${height}px`;
     const stage = $('lobbyStage').getBoundingClientRect();
     const fit = chooseLobbyFit(stage.height, width);
+    // The carpet gets quieter from the top of the Play button to the bottom of the buttons under it.
+    const play = $('dailyBtn').getBoundingClientRect();
+    const rowBottom = document.querySelector('.menu-row').getBoundingClientRect().bottom;
     lobby.layout(width, height, fit.scale, {
       cx: stage.left + window.scrollX + stage.width / 2,
       floorY: stage.top + window.scrollY + stage.height, // the floor starts where the stage ends
       doorH: fit.doorH,
       sign: fit.sign,
+      quiet: { from: play.top + window.scrollY, to: rowBottom + window.scrollY },
     });
     placeRiderButton(stage);
   }
@@ -1048,6 +1062,7 @@
 
   function openHow() {
     howOpener = document.activeElement;
+    fillHowToday();      // the countdown moves on while the lobby is open
     $('howModal').hidden = false;
     $('howBody').scrollTop = 0;
     document.querySelector('.app').inert = true; // nothing behind the panel can be tabbed to

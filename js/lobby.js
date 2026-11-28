@@ -37,6 +37,9 @@ const LOBBY_DOORS = { afterDing: 0.45, slide: 0.7 };
 // a moment inside, a step forward, then a walk over to the wall.
 const RIDER_OUT = { wait: 0.45, step: 0.35, speed: 16 /* pixels a second */ };
 
+// How dark the carpet gets (0 to 1) behind the page's buttons (see quietCarpet).
+const QUIET_CARPET = 0.68;
+
 // Each zone's surprise: the sound it plays and how long it lasts (seconds).
 // `width` is the lobby's width in game pixels, for things that cross the room.
 const FEATURES = [
@@ -95,8 +98,10 @@ const LOBBY_ABOVE_DOORS = { display: 14, sign: 33 };
  * Returns { scale, doorH, sign }: CSS pixels per game pixel (bigger = chunkier
  * art), how tall the doors are in game pixels, and whether the zone's sign
  * fits above them. It takes whichever combination gives the tallest elevator,
- * with a little extra credit for keeping the sign.
+ * with strong credit for keeping the sign: the plaque names the lobby, so it
+ * is only dropped when keeping it would shrink the doors a lot.
  */
+const SIGN_CREDIT = 64; // CSS pixels of door height the sign is worth
 function chooseLobbyFit(room, width) {
   // Phones need smaller pixels so the desk beside the elevator stays on screen.
   const maxScale = width >= 760 ? 4 : Math.max(2, Math.min(3, Math.floor(width / 112)));
@@ -106,7 +111,7 @@ function chooseLobbyFit(room, width) {
       const above = sign ? LOBBY_ABOVE_DOORS.sign : LOBBY_ABOVE_DOORS.display;
       const doorH = Math.min(56, Math.floor(room / scale) - above - 2);
       if (doorH < 30) continue;
-      const score = doorH * scale + (sign ? 15 : 0);
+      const score = doorH * scale + (sign ? SIGN_CREDIT : 0);
       if (!best || score > best.score) best = { scale, doorH, sign, score };
     }
   }
@@ -557,6 +562,23 @@ function createLobby(canvas, { onSound } = {}) {
     }
   }
 
+  // ---------- a quieter patch of carpet for the buttons ----------
+  // The page's buttons stand on the carpet in front of the elevator. Busy
+  // tiles make their labels hard to read, so from the top of the Play button
+  // the floor fades towards a dark shade of itself (in steps, like everything else here).
+  function quietCarpet(L) {
+    const { from, to } = spotAt.quiet || {};
+    if (from === undefined || from >= H) return;
+    const dark = shade(L.floorA, 0.18);
+    const band = 2;
+    const span = Math.max(8, to - from);
+    for (let y = Math.max(0, Math.round(from)); y < H; y += band) {
+      ctx.globalAlpha = QUIET_CARPET * Math.min(1, (y - from + band) / span);
+      rect(0, y, W, band, dark);
+    }
+    ctx.globalAlpha = 1;
+  }
+
   // ---------- the elevator, the sign and the front desk ----------
   // The frame around the doors (and, up in the Spirit Realm, its glow).
   function doorFrame(x, y, doorW, doorH) {
@@ -940,6 +962,7 @@ function createLobby(canvas, { onSound } = {}) {
     for (let k = -reach; k <= reach; k++) if (k !== 0) light(cx + k * bay, ceilH);
 
     floor(L, floorY, cx, doorW);
+    quietCarpet(L);
     for (let k = -reach; k <= reach; k++) {
       const bx = cx + k * bay;
       if (k !== 0 && (bx < keepClearL - 16 || bx > keepClearR + 16)) floorItem(bx, floorY, Math.abs(k) + (k < 0 ? 1 : 0));
@@ -996,7 +1019,8 @@ function createLobby(canvas, { onSound } = {}) {
     // cssWidth/cssHeight: size of the area to cover. scale: CSS pixels per game
     // pixel. where: the elevator's spot, in CSS pixels: { cx: its middle,
     // floorY: where the floor starts, doorH: door height in game pixels,
-    // sign: whether the zone's sign fits above it } (see chooseLobbyFit).
+    // sign: whether the zone's sign fits above it, quiet: where the buttons
+    // stand, { from, to } } (see chooseLobbyFit and quietCarpet).
     layout(cssWidth, cssHeight, scale, where) {
       pixel = scale;
       W = Math.ceil(cssWidth / scale);
@@ -1005,7 +1029,9 @@ function createLobby(canvas, { onSound } = {}) {
       canvas.height = H;
       canvas.style.width = `${W * scale}px`;
       canvas.style.height = `${H * scale}px`;
-      spotAt = { cx: where.cx / scale, floorY: where.floorY / scale, doorH: where.doorH, sign: where.sign !== false };
+      // where.quiet (optional): the CSS-pixel rows where the buttons start and where they end
+      const quiet = where.quiet ? { from: where.quiet.from / scale, to: where.quiet.to / scale } : null;
+      spotAt = { cx: where.cx / scale, floorY: where.floorY / scale, doorH: where.doorH, sign: where.sign !== false, quiet };
       draw();
     },
     setTier(t) { tier = t; if (W && H) draw(); },

@@ -443,28 +443,39 @@ body.in-lobby .footer { background: rgba(0, 0, 0, 0.78); padding: 8px 12px; }
   border: 0;
 }
 
-/* The sign's second line only exists in the lobby. */
+/* The instruction line only exists in the lobby. */
 .lobby-pitch { display: none; margin: 0; }
 
 body.in-lobby {
-  /* UPBEAT is sized by whichever of the width or height is tighter; the
-     two lines under it grow from 12px on a phone to 16px on a big screen. */
+  /* UPBEAT is sized by whichever of the width or height is tighter. */
   --sign-title: clamp(32px, min(10.5vw, 10vh), 88px);
+  --sign-pad: clamp(20px, calc(var(--sign-title) * 0.38), 30px);
   --pitch-size: clamp(12px, 0.55vw + 8px, 16px);
+  /* Clear floor between the elevator doorway and the Play button: about one
+     button height on a desktop, less on a short laptop or a phone. */
+  --menu-gap: clamp(24px, calc(22vh - 104px), 80px);
+}
+/* Landscape screens have the height to spare for a bigger sign than portrait ones. */
+@media (min-width: 800px) and (min-aspect-ratio: 5/4) {
+  body.in-lobby { --sign-title: clamp(40px, min(4.4vw, 9.5vh), 76px); }
 }
 body.in-lobby .app { min-height: 100vh; min-height: 100dvh; padding: 12px 16px 10px; gap: 10px; }
 body.in-lobby .indicator { display: none; }  /* the floor display is only for rides */
+/* Short laptop screens: tighter spacing round the sign so the elevator gets the height */
+@media (min-width: 761px) and (max-height: 700px) {
+  body.in-lobby .app { padding-top: 8px; padding-bottom: 8px; gap: 6px; }
+}
 
-/* ---- the sign ---- */
+/* ---- the sign: a compact hotel sign that wraps the wordmark ---- */
 body.in-lobby .topbar {
   position: relative;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  gap: 0;
+  display: block;
   align-self: center;
-  width: min(100%, 940px);
-  padding: clamp(20px, 3.4vh, 32px) clamp(14px, 3vw, 40px) clamp(16px, 2.6vh, 26px);
+  width: fit-content;
+  max-width: 100%;
+  /* Even padding around the lettering itself: the pixel font leaves a blank
+     column (plus the letter-spacing) after the last letter and a blank row under the capitals. */
+  padding: var(--sign-pad) calc(var(--sign-pad) - var(--sign-title) * 0.195) calc(var(--sign-pad) - var(--sign-title) * 0.125) var(--sign-pad);
   text-align: center;
   background: var(--lob-ink);
   border: 4px solid #050302;
@@ -505,50 +516,23 @@ body.in-lobby .logo .flicker { animation: sign-flicker 6s steps(1) infinite; }
 @keyframes sign-flicker { 0%, 90%, 94%, 100% { opacity: 1; } 92%, 96% { opacity: 0.55; } }
 body.in-lobby .logo-link:hover { transform: none; filter: brightness(1.12); }
 
+/* ---- the instruction: one line straight over the scene, under the sign ---- */
 body.in-lobby .lobby-pitch {
   display: block;
-  position: relative;
-  max-width: 100%;
-  margin: clamp(10px, 1.8vh, 18px) 0 0;
-  padding-top: clamp(10px, 1.8vh, 16px);
+  align-self: center;
+  max-width: min(100%, 62em);
+  padding: 0 4px;
   font-size: var(--pitch-size);
-  line-height: 1.65;
-  color: var(--lob-cream);
+  line-height: 1.55;
   text-align: center;
-}
-body.in-lobby .lobby-pitch::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 50%;
-  width: min(60%, 360px);
-  height: 4px;
-  transform: translateX(-50%);
-  background: repeating-linear-gradient(90deg, #7a5a22 0 4px, transparent 4px 8px);
-}
-.lobby-pitch span { display: block; text-wrap: balance; }
-.lobby-pitch span + span { margin-top: 0.5em; }
-
-/* Landscape screens: the two lines move up beside the title, so the sign is short and the elevator below it gets the room.
-   The text is sized so each sentence fits on one line whenever the window is wide enough. */
-@media (min-width: 800px) and (min-aspect-ratio: 5/4) {
-  body.in-lobby { --sign-title: clamp(40px, min(4.4vw, 9.5vh), 76px); --pitch-size: clamp(12px, 0.5vw + 7px, 14px); }
-  body.in-lobby .topbar {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    column-gap: clamp(20px, 3vw, 44px);
-    align-items: center;
-    width: min(100%, 1480px);
-    padding: clamp(24px, 3.4vh, 34px) clamp(20px, 2.4vw, 36px) clamp(20px, 2.8vh, 28px);
-    text-align: left;
-  }
-  body.in-lobby .lobby-pitch {
-    margin: 0;
-    padding: 4px 0 4px clamp(18px, 2.2vw, 32px);
-    text-align: left;
-    background: repeating-linear-gradient(180deg, #7a5a22 0 4px, transparent 4px 8px) left / 4px 100% no-repeat;
-  }
-  body.in-lobby .lobby-pitch::before { display: none; }
+  text-wrap: balance;
+  color: var(--lob-cream);
+  /* a dark outline and halo keep it readable on any wall */
+  text-shadow:
+    2px 0 0 #050302, -2px 0 0 #050302, 0 2px 0 #050302, 0 -2px 0 #050302,
+    2px 2px 0 #050302, -2px 2px 0 #050302, 2px -2px 0 #050302, -2px -2px 0 #050302,
+    0 0 10px rgba(5, 3, 2, 0.95);
+  pointer-events: none;
 }
 
 /* ---- the stage and the menu: one column down the middle ---- */
@@ -601,31 +585,29 @@ body.in-lobby #screen-title { flex: 1 1 auto; display: flex; flex-direction: col
 .rider-btn:active { transform: translateY(2px); }
 .rider-btn:focus-visible { outline: 4px solid var(--good); outline-offset: 2px; }
 
-/* ---- the mat on the floor ---- */
+/* ---- the controls, standing on the carpet (no panel behind them) ---- */
 .lobby-menu {
-  pointer-events: auto;
+  pointer-events: none; /* only the buttons take clicks; the rest falls through to the lobby */
   flex: 0 0 auto;
-  margin-top: 10px;
-  width: min(100%, 560px);
+  margin-top: var(--menu-gap);
   display: flex;
   flex-direction: column;
   align-items: center;
+  width: min(100%, 560px);
   text-align: center;
-  padding: clamp(12px, 2vh, 20px) clamp(12px, 3vw, 24px) clamp(12px, 2vh, 18px);
-  background: rgba(11, 8, 5, 0.93);
-  border: 4px solid #050302;
-  box-shadow: inset 0 0 0 3px #5a4012, 6px 6px 0 rgba(0, 0, 0, 0.4);
 }
+.lobby-menu .btn { pointer-events: auto; }
 
-/* Play Daily Ride: the big gold one */
+/* Play Daily Ride: the one big gold button */
 .btn-daily {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.65em;
-  width: 100%;
+  max-width: 100%;
+  min-width: min(100%, 17em);
   min-height: clamp(54px, 9vh, 80px);
-  padding: 12px clamp(12px, 3vw, 28px);
+  padding: 12px clamp(14px, 2.6em, 44px);
   font-size: clamp(12px, 3.6vw, 20px);
   line-height: 1.25;
   text-align: center;
@@ -641,6 +623,7 @@ body.in-lobby #screen-title { flex: 1 1 auto; display: flex; flex-direction: col
 .btn-daily:hover { filter: brightness(1.08); }
 .btn-daily:active { transform: translateY(2px); }
 .btn-daily:disabled { animation: none; }
+.btn-daily:focus-visible { outline: 4px solid #fff; outline-offset: 4px; }
 .btn-arrow { flex: none; width: 1em; height: 1em; fill: currentColor; }
 @keyframes cta-glow {
   50% {
@@ -651,35 +634,25 @@ body.in-lobby #screen-title { flex: 1 1 auto; display: flex; flex-direction: col
   }
 }
 
-.ride-line {
-  margin: clamp(8px, 1.4vh, 14px) 0 0;
-  font-size: clamp(10px, 2.9vw, 12px);
-  line-height: 1.6;
+/* Unlimited Ride and How to Play: quieter, side by side under the gold one */
+.menu-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 12px; width: 100%; margin-top: clamp(10px, 1.8vh, 16px); }
+.btn-sec {
+  min-width: 44px;
+  min-height: 48px;
+  padding: 10px clamp(12px, 3vw, 24px);
+  font-size: clamp(10px, 2.9vw, 13px);
+  line-height: 1.3;
   color: var(--lob-cream);
-  text-wrap: balance;
-}
-.ride-next { margin: 6px 0 0; font-size: 10px; line-height: 1.6; color: var(--lob-muted); }
-.ride-next:empty { display: none; }
-
-/* Unlimited Ride and How to Play: smaller, outlined */
-.menu-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; width: 100%; margin-top: clamp(10px, 1.8vh, 16px); }
-.btn-outline {
-  min-height: 40px;
-  padding: 9px 14px;
-  font-size: clamp(10px, 2.8vw, 12px);
-  color: var(--gold);
-  background: transparent;
-  border: 3px solid var(--gold);
+  text-shadow: 0 2px 0 #050302;
+  background: rgba(8, 6, 4, 0.62);
+  border: 2px solid rgba(246, 236, 210, 0.55);
   box-shadow: none;
 }
-.btn-outline:hover { filter: none; background: rgba(255, 194, 58, 0.16); }
-.btn-outline:active { box-shadow: none; }
-.btn-how { color: var(--lob-cream); border-color: var(--lob-cream); }
-.btn-how:hover { background: rgba(246, 236, 210, 0.14); }
+.btn-sec:hover { filter: none; color: var(--gold-hi); background: rgba(8, 6, 4, 0.85); border-color: var(--gold); }
+.btn-sec:active { box-shadow: none; }
+.btn-sec:focus-visible { outline: 4px solid var(--gold-hi); outline-offset: 3px; }
 
-.best-line { margin: 10px 0 0; font-size: 9px; line-height: 1.6; color: var(--lob-muted); }
-.best-line:empty { display: none; }
-.error-line { margin: 10px 0 0; font-size: 10px; line-height: 1.6; color: var(--lob-error); }
+.error-line { margin: 10px 0 0; padding: 4px 10px; font-size: 10px; line-height: 1.6; color: var(--lob-error); background: rgba(8, 6, 4, 0.85); }
 .error-line:empty { display: none; }
 
 /* The footer keeps the sound controls and the music credit */
@@ -730,19 +703,14 @@ body.in-lobby .credit-line { color: var(--lob-muted); }
 .how-floors dt { flex: 1; min-width: 0; }
 .how-floors dd { margin: 0; color: var(--gold); white-space: nowrap; }
 .how-note { font-size: 10px; color: var(--lob-muted); }
+.how-today { color: var(--gold); }
 .how-back { flex: none; margin: 12px 18px 16px; }
 
 @media (max-width: 760px) {
   /* Phones: everything in the lobby has to fit one screen, so trim the spacing */
-  body.in-lobby .app { padding: 6px 8px; gap: 6px; }
-  body.in-lobby .topbar { padding: 16px 8px 14px; }
-  body.in-lobby .lobby-pitch { margin-top: 6px; padding-top: 8px; line-height: 1.5; }
+  body.in-lobby .app { padding: 6px 8px; gap: 8px; }
   body.in-lobby .footer { padding: 6px 10px; gap: 6px 12px; }
-  .lobby-menu { margin-top: 6px; padding: 10px; }
-  .btn-daily { min-height: 52px; }
-  .ride-line { margin-top: 8px; line-height: 1.5; }
   .menu-row { gap: 8px; margin-top: 10px; }
-  .btn-outline { min-height: 36px; padding: 8px; font-size: 10px; }
   .credit-line { font-size: 8px; }
   .rider-btn { width: 8em; font-size: 8px; padding: 5px 3px; }
   .modal { padding: 8px; }
