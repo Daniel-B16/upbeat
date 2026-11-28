@@ -1,0 +1,99 @@
+/*
+ * Tests for the lobby (js/lobby.js and index.html): how big the lobby picture
+ * is drawn for the room the page leaves it, and that the opening screen
+ * keeps its exact copy and controls.
+ * Run them with:   node tests/lobby.test.js
+ */
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { chooseLobbyFit, LOBBY_ABOVE_DOORS } = require('../js/lobby.js');
+
+let passed = 0;
+let failed = 0;
+function test(name, fn) {
+  try { fn(); passed++; } catch (err) { failed++; console.log(`✗ ${name}\n    ${err.message}`); }
+}
+
+const WIDTHS = [320, 360, 375, 414, 768, 800, 1024, 1280, 1440, 1920];
+const ROOMS = [100, 120, 150, 190, 230, 270, 320, 380, 440, 500];
+
+test('a roomy desktop gets the chunkiest pixels, the tallest doors and the zone sign', () => {
+  assert.deepEqual(chooseLobbyFit(400, 1440), { scale: 4, doorH: 56, sign: true });
+  assert.deepEqual(chooseLobbyFit(500, 1920), { scale: 4, doorH: 56, sign: true });
+});
+
+test('phones never get the biggest pixels, and the narrowest keep the whole desk in view', () => {
+  for (const room of ROOMS) {
+    for (const width of [360, 375, 414]) assert.ok(chooseLobbyFit(room, width).scale <= 3, `${width}x${room}`);
+    assert.equal(chooseLobbyFit(room, 320).scale, 2, `320x${room}`);
+  }
+});
+
+test('whatever the room, the elevator and its signs fit inside it', () => {
+  for (const width of WIDTHS) {
+    for (const room of ROOMS.filter((r) => r >= 120)) {
+      const { scale, doorH, sign } = chooseLobbyFit(room, width);
+      const above = sign ? LOBBY_ABOVE_DOORS.sign : LOBBY_ABOVE_DOORS.display;
+      assert.ok((doorH + above) * scale <= room, `${width}x${room}: ${doorH}+${above} game px at ${scale}x is taller than the room`);
+      assert.ok(doorH >= 20 && doorH <= 56, `${width}x${room}: door height ${doorH}`);
+      assert.ok([2, 3, 4].includes(scale));
+    }
+  }
+});
+
+test('more room never makes the doors noticeably shorter (a few pixels, when the zone sign fits back in)', () => {
+  for (const width of WIDTHS) {
+    let last = 0;
+    for (const room of [120, 150, 190, 230, 270, 320, 380, 440]) {
+      const { scale, doorH } = chooseLobbyFit(room, width);
+      assert.ok(doorH * scale >= last - 15, `${width}: room ${room} gave ${doorH * scale}px doors after ${last}px`);
+      last = doorH * scale;
+    }
+  }
+});
+
+test('a tight room still gets a usable elevator (the zone sign is the first thing to go)', () => {
+  const tight = chooseLobbyFit(130, 1366);
+  assert.equal(tight.sign, false);
+  assert.ok(tight.doorH * tight.scale >= 60);
+  const tiny = chooseLobbyFit(60, 375); // nothing fits well: still returns something drawable
+  assert.ok(tiny.doorH >= 20 && tiny.scale === 2 && !tiny.sign);
+});
+
+// ---------- the opening screen's copy and controls ----------
+const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const text = (fragment) => fragment.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+const idOf = (id) => {
+  const m = html.match(new RegExp(`<([a-z0-9]+)[^>]*\\bid="${id}"[^>]*>([\\s\\S]*?)</\\1>`));
+  return m ? text(m[2]) : null;
+};
+
+test('the sign says exactly the agreed two lines', () => {
+  assert.equal(idOf('lobbyPitch'), 'Listen to five songs. Type what you know about each one. Every correct guess takes the elevator higher.');
+});
+
+test('the old opening paragraph and scoring table are gone from the lobby', () => {
+  assert.ok(!html.includes('points-table'));
+  assert.ok(!html.includes('A hit song plays for 30 seconds'));
+  assert.ok(!html.includes('data-rider'));
+});
+
+test('the lobby has Daily (primary), Unlimited, How to Play and Change rider, and How to Play opens a dialog', () => {
+  assert.equal(idOf('dailyLabel'), 'Play Daily Ride');
+  assert.equal(idOf('unlimitedBtn'), 'Unlimited Ride');
+  assert.equal(idOf('howBtn'), 'How to Play');
+  assert.equal(idOf('riderBtn'), 'Change rider');
+  assert.match(html, /id="howModal" role="dialog" aria-modal="true" aria-labelledby="howTitle" hidden/);
+});
+
+test('How to Play opens with the example and covers every rule', () => {
+  const body = text(html.slice(html.indexOf('id="howBody"'), html.indexOf('id="howBack"')).replace(/^[^>]*>/, ''));
+  assert.ok(body.startsWith('Recognize the artist? Type their name and press Enter. Know a movie the song was in? Type that next.'));
+  for (const word of ['30 seconds', 'typo', 'decade', 'year', 'Swap song', 'Close Doors', 'Floor rewards', 'Daily', 'Unlimited']) {
+    assert.ok(body.toLowerCase().includes(word.toLowerCase()), `mentions ${word}`);
+  }
+});
+
+console.log(`${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

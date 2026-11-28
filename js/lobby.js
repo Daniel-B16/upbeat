@@ -21,6 +21,10 @@
  * When the doors open, your rider (avatar.js) steps out of the elevator and
  * leans on the wall to its left.
  *
+ * The page decides where the elevator stands and how big it is (game.js
+ * measures the stage on the page and calls layout()); chooseLobbyFit() below
+ * works out the pixel size and door height that make the most of the room.
+ *
  * Like elevator.js, it draws tiny pixels and lets CSS scale them up.
  * It reuses PALETTES, SPRITES, GLYPHS, seededRandom and shade from elevator.js.
  */
@@ -80,12 +84,43 @@ function signWidth(text) {
   return [...text].reduce((w, ch) => w + (SIGN_GLYPHS[ch] || SIGN_GLYPHS[' '])[0].length + 1, 0) - 1;
 }
 
+// Above the elevator doors the lobby draws the floor display (14 game pixels
+// with its gap) and, on top of that, the zone's sign (33 in all).
+const LOBBY_ABOVE_DOORS = { display: 14, sign: 33 };
+
+/*
+ * How big to draw the lobby, given the room the page leaves for it.
+ *   room  – CSS pixels from the top of the stage down to the floor line
+ *   width – the page width, in CSS pixels
+ * Returns { scale, doorH, sign }: CSS pixels per game pixel (bigger = chunkier
+ * art), how tall the doors are in game pixels, and whether the zone's sign
+ * fits above them. It takes whichever combination gives the tallest elevator,
+ * with a little extra credit for keeping the sign.
+ */
+function chooseLobbyFit(room, width) {
+  // Phones need smaller pixels so the desk beside the elevator stays on screen.
+  const maxScale = width >= 760 ? 4 : Math.max(2, Math.min(3, Math.floor(width / 112)));
+  let best = null;
+  for (let scale = maxScale; scale >= 2; scale--) {
+    for (const sign of [true, false]) {
+      const above = sign ? LOBBY_ABOVE_DOORS.sign : LOBBY_ABOVE_DOORS.display;
+      const doorH = Math.min(56, Math.floor(room / scale) - above - 2);
+      if (doorH < 30) continue;
+      const score = doorH * scale + (sign ? 15 : 0);
+      if (!best || score > best.score) best = { scale, doorH, sign, score };
+    }
+  }
+  if (best) return { scale: best.scale, doorH: best.doorH, sign: best.sign };
+  return { scale: 2, doorH: Math.max(20, Math.floor(room / 2) - LOBBY_ABOVE_DOORS.display - 2), sign: false };
+}
+
 function createLobby(canvas, { onSound } = {}) {
   const ctx = canvas.getContext('2d');
   let W = 0;
   let H = 0;
   let tier = 0;
-  let focus = { x: 0, y: 0, w: 100, h: 120 }; // where the elevator should stand
+  let spotAt = { cx: 50, floorY: 100, doorH: 40, sign: true }; // where the elevator stands, in game pixels (see layout)
+  let pixel = 4;                 // CSS pixels per game pixel
   let display = 'G';  // what the floor display above the elevator shows
   let time = 0;
   let running = false;
@@ -871,15 +906,20 @@ function createLobby(canvas, { onSound } = {}) {
     drawAvatar(rect, { kind: riderKind, x: place.x, foot: place.foot, h: place.h, pose: place.pose, t: time });
   }
 
+  // Where the elevator stands, in game pixels: its middle, the floor line, and the doors' size.
+  function geometry() {
+    const cx = Math.round(spotAt.cx);
+    const floorY = clamp(Math.round(spotAt.floorY), 20, H - 8);
+    const doorH = spotAt.doorH;
+    return { cx, floorY, doorH, doorW: Math.round((doorH * 0.7) / 2) * 2 };
+  }
+
   // ---------- the whole scene ----------
   function draw() {
     spots = [];
     const P = PALETTES[tier];
     const L = LOBBY_LOOK[tier];
-    const cx = Math.round(focus.x + focus.w / 2);
-    const floorY = clamp(Math.round(focus.y + focus.h * 0.9), 40, H - 8);
-    const doorH = clamp(Math.round(focus.h * 0.42), 34, 56);
-    const doorW = Math.round((doorH * 0.7) / 2) * 2;
+    const { cx, floorY, doorH, doorW } = geometry();
     const ceilH = 6;
     const bay = 48;
     const keepClearL = cx - doorW / 2 - 34 - riderRoom(doorH);
@@ -907,7 +947,7 @@ function createLobby(canvas, { onSound } = {}) {
 
     if (tier === 6) risingSparkles(floorY);
     elevatorDoors(cx, floorY, doorW, doorH);
-    lobbySign(cx, floorY - doorH);
+    if (spotAt.sign) lobbySign(cx, floorY - doorH);
     // Something beside the elevator: in the Grand Hotel, the piano.
     // (moved out a little to leave room for your rider to lean on the wall)
     const beside = cx - doorW / 2 - 18 - riderRoom(doorH);
@@ -953,19 +993,19 @@ function createLobby(canvas, { onSound } = {}) {
   }
 
   return {
-    // cssWidth/cssHeight: size of the area to cover. focusRect: where the
-    // elevator should stand, in CSS pixels. scale: CSS pixels per game pixel.
-    layout(cssWidth, cssHeight, focusRect, scale) {
+    // cssWidth/cssHeight: size of the area to cover. scale: CSS pixels per game
+    // pixel. where: the elevator's spot, in CSS pixels: { cx: its middle,
+    // floorY: where the floor starts, doorH: door height in game pixels,
+    // sign: whether the zone's sign fits above it } (see chooseLobbyFit).
+    layout(cssWidth, cssHeight, scale, where) {
+      pixel = scale;
       W = Math.ceil(cssWidth / scale);
       H = Math.ceil(cssHeight / scale);
       canvas.width = W;
       canvas.height = H;
       canvas.style.width = `${W * scale}px`;
       canvas.style.height = `${H * scale}px`;
-      focus = {
-        x: focusRect.x / scale, y: focusRect.y / scale,
-        w: focusRect.width / scale, h: focusRect.height / scale,
-      };
+      spotAt = { cx: where.cx / scale, floorY: where.floorY / scale, doorH: where.doorH, sign: where.sign !== false };
       draw();
     },
     setTier(t) { tier = t; if (W && H) draw(); },
@@ -973,6 +1013,15 @@ function createLobby(canvas, { onSound } = {}) {
     setRider(kind) { riderKind = kind; if (W && H) draw(); },
     // Is your rider leaning on the wall yet? (for tests)
     riderSettled() { return riderDone; },
+    // Where your rider ends up leaning, in CSS pixels: the column they stand on,
+    // the row under their shoes, and their height. (So the page can put the
+    // Change rider button beside them.)
+    riderSpot() {
+      const { cx, floorY, doorH, doorW } = geometry();
+      const h = Math.round(doorH * 0.72);
+      const x = cx - doorW / 2 - 4 - Math.round(h * 0.22);
+      return { x: x * pixel, foot: (floorY + 1) * pixel, h: h * pixel };
+    },
     // Text for the floor display above the elevator: digits or "G".
     setDisplay(text) { display = String(text); if (W && H) draw(); },
     start() {
@@ -1019,4 +1068,8 @@ function createLobby(canvas, { onSound } = {}) {
       if (W && H) draw();
     },
   };
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { chooseLobbyFit, LOBBY_ABOVE_DOORS };
 }

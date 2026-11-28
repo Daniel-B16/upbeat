@@ -207,13 +207,6 @@ body[data-tier="0"] .indicator .num { animation: flicker 3s steps(1) infinite; }
   animation: float-up 1.2s steps(12) forwards;
 }
 
-/* ---------- title screen ---------- */
-.tagline { font-size: 14px; color: var(--accent); }
-.points-table { list-style: none; margin: 0 0 14px; padding: 0; font-size: 10px; }
-.points-table li { display: flex; gap: 8px; padding: 2px 0; }
-.points-table li span:first-child { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; }
-.points-table li span:first-child::after { content: ' ........................................'; color: var(--muted); }
-
 /* ---------- buttons ---------- */
 .btn {
   font: inherit;
@@ -234,10 +227,6 @@ body[data-tier="0"] .indicator .num { animation: flicker 3s steps(1) infinite; }
 .btn-big { font-size: 14px; padding: 14px 22px; }
 .btn-small { font-size: 9px; padding: 8px 10px; }
 .btn-ghost { background: transparent; color: inherit; box-shadow: none; border-width: 3px; }
-
-/* ---------- picking your rider ---------- */
-.rider-pick { display: flex; align-items: center; gap: 8px; margin: 14px 0 4px; font-size: 9px; text-transform: uppercase; }
-.rider-pick .btn[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
 
 /* ---------- a round ---------- */
 .round-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
@@ -362,12 +351,7 @@ body[data-tier="0"] .indicator .num { animation: flicker 3s steps(1) infinite; }
   *, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition: none !important; }
 }
 
-/* ---------- daily / unlimited buttons ---------- */
-.mode-buttons { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 16px 0 12px; }
-.mode-note { margin: 0 0 10px; }
-.mode-buttons .btn-ghost { font-size: 11px; }
-.error-line { color: var(--bad); }
-.error-line:empty { display: none; }
+/* ---------- the final screen ---------- */
 .final-mode { font-size: 10px; color: var(--accent); margin-bottom: 4px; }
 .final-actions { align-items: center; }
 
@@ -395,12 +379,7 @@ body { position: relative; }
 body.in-lobby .lobby-bg { opacity: 1; }
 body.lobby-hover { cursor: pointer; } /* over something clickable in the lobby */
 body.in-lobby #scene { visibility: hidden; }  /* the lobby's own elevator stands here instead */
-body.in-lobby .tier-name { visibility: hidden; }
-body.in-lobby .indicator { visibility: hidden; } /* the floor display is only for rides */ /* the sign above the lobby's elevator names it instead */
-body.in-lobby .footer,
-body.in-lobby .logo-link { background: rgba(0, 0, 0, 0.72); padding: 4px 10px; }
-body.in-lobby .footer { padding: 8px 12px; }
-.lobby-line { color: var(--accent); }
+body.in-lobby .footer { background: rgba(0, 0, 0, 0.78); padding: 8px 12px; }
 
 /* ---------- "leave this ride?" box ---------- */
 .modal {
@@ -429,4 +408,349 @@ body.in-lobby .footer { padding: 8px 12px; }
   image-rendering: crisp-edges;
   border: 4px solid var(--ink);
   background: #000;
+}
+
+/* =====================================================================
+ * The lobby (title screen)
+ *
+ * From the top: the UPBEAT sign (the page header, dressed up as an
+ * illuminated sign over the elevator), the elevator with your rider
+ * (drawn by js/lobby.js behind the page, where .lobby-stage is), and a
+ * mat on the floor in front of it with the buttons. The colours here are
+ * the same in every lobby so the sign and the Daily Ride button always
+ * stand out, whatever zone the walls and floor belong to.
+ * ===================================================================== */
+:root {
+  --gold: #ffc23a;
+  --gold-hi: #ffe08a;
+  --gold-deep: #7a4a06;
+  --brass: #b8871f;
+  --lob-ink: #0b0805;
+  --lob-cream: #f6ecd2;
+  --lob-muted: #cdbf9d;
+  --lob-error: #ff9a85;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* The sign's second line only exists in the lobby. */
+.lobby-pitch { display: none; margin: 0; }
+
+body.in-lobby {
+  /* UPBEAT is sized by whichever of the width or height is tighter; the
+     two lines under it grow from 12px on a phone to 16px on a big screen. */
+  --sign-title: clamp(36px, min(13vw, 14vh), 128px);
+  --pitch-size: clamp(12px, 0.55vw + 8px, 16px);
+}
+body.in-lobby .app { min-height: 100vh; min-height: 100dvh; padding: 12px 16px 10px; gap: 10px; }
+body.in-lobby .indicator { display: none; }  /* the floor display is only for rides */
+
+/* ---- the sign ---- */
+body.in-lobby .topbar {
+  position: relative;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 0;
+  align-self: center;
+  width: min(100%, 940px);
+  padding: clamp(20px, 3.4vh, 32px) clamp(14px, 3vw, 40px) clamp(16px, 2.6vh, 26px);
+  text-align: center;
+  background: var(--lob-ink);
+  border: 4px solid #050302;
+  box-shadow:
+    inset 0 0 0 3px var(--brass),
+    inset 0 0 0 5px #3a2808,
+    0 6px 0 rgba(0, 0, 0, 0.45),
+    0 0 56px 8px rgba(255, 194, 58, 0.2);
+}
+/* A row of marquee bulbs along the top and bottom edge, chasing along */
+body.in-lobby .topbar::before,
+body.in-lobby .topbar::after {
+  content: '';
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  height: 4px;
+  background: repeating-linear-gradient(90deg, var(--gold-hi) 0 4px, transparent 4px 12px);
+  animation: bulbs 0.9s steps(3) infinite;
+  pointer-events: none;
+}
+body.in-lobby .topbar::before { top: 10px; }
+body.in-lobby .topbar::after { bottom: 10px; animation-direction: reverse; }
+@keyframes bulbs { to { background-position: 12px 0; } }
+
+body.in-lobby .logo {
+  font-size: var(--sign-title);
+  line-height: 1;
+  letter-spacing: 0.07em;
+  color: var(--gold);
+  text-shadow: 0 0 0.1em rgba(255, 214, 110, 0.95), 0 0 0.32em rgba(255, 170, 30, 0.6), 0.045em 0.045em 0 var(--gold-deep);
+}
+body.in-lobby .logo-arrow {
+  filter: drop-shadow(0 0 0.1em rgba(255, 214, 110, 0.95)) drop-shadow(0 0 0.32em rgba(255, 170, 30, 0.6)) drop-shadow(0.045em 0.045em 0 var(--gold-deep));
+}
+/* the sign hums: the arrow dips for a moment now and then */
+body.in-lobby .logo .flicker { animation: sign-flicker 6s steps(1) infinite; }
+@keyframes sign-flicker { 0%, 90%, 94%, 100% { opacity: 1; } 92%, 96% { opacity: 0.55; } }
+body.in-lobby .logo-link:hover { transform: none; filter: brightness(1.12); }
+
+body.in-lobby .lobby-pitch {
+  display: block;
+  position: relative;
+  max-width: 100%;
+  margin: clamp(10px, 1.8vh, 18px) 0 0;
+  padding-top: clamp(10px, 1.8vh, 16px);
+  font-size: var(--pitch-size);
+  line-height: 1.65;
+  color: var(--lob-cream);
+  text-align: center;
+}
+body.in-lobby .lobby-pitch::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: min(60%, 360px);
+  height: 4px;
+  transform: translateX(-50%);
+  background: repeating-linear-gradient(90deg, #7a5a22 0 4px, transparent 4px 8px);
+}
+.lobby-pitch span { display: block; text-wrap: balance; }
+.lobby-pitch span + span { margin-top: 0.5em; }
+
+/* Landscape screens: the two lines move up beside the title, so the sign is short and the elevator below it gets the room */
+@media (min-width: 800px) and (min-aspect-ratio: 5/4) {
+  body.in-lobby { --sign-title: clamp(56px, min(6.2vw, 13vh), 108px); --pitch-size: clamp(13px, 0.5vw + 8px, 17px); }
+  body.in-lobby .topbar {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: clamp(20px, 3vw, 44px);
+    align-items: center;
+    width: min(100%, 1360px);
+    padding: clamp(24px, 3.4vh, 34px) clamp(20px, 2.4vw, 36px) clamp(20px, 2.8vh, 28px);
+    text-align: left;
+  }
+  body.in-lobby .lobby-pitch {
+    margin: 0;
+    padding: 4px 0 4px clamp(18px, 2.2vw, 32px);
+    text-align: left;
+    background: repeating-linear-gradient(180deg, #7a5a22 0 4px, transparent 4px 8px) left / 4px 100% no-repeat;
+  }
+  body.in-lobby .lobby-pitch::before { display: none; }
+}
+
+/* ---- the stage and the menu: one column down the middle ---- */
+body.in-lobby .layout { flex: 1 1 auto; display: flex; flex-direction: column; align-items: stretch; min-height: 0; }
+body.in-lobby .scene-wrap { display: none; }  /* the lobby draws its own elevator */
+body.in-lobby .panel {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  max-height: none;
+  overflow: visible;
+  pointer-events: none; /* clicks on the empty stage fall through to the lobby's call button */
+}
+body.in-lobby #screen-title { flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; min-height: 0; }
+
+/* Where the elevator stands: game.js measures this box and draws the lobby so
+   the floor starts at its bottom edge. */
+.lobby-stage {
+  position: relative;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 120px;
+  max-height: 500px;
+}
+/* Change rider: a small button beside your rider (game.js places it) */
+.rider-btn {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  width: 8em;
+  pointer-events: auto;
+  font: inherit;
+  font-size: 9px;
+  line-height: 1.3;
+  letter-spacing: 0;
+  text-align: center;
+  text-transform: uppercase;
+  padding: 6px 4px;
+  color: var(--lob-cream);
+  background: rgba(11, 8, 5, 0.9);
+  border: 3px solid var(--lob-muted);
+  cursor: pointer;
+}
+.rider-btn:hover { background: #2a1f10; border-color: var(--lob-cream); }
+.rider-btn:active { transform: translateY(2px); }
+.rider-btn:focus-visible { outline: 4px solid var(--good); outline-offset: 2px; }
+
+/* ---- the mat on the floor ---- */
+.lobby-menu {
+  pointer-events: auto;
+  flex: 0 0 auto;
+  margin-top: 10px;
+  width: min(100%, 560px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: clamp(12px, 2vh, 20px) clamp(12px, 3vw, 24px) clamp(12px, 2vh, 18px);
+  background: rgba(11, 8, 5, 0.93);
+  border: 4px solid #050302;
+  box-shadow: inset 0 0 0 3px #5a4012, 6px 6px 0 rgba(0, 0, 0, 0.4);
+}
+
+/* Play Daily Ride: the big gold one */
+.btn-daily {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65em;
+  width: 100%;
+  min-height: clamp(54px, 9vh, 80px);
+  padding: 12px clamp(12px, 3vw, 28px);
+  font-size: clamp(12px, 3.6vw, 20px);
+  line-height: 1.25;
+  text-align: center;
+  color: #1a1006;
+  background: var(--gold);
+  border: 4px solid #050302;
+  box-shadow:
+    inset -4px -4px 0 rgba(122, 74, 6, 0.55),
+    inset 4px 4px 0 rgba(255, 255, 255, 0.5),
+    0 0 28px rgba(255, 194, 58, 0.5);
+  animation: cta-glow 1.6s steps(2) infinite;
+}
+.btn-daily:hover { filter: brightness(1.08); }
+.btn-daily:active { transform: translateY(2px); }
+.btn-daily:disabled { animation: none; }
+.btn-arrow { flex: none; width: 1em; height: 1em; fill: currentColor; }
+@keyframes cta-glow {
+  50% {
+    box-shadow:
+      inset -4px -4px 0 rgba(122, 74, 6, 0.55),
+      inset 4px 4px 0 rgba(255, 255, 255, 0.5),
+      0 0 12px rgba(255, 194, 58, 0.3);
+  }
+}
+
+.ride-line {
+  margin: clamp(8px, 1.4vh, 14px) 0 0;
+  font-size: clamp(10px, 2.9vw, 12px);
+  line-height: 1.6;
+  color: var(--lob-cream);
+  text-wrap: balance;
+}
+.ride-next { margin: 6px 0 0; font-size: 10px; line-height: 1.6; color: var(--lob-muted); }
+.ride-next:empty { display: none; }
+
+/* Unlimited Ride and How to Play: smaller, outlined */
+.menu-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; width: 100%; margin-top: clamp(10px, 1.8vh, 16px); }
+.btn-outline {
+  min-height: 40px;
+  padding: 9px 14px;
+  font-size: clamp(10px, 2.8vw, 12px);
+  color: var(--gold);
+  background: transparent;
+  border: 3px solid var(--gold);
+  box-shadow: none;
+}
+.btn-outline:hover { filter: none; background: rgba(255, 194, 58, 0.16); }
+.btn-outline:active { box-shadow: none; }
+.btn-how { color: var(--lob-cream); border-color: var(--lob-cream); }
+.btn-how:hover { background: rgba(246, 236, 210, 0.14); }
+
+.best-line { margin: 10px 0 0; font-size: 9px; line-height: 1.6; color: var(--lob-muted); }
+.best-line:empty { display: none; }
+.error-line { margin: 10px 0 0; font-size: 10px; line-height: 1.6; color: var(--lob-error); }
+.error-line:empty { display: none; }
+
+/* The footer keeps the sound controls and the music credit */
+body.in-lobby .footer { color: var(--lob-cream); }
+body.in-lobby .credit-line { color: var(--lob-muted); }
+
+/* ---- How to Play ---- */
+.how-box {
+  --panel: #17110b; --panel-hi: #2b2012; --panel-lo: #0e0a06;
+  --ink: #050302; --text: var(--lob-cream); --accent: var(--gold);
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 640px);
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+}
+.how-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex: none;
+  padding: 14px 18px;
+  border-bottom: 4px solid var(--ink);
+}
+.how-head .btn { flex: none; min-height: 44px; min-width: 44px; }
+.how-head h2 { margin: 0; font-size: clamp(14px, 4.4vw, 18px); line-height: 1.3; letter-spacing: 0.06em; text-transform: uppercase; color: var(--gold); }
+.how-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 16px 18px 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font-size: 11px;
+  line-height: 1.9;
+}
+.how-body p { margin: 0 0 10px; }
+.how-body h3 { margin: 20px 0 6px; font-size: 11px; line-height: 1.5; letter-spacing: 0.04em; text-transform: uppercase; color: var(--gold); }
+.how-example { padding: 12px 14px 4px; background: rgba(255, 194, 58, 0.1); border-left: 6px solid var(--gold); }
+.how-example p:first-child { font-size: 12px; line-height: 1.8; }
+.how-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.how-chips span { padding: 3px 8px; font-size: 9px; background: var(--good); color: #0b0b0b; border: 3px solid var(--ink); text-transform: uppercase; }
+.how-list { margin: 0 0 10px; padding-left: 20px; }
+.how-list li { margin-bottom: 4px; }
+.how-floors { margin: 0 0 10px; }
+.how-floors div { display: flex; gap: 10px; padding: 2px 0; border-bottom: 2px dotted rgba(205, 191, 157, 0.35); }
+.how-floors dt { flex: 1; min-width: 0; }
+.how-floors dd { margin: 0; color: var(--gold); white-space: nowrap; }
+.how-note { font-size: 10px; color: var(--lob-muted); }
+.how-back { flex: none; margin: 12px 18px 16px; }
+
+@media (max-width: 760px) {
+  /* Phones: everything in the lobby has to fit one screen, so trim the spacing */
+  body.in-lobby .app { padding: 6px 8px; gap: 6px; }
+  body.in-lobby .topbar { padding: 16px 8px 14px; }
+  body.in-lobby .lobby-pitch { margin-top: 6px; padding-top: 8px; line-height: 1.5; }
+  body.in-lobby .footer { padding: 6px 10px; gap: 6px 12px; }
+  .lobby-menu { margin-top: 6px; padding: 10px; }
+  .btn-daily { min-height: 52px; }
+  .ride-line { margin-top: 8px; line-height: 1.5; }
+  .menu-row { gap: 8px; margin-top: 10px; }
+  .btn-outline { min-height: 36px; padding: 8px; font-size: 10px; }
+  .credit-line { font-size: 8px; }
+  .rider-btn { width: 8em; font-size: 8px; padding: 5px 3px; }
+  .modal { padding: 8px; }
+  .how-head { padding: 10px 12px; }
+  .how-body { padding: 12px 12px 6px; }
+  .how-back { margin: 10px 12px 12px; }
+}
+@media (min-width: 761px) {
+  .how-body { font-size: 12px; }
+  .how-body h3 { font-size: 12px; }
+  .how-example p:first-child { font-size: 14px; }
 }

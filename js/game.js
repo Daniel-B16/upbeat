@@ -25,6 +25,8 @@
   const SILENT_WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
 
   const music = $('music');
+  let currentRider = 'male'; // 'male' or 'female' (see avatar.js)
+  let howOpener = null;      // what had focus when How to Play opened, so it gets focus back
 
   // Everything that changes during a ride lives here.
   const state = {
@@ -497,12 +499,17 @@
 
   // ---------- your rider ----------
   function setRider(kind) {
-    const rider = AVATAR_KINDS.includes(kind) ? kind : 'male';
-    lobby.setRider(rider);
-    elevator.setRider(rider);
-    for (const button of document.querySelectorAll('[data-rider]')) {
-      button.setAttribute('aria-pressed', String(button.dataset.rider === rider));
-    }
+    currentRider = AVATAR_KINDS.includes(kind) ? kind : 'male';
+    lobby.setRider(currentRider);
+    elevator.setRider(currentRider);
+  }
+
+  // The Change rider button beside your rider in the lobby: the next look in the list.
+  function onChangeRider() {
+    const next = AVATAR_KINDS[(AVATAR_KINDS.indexOf(currentRider) + 1) % AVATAR_KINDS.length];
+    store.set('rider', next);
+    setRider(next);
+    $('riderNow').textContent = `Your rider is now ${next}.`;
   }
 
   // ---------- the Swap song pass ----------
@@ -884,13 +891,11 @@
     const key = Daily.dateKey();
     const day = Daily.dayNumber(key);
     const saved = store.get(`daily.${key}`, null);
-    if (saved) {
-      $('dailyBtn').textContent = `✓ Daily #${day}: floor ${saved.floor}`;
-      $('dailyStatus').textContent = `Done for today. Next daily ride in ${Daily.timeUntilNext()}.`;
-    } else {
-      $('dailyBtn').textContent = `▶ Daily ride #${day}`;
-      $('dailyStatus').textContent = 'Same 5 songs for everyone today. One try!';
-    }
+    // Once today's ride is done, the big button opens the saved result instead.
+    $('dailyLabel').textContent = saved ? 'View today’s result' : 'Play Daily Ride';
+    $('dailyArrow').toggleAttribute('hidden', Boolean(saved)); // (an SVG has no .hidden property)
+    $('dailyStatus').textContent = `Ride #${day} · Same five songs for everyone`;
+    $('dailyNext').textContent = saved ? `Next ride in ${Daily.timeUntilNext()}` : '';
     const days = currentStreak();
     const best = store.get('best', 0);
     const bits = [];
@@ -903,9 +908,9 @@
     const tier = last ? tierForFloor(last.floor) : 0;
     const next = TIERS[tier + 1];
     let line = last
-      ? `Your lobby: ${lobbyName(tier)}, earned on Daily #${last.day} (floor ${last.floor}).`
-      : 'Your lobby: Condemned. Ride the daily to start fixing this place up.';
-    if (last && next) line += ` Reach floor ${next.from} on a daily ride to upgrade to ${next.name}.`;
+      ? `This is the ${lobbyName(tier)}, earned on Daily #${last.day} (floor ${last.floor}).`
+      : 'This is the Condemned Lobby. Ride the Daily Ride to start fixing this place up.';
+    if (last && next) line += ` Reach floor ${next.from} on a Daily Ride to upgrade to ${next.name}.`;
     if (last && !next) line += ' It doesn’t get any better than this.';
     $('lobbyLine').textContent = line;
   }
@@ -937,25 +942,30 @@
     document.body.classList.add('in-lobby');
     document.body.dataset.tier = String(tier);
     $('tierName').textContent = lobbyName(tier);
+    $('logoLink').setAttribute('aria-label', 'UPBEAT: open or close the elevator doors');
     // The lobby elevator shows the floor your last daily ride reached ("G" if you haven't ridden one).
     lobby.setDisplay(last ? String(last.floor) : 'G');
     lobby.setTier(tier);
+    updateTitle();     // fill in the buttons first, so the stage has its final size
+    alignLogoArrow();  // the sign's letters are much bigger than the header logo's
     layoutLobby();
     lobby.start();
     lobby.arrive(); // ding! the doors open to greet you, and stay open
-    updateTitle();
   }
 
   function leaveLobby() {
     if (!document.body.classList.contains('in-lobby')) return;
     document.body.classList.remove('in-lobby', 'lobby-hover');
+    $('logoLink').setAttribute('aria-label', 'Upbeat: back to the lobby');
     lobby.stop();
     Sfx.hush('lobby'); // stop the piano (or the phone…) mid-tune
     applyTier(state.tier);
+    alignLogoArrow();  // back to the small header logo
+    sizeScene();       // the building wasn't measurable while the lobby hid it
   }
 
-  // Size the lobby picture to the page, with the elevator where the
-  // building usually stands (left column on desktop, top on phones).
+  // Size the lobby picture to the page and stand the elevator on the stage:
+  // the empty space between the sign and the menu (see .lobby-stage in the CSS).
   function layoutLobby() {
     if (!document.body.classList.contains('in-lobby')) return;
     const wrap = $('lobbyBg');
@@ -963,9 +973,27 @@
     const width = document.documentElement.clientWidth;
     const height = Math.max(window.innerHeight, document.querySelector('.app').offsetHeight);
     wrap.style.height = `${height}px`;
-    const spot = $('scene').getBoundingClientRect();
-    const focus = { x: spot.left + window.scrollX, y: spot.top + window.scrollY, width: spot.width, height: spot.height };
-    lobby.layout(width, height, focus, width < 760 ? 3 : 4);
+    const stage = $('lobbyStage').getBoundingClientRect();
+    const fit = chooseLobbyFit(stage.height, width);
+    lobby.layout(width, height, fit.scale, {
+      cx: stage.left + window.scrollX + stage.width / 2,
+      floorY: stage.top + window.scrollY + stage.height, // the floor starts where the stage ends
+      doorH: fit.doorH,
+      sign: fit.sign,
+    });
+    placeRiderButton(stage);
+  }
+
+  // Put the Change rider button just left of your rider, up by their chest.
+  function placeRiderButton(stage) {
+    const button = $('riderBtn');
+    const spot = lobby.riderSpot();
+    const body = spot.h * 0.2 + 6;             // about how far their hair and elbows reach from the middle
+    const right = spot.x - body;
+    const left = Math.max(6 - stage.left - window.scrollX, right - stage.left - window.scrollX - button.offsetWidth);
+    const chest = spot.foot - spot.h * 0.62;
+    button.style.left = `${Math.round(left)}px`;
+    button.style.top = `${Math.round(chest - stage.top - window.scrollY - button.offsetHeight / 2)}px`;
   }
 
   // ---------- clicking things in the lobby ----------
@@ -990,6 +1018,58 @@
   function onLobbyHover(event) {
     const point = lobbyPoint(event);
     document.body.classList.toggle('lobby-hover', Boolean(point && lobby.hotspotAt(point.x, point.y)));
+  }
+
+  // ---------- How to Play ----------
+  // The floor table and the zone list come straight from the game's own numbers
+  // (config.js), so they can't drift from the rules.
+  function buildHowPanel() {
+    const rows = [
+      ['Artist', `${FLOORS.artist}F`],
+      ['Song title', `${FLOORS.title}F`],
+      ['Genre (“pop” counts)', `${FLOORS.genre}F`],
+      ['Artist’s country', `${FLOORS.country}F`],
+      ['Album, or record label', `${FLOORS.album}F`],
+      ['Release decade', `${FLOORS.decade}F`],
+      ['Exact year', `${FLOORS.yearExact}F in all`],
+      [`Connections (your first ${CONFIG.paidConnections})`, `${FLOORS.connection}F each`],
+      ['A perfect song', `${PERFECT_FLOORS}F`],
+    ];
+    const list = $('howFloors');
+    list.textContent = '';
+    for (const [name, value] of rows) {
+      const row = el('div');
+      row.append(el('dt', '', name), el('dd', '', value));
+      list.appendChild(row);
+    }
+    const zones = TIERS.filter((tier) => tier.from > 0).map((tier) => `${tier.name} ${tier.from}`);
+    $('howZones').textContent = `Your floors add up over the ride. The zones start at floor: ${zones.join(', ')}.`;
+  }
+
+  function openHow() {
+    howOpener = document.activeElement;
+    $('howModal').hidden = false;
+    $('howBody').scrollTop = 0;
+    document.querySelector('.app').inert = true; // nothing behind the panel can be tabbed to
+    $('howClose').focus();
+  }
+
+  function closeHow() {
+    if ($('howModal').hidden) return;
+    $('howModal').hidden = true;
+    document.querySelector('.app').inert = false;
+    (howOpener && document.contains(howOpener) ? howOpener : $('howBtn')).focus();
+    howOpener = null;
+  }
+
+  // Keep Tab inside the panel while it's open.
+  function trapHowFocus(event) {
+    if (event.key !== 'Tab' || $('howModal').hidden) return;
+    const order = [$('howClose'), $('howBody'), $('howBack')];
+    const at = order.indexOf(document.activeElement);
+    const next = event.shiftKey ? (at <= 0 ? order.length - 1 : at - 1) : (at < 0 || at === order.length - 1 ? 0 : at + 1);
+    event.preventDefault();
+    order[next].focus();
   }
 
   // ---------- leaving a ride early (UPBEAT logo) ----------
@@ -1139,7 +1219,13 @@
     $('leaveStay').addEventListener('click', closeLeaveModal);
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && !$('leaveModal').hidden) closeLeaveModal();
+      if (e.key === 'Escape') closeHow();
+      trapHowFocus(e);
     });
+    $('howBtn').addEventListener('click', openHow);
+    $('howClose').addEventListener('click', closeHow);
+    $('howBack').addEventListener('click', closeHow);
+    $('howModal').addEventListener('click', (e) => { if (e.target === $('howModal')) closeHow(); }); // a click outside the panel
     let resizeTimer = null;
     window.addEventListener('resize', () => {
       clearTimeout(resizeTimer);
@@ -1163,11 +1249,16 @@
     $('hintBtn').addEventListener('click', onHint);
     // Your rider: male or female, remembered in this browser.
     setRider(store.get('rider', 'male'));
-    for (const button of document.querySelectorAll('[data-rider]')) {
-      button.addEventListener('click', () => {
-        store.set('rider', button.dataset.rider);
-        setRider(button.dataset.rider);
-      });
+    $('riderBtn').addEventListener('click', onChangeRider);
+    buildHowPanel();
+    // If anything changes the stage's size (a wrapped line, a late font), stand the elevator in its new spot.
+    if (window.ResizeObserver) {
+      let queued = false;
+      new ResizeObserver(() => {
+        if (queued) return;
+        queued = true;
+        requestAnimationFrame(() => { queued = false; layoutLobby(); });
+      }).observe($('lobbyStage'));
     }
     $('swapBtn').addEventListener('click', onSwap);
     $('tapToPlay').addEventListener('click', playMusic);

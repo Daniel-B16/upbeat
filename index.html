@@ -25,6 +25,8 @@
           <span>U</span><span>P</span><span>B</span><span>E</span><svg class="logo-arrow flicker" viewBox="0 0 7 7" preserveAspectRatio="none" aria-hidden="true" shape-rendering="crispEdges"><rect x="3" y="0" width="1" height="2"/><rect x="2" y="2" width="3" height="2"/><rect x="1" y="4" width="5" height="2"/><rect x="0" y="6" width="7" height="1"/></svg><span>T</span>
         </a>
       </h1>
+      <!-- Shown only in the lobby, on the sign under the title -->
+      <p class="lobby-pitch" id="lobbyPitch"><span>Listen to five songs. Type what you know about each one.</span> <span>Every correct guess takes the elevator higher.</span></p>
       <div class="indicator" id="indicator" role="img" aria-label="Current floor">
         <span class="arrow" aria-hidden="true">▲</span>
         <span class="num" id="floorNum">G</span>
@@ -42,34 +44,27 @@
       </section>
 
       <section class="panel box">
-        <!-- TITLE -->
+        <!-- TITLE: the lobby. The sign above the elevator is the header; the elevator
+             itself is drawn behind the page (js/lobby.js) where the stage is. -->
         <div class="screen" id="screen-title">
-          <p class="tagline">Guess the song. Ride the elevator.</p>
-          <p>A hit song plays for 30 seconds. What do you know about it? Type one fact at a time and press Enter: the artist, the title, where they’re from, a film it was in… No need to say which kind of fact it is. Every fact banks floors, and when the song ends the elevator rides up. The more you know, the higher you go.</p>
-          <ul class="points-table">
-            <li><span>Artist</span><span>4F</span></li>
-            <li><span>Song title</span><span>6F</span></li>
-            <li><span>Genre (“pop” counts)</span><span>2F</span></li>
-            <li><span>Artist’s country</span><span>3F</span></li>
-            <li><span>Decade · exact year</span><span>3F · 6F</span></li>
-            <li><span>Album (or record label)</span><span>6F</span></li>
-            <li><span>Two connections</span><span>9F each</span></li>
-          </ul>
-          <p class="small">Connections: a writer, producer, featured artist, sample, a film or show it was in, or the original singer of a cover. Up to 45 floors a song. No penalty for misses: keep guessing until time runs out, or close the doors when you're done. One decade guess and one year guess per song. Five songs per ride, and one Swap song pass: don’t know a song? Swap it before it earns any floors.</p>
-          <div class="rider-pick" role="group" aria-label="Your rider">
-            <span>Your rider:</span>
-            <button class="btn btn-small btn-ghost" type="button" data-rider="male" aria-pressed="true">Male</button>
-            <button class="btn btn-small btn-ghost" type="button" data-rider="female" aria-pressed="false">Female</button>
+          <div class="lobby-stage" id="lobbyStage">
+            <button class="rider-btn" id="riderBtn" type="button">Change rider</button>
+            <span class="sr-only" id="riderNow" role="status" aria-live="polite"></span>
           </div>
-          <div class="mode-buttons">
-            <button class="btn btn-big" id="dailyBtn" type="button">▶ Daily ride</button>
-            <p class="small mode-note" id="dailyStatus">Same 5 songs for everyone today. One try!</p>
-            <button class="btn btn-ghost" id="unlimitedBtn" type="button">Unlimited ride</button>
-            <p class="small mode-note muted">5 random songs. Ride as often as you like.</p>
+          <div class="lobby-menu" id="lobbyMenu">
+            <button class="btn btn-daily" id="dailyBtn" type="button">
+              <svg class="btn-arrow" id="dailyArrow" viewBox="0 0 7 7" aria-hidden="true" shape-rendering="crispEdges"><rect x="3" y="0" width="1" height="2"/><rect x="2" y="2" width="3" height="2"/><rect x="1" y="4" width="5" height="2"/><rect x="0" y="6" width="7" height="1"/></svg>
+              <span id="dailyLabel">Play Daily Ride</span>
+            </button>
+            <p class="ride-line" id="dailyStatus">Same five songs for everyone</p>
+            <p class="ride-next" id="dailyNext"></p>
+            <div class="menu-row">
+              <button class="btn btn-outline" id="unlimitedBtn" type="button">Unlimited Ride</button>
+              <button class="btn btn-outline btn-how" id="howBtn" type="button" aria-haspopup="dialog">How to Play</button>
+            </div>
+            <p class="best-line" id="bestLine"></p>
+            <p class="error-line" id="titleError" role="alert"></p>
           </div>
-          <p class="small muted" id="bestLine"></p>
-          <p class="small lobby-line" id="lobbyLine"></p>
-          <p class="small error-line" id="titleError" role="alert"></p>
         </div>
 
         <!-- LOADING -->
@@ -167,6 +162,54 @@
         <button class="btn" id="leaveStay" type="button">Keep riding</button>
         <button class="btn btn-ghost" id="leaveGo" type="button">Back to the lobby</button>
       </div>
+    </div>
+  </div>
+
+  <!-- How to Play: opened from the lobby, closed with the button, Esc or a click outside -->
+  <div class="modal" id="howModal" role="dialog" aria-modal="true" aria-labelledby="howTitle" hidden>
+    <div class="box how-box" id="howBox">
+      <div class="how-head">
+        <h2 id="howTitle">How to play</h2>
+        <button class="btn btn-small" id="howClose" type="button">Close</button>
+      </div>
+      <div class="how-body" id="howBody" tabindex="0" role="region" aria-label="Instructions">
+        <div class="how-example">
+          <p>Recognize the artist? Type their name and press Enter. Know a movie the song was in? Type that next.</p>
+          <p class="how-chips" aria-hidden="true"><span>Artist <b>+4F</b></span><span>Film or show <b>+9F</b></span></p>
+        </div>
+
+        <h3>Five songs, 30 seconds each</h3>
+        <p>A ride is five songs. Each one plays for 30 seconds and the clock runs while it plays. Misses cost nothing, so keep guessing until time runs out. Stuck? Tap Need an idea? for a nudge.</p>
+
+        <h3>What counts</h3>
+        <p>Type one fact at a time, in any order. You don’t have to say what kind of fact it is, and a typo or two is forgiven.</p>
+        <ul class="how-list">
+          <li>The artist and the song title</li>
+          <li>The genre (“pop” counts) and the artist’s country</li>
+          <li>The album, or the record label</li>
+          <li>Connections: a writer, producer, featured artist, sample, a film, show or game it was in, or the original singer of a cover</li>
+        </ul>
+
+        <h3>Floor rewards</h3>
+        <dl class="how-floors" id="howFloors"></dl>
+        <p class="how-note" id="howZones"></p>
+
+        <h3>Dates</h3>
+        <p>You get one decade guess (“the 90s”) and one year guess (“1994”) per song. A right decade earns 3F. The exact year earns 6F in all. A year in the right decade, or one year off, earns 3F, and two years off earns 1F. Only your best date award counts, so a decade guess never costs you the year.</p>
+
+        <h3>Swap song</h3>
+        <p>Don’t know the song? Each ride has one Swap song pass. Use it before the song has earned any floors: a different song takes its place, with a fresh 30 seconds and a fresh date guess. On the Daily Ride, everyone who swaps at the same spot gets the same new song.</p>
+
+        <h3>Close Doors</h3>
+        <p>Done with a song early? Press Close Doors to bank your floors and move on. When a song ends, the elevator rides up by the floors you banked.</p>
+
+        <h3>Daily and Unlimited</h3>
+        <p>The Daily Ride is the same five songs for everyone, one try a day, with a new ride at midnight. An Unlimited Ride is five random songs, as often as you like.</p>
+
+        <h3>Your lobby</h3>
+        <p id="lobbyLine"></p>
+      </div>
+      <button class="btn btn-big how-back" id="howBack" type="button">Back to the lobby</button>
     </div>
   </div>
 

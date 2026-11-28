@@ -16,7 +16,7 @@ A hit song plays for 30 seconds. Type anything you know about it (the artist, th
 
 The year pays its best award once: get the decade (3) and then the exact year, and you get 3 more. A near-miss year (one off) is worth the same as the decade, two off is worth 1. Someone who wrote *and* produced the song is one connection, and so is a film series ("Twilight" and "Breaking Dawn" are the same connection on *It Will Rain*). A third connection is recognised but earns nothing. A perfect song is worth 45 floors, five of them 225, and every song in a ride can give all 45.
 
-Pick your rider on the title screen, male or female. When you arrive, the elevator doors open and they step out and lean on the wall; during a ride they're in the car with you, dancing whenever a song plays (more ways to customise them are planned).
+Your rider is male or female: press **Change rider** beside them in the lobby to swap (it's remembered). When you arrive, the elevator doors open and they step out and lean on the wall; during a ride they're in the car with you, dancing whenever a song plays (more ways to customise them are planned).
 
 Misses cost nothing: keep guessing until the time runs out, or press **Close Doors** when you're done. Don't know a song at all? Each ride has one **Swap song** pass, usable while the song hasn't earned a floor: another song takes its place with a fresh 30 seconds and a fresh year guess, and everything else in the ride stays as it was. In the Daily ride, everyone who swaps the same song gets the same replacement (`Daily.swapOrder`); in Unlimited it's a random song you haven't had this ride. Stuck? **Need an idea?** points you at a kind of fact you haven't found. After each song, the recap shows every answer plus one interesting fact you missed. Five songs per ride, drawn from songs that can each give all 45 floors: 30 written by hand, plus the biggest hits from Billboard's year-end charts, mostly from 2000 to today, with only the most famous from the '80s and '90s.
 
@@ -37,11 +37,13 @@ Misses cost nothing: keep guessing until the time runs out, or press **Close Doo
 
 After a daily ride, two elevators side by side show how you did against **today's average rider**: both start on the ground floor and race up, the camera zooming out as the gap opens, past scenery that changes with altitude (city, clouds, space…). *(For now the average is a placeholder: a made-up floor between 30 and 60, the same for everyone each day, until Upbeat collects real scores. See `Daily.averageFloor` in `js/daily.js`.)*
 
-Click the **UPBEAT** logo any time to return to the lobby (mid-ride, it asks first). In the lobby, it opens and closes the elevator doors.
+Click the **UPBEAT** logo any time to return to the lobby (mid-ride, it asks first). In the lobby, the big sign opens and closes the elevator doors.
 
 ## Your lobby
 
-The title screen is a hotel lobby, and it has seven looks, one for each zone of the building, from a condemned lobby with a rusty cage elevator, through an orbital space station, up to the Spirit Realm. Which one you get depends on how high your most recent daily ride climbed, so a great daily earns you a renovation.
+The title screen is a hotel lobby. A lit **UPBEAT** sign hangs over the elevator with the two-line pitch beside (or under) it; the elevator stands open below with your rider; and on the floor in front of it is the menu: a big gold **Play Daily Ride** button with `Ride #N · Same five songs for everyone` beneath it, a smaller outlined **Unlimited Ride**, and **How to Play**, which opens the full rules (the floor table and zone list are built from `config.js`, so they always match the game). Once you've finished today's daily, the big button becomes **View today's result** and opens your saved result. Sound controls and the iTunes credit stay in the footer. The sign, button and panel use the same gold on black in every zone, so they stay readable whatever the walls look like. The lobby fits one screen with no scrolling from a desktop down to a small phone: on short windows the sign becomes a wide marquee and the lobby shrinks its pixels (and drops the zone's own sign) to give the elevator room (`chooseLobbyFit` in `js/lobby.js`).
+
+The lobby has seven looks, one for each zone of the building, from a condemned lobby with a rusty cage elevator, through an orbital space station, up to the Spirit Realm. Which one you get depends on how high your most recent daily ride climbed, so a great daily earns you a renovation.
 
 Each time you walk in, the elevator dings and its doors slide open to greet you, and they stay open. Click the button beside the elevator, or the **UPBEAT** logo, to close them; click again to open them. Hang around and each lobby has its own surprise: a rat scurries through the condemned lobby, the office phone rings (nobody answers), the Grand Hotel's piano plays a waltz by itself, a helicopter flies past the Sky Tower's windows, champagne pops in the Penthouse, the Orbital Deck's robot receptionist chirps hello, and a harp sends sparkles drifting up through the Spirit Realm. Don't want to wait? Click them: the crates (where the rat hides), the phone, the piano, a Sky Tower window, the champagne, or the receptionist. (Browsers stay silent until you click or press a key, so the very first ding after opening the page may be quiet.)
 
@@ -69,12 +71,13 @@ Plain HTML, CSS and JavaScript. No frameworks and no build step, so every line y
 | `js/sound.js` | Chiptune sound effects made in code, with no audio files (dings, doors, the lobby piano…) |
 | `js/elevator.js` | Draws the building and the elevator on a tiny 144×192 canvas |
 | `js/avatar.js` | Your rider (male or female): steps out of the lobby elevator and leans on the wall, then vibes in the car while a song plays |
-| `js/lobby.js` | Draws the hotel lobby behind the title screen, in seven styles, with the arriving elevator and each lobby's surprise |
+| `js/lobby.js` | Draws the hotel lobby behind the title screen, in seven styles, with the arriving elevator and each lobby's surprise; also works out how big to draw it for the room the page leaves |
 | `js/compare.js` | The two-elevator "you vs. today's average" animation after a daily ride |
 | `js/game.js` | Runs the game: rounds, the timer, your discoveries, the recap board, and the screens |
 | `tests/match.test.js` | Automatic checks for the guess logic and the song data |
 | `tests/daily.test.js` | Automatic checks for the daily song picker |
 | `tests/avatar.test.js` | Automatic checks that your rider fits in the car and stands on the floor |
+| `tests/lobby.test.js` | Automatic checks for how the lobby is sized to the screen and that the opening copy and controls are in place |
 | `tools/` | The scripts that collected the chart hits (see `tools/README.md`) |
 
 ### Follow one round through the code
@@ -100,6 +103,7 @@ If you have [Node.js](https://nodejs.org) installed:
 node tests/match.test.js
 node tests/daily.test.js
 node tests/avatar.test.js
+node tests/lobby.test.js
 ```
 
 They check the guess logic, that no song's answers accidentally match each other (for example, a nickname that's also an album title), and that the daily picker gives everyone the same songs without repeats.
