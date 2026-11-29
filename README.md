@@ -16,7 +16,7 @@ A hit song plays for 30 seconds. Type anything you know about it (the artist, th
 
 The year pays its best award once: get the decade (3) and then the exact year, and you get 3 more. A near-miss year (one off) is worth the same as the decade, two off is worth 1. Someone who wrote *and* produced the song is one connection, and so is a film series ("Twilight" and "Breaking Dawn" are the same connection on *It Will Rain*). A third connection is recognised but earns nothing. A perfect song is worth 45 floors, five of them 225, and every song in a ride can give all 45.
 
-Your rider is male or female: open **Settings** in the lobby footer and press **Change rider** to swap (it's remembered, and you see the change in the lobby behind the panel). When you arrive, the elevator doors open and they step out and lean on the wall; during a ride they're in the car with you, dancing whenever a song plays (more ways to customise them are planned).
+Your rider is male or female, both dressed as **The Record Shop Regular** (a faded walnut chore jacket worn open over a cream tee, dark washed jeans, light-soled sneakers, and headphones resting round the neck; hair and silhouette tell them apart): open **Settings** in the lobby footer and press **Change rider** to swap (it's remembered, and you see the change in the lobby behind the panel). When you arrive, the elevator doors open and they step out and lean on the wall; during a ride they're in the car with you, dancing whenever a song plays (more ways to customise them are planned).
 
 Misses cost nothing: keep guessing until the time runs out, or press **Close Doors** when you're done. Don't know a song at all? Each ride has one **Swap song** pass, usable while the song hasn't earned a floor: another song takes its place with a fresh 30 seconds and a fresh year guess, and everything else in the ride stays as it was. In the Daily ride, everyone who swaps the same song gets the same replacement (`Daily.swapOrder`); in Unlimited it's a random song you haven't had this ride. Stuck? **Need an idea?** points you at a kind of fact you haven't found. After each song, the recap shows every answer plus one interesting fact you missed. Five songs per ride, drawn from songs that can each give all 45 floors: 30 written by hand, plus the biggest hits from Billboard's year-end charts, mostly from 2000 to today, with only the most famous from the '80s and '90s.
 
@@ -70,7 +70,7 @@ Plain HTML, CSS and JavaScript. No frameworks and no build step, so every line y
 | `js/itunes.js` | Finds each song's 30-second preview with Apple's free iTunes Search API |
 | `js/sound.js` | Chiptune sound effects made in code, with no audio files (dings, doors, the lobby piano…) |
 | `js/elevator.js` | Draws the building and the elevator on a tiny 144×192 canvas |
-| `js/avatar.js` | Your rider (male or female): steps out of the lobby elevator and leans on the wall, then vibes in the car while a song plays |
+| `js/avatar.js` | Your rider (male or female, in the shared Record Shop Regular outfit): steps out of the lobby elevator and leans on the wall, then vibes in the car while a song plays |
 | `js/lobby.js` | Draws the hotel lobby behind the title screen, in seven styles, with the arriving elevator and each lobby's surprise; also works out how big to draw it for the room the page leaves |
 | `js/compare.js` | The two-elevator "you vs. today's average" animation after a daily ride |
 | `js/game.js` | Runs the game: rounds, the timer, your discoveries, the recap board, and the screens |
