@@ -302,11 +302,11 @@ function maxFloors(song) {
   return base + FLOORS.yearExact + links * FLOORS.connection;
 }
 
-// What a song with every kind of fact is worth: 45 floors.
+// What a song with every kind of fact is worth: 55 floors.
 const PERFECT_FLOORS = FLOORS.artist + FLOORS.title + FLOORS.album + FLOORS.genre + FLOORS.country
   + FLOORS.yearExact + CONFIG.paidConnections * FLOORS.connection;
 
-// Songs that can give all 45 floors. Rides use only these (the 30 hand-made
+// Songs that can give all 55 floors. Rides use only these (the 30 hand-made
 // songs always count, so rides before the chart hits arrived never change).
 function canBePerfect(song) {
   return maxFloors(song) === PERFECT_FLOORS;

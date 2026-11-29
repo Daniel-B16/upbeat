@@ -73,17 +73,31 @@ test('parseYear reads years', () => {
 test('the floors per fact match the table', () => {
   assert.deepEqual(
     [FLOORS.artist, FLOORS.title, FLOORS.genre, FLOORS.country, FLOORS.decade, FLOORS.yearExact, FLOORS.album, FLOORS.connection],
-    [4, 6, 2, 3, 3, 6, 6, 9],
+    [4, 6, 3, 2, 3, 8, 8, 12],
   );
   assert.equal(CONFIG.paidConnections, 2);
-  assert.equal(M.PERFECT_FLOORS, 45);
+  assert.equal(M.PERFECT_FLOORS, 55);
 });
 
-test('the zones start where they always have', () => {
+test('the zones start at the agreed entry floors', () => {
   assert.deepEqual(TIERS.map((t) => [t.name, t.from]), [
-    ['Condemned Lobby', 0], ['Walk-up Offices', 10], ['Grand Hotel', 30], ['Sky Tower', 60],
-    ['Penthouse Suites', 100], ['Orbital Deck', 150], ['Spirit Realm', 200],
+    ['Condemned Lobby', 0], ['Walk-up Offices', 10], ['Grand Hotel', 25], ['Sky Tower', 45],
+    ['Penthouse Suites', 70], ['Orbital Deck', 100], ['Spirit Realm', 150],
   ]);
+});
+
+test('landing exactly on a zone\'s entry floor opens that zone; one floor short does not', () => {
+  for (const [i, t] of TIERS.entries()) {
+    assert.equal(tierForFloor(t.from), i, `${t.name} opens on floor ${t.from}`);
+    if (t.from > 0) assert.equal(tierForFloor(t.from - 1), i - 1, `floor ${t.from - 1} is still ${TIERS[i - 1].name}`);
+  }
+  assert.equal(TIERS[tierForFloor(150)].name, 'Spirit Realm');
+  assert.equal(TIERS[tierForFloor(149)].name, 'Orbital Deck');
+});
+
+test('a perfect song is worth 4 + 6 + 3 + 2 + 8 + 3 + 5 + 12 + 12 = 55', () => {
+  const parts = [FLOORS.artist, FLOORS.title, FLOORS.genre, FLOORS.country, FLOORS.album, FLOORS.decade, FLOORS.yearExact - FLOORS.decade, FLOORS.connection, FLOORS.connection];
+  assert.equal(parts.reduce((a, b) => a + b, 0), 55);
 });
 
 test('outcome 1: artist plus title earns 10 floors', () => {
@@ -93,34 +107,34 @@ test('outcome 1: artist plus title earns 10 floors', () => {
   assert.equal(TIERS[tierForFloor(10)].name, 'Walk-up Offices');
 });
 
-test('outcome 2: five perfect songs earn 225 floors', () => {
+test('outcome 2: five perfect songs earn 275 floors', () => {
   const ride = ALL.filter(M.canBePerfect).slice(0, 5);
   let total = 0;
   for (const s of ride) {
     const r = newRound(s);
     for (const text of perfectAnswers(r)) guess(r, text);
-    assert.equal(r.floors, 45, `${s.id}: a perfect song is 45 floors`);
+    assert.equal(r.floors, 55, `${s.id}: a perfect song is 55 floors`);
     assert.ok(M.roundComplete(r), `${s.id}: and the song ends early`);
     total += r.floors;
   }
-  assert.equal(total, 225);
+  assert.equal(total, 275);
 });
 
-test('outcome 3: 45 + 45 + 45 + 36 + 36 = 207 reaches the Spirit Realm', () => {
+test('outcome 3: 55 + 55 + 55 + 43 + 43 = 251 reaches the Spirit Realm', () => {
   const ride = ALL.filter(M.canBePerfect).slice(10, 15);
   const scores = ride.map((s, i) => {
     const r = newRound(s);
     let answers = perfectAnswers(r);
-    // The last two songs: miss one connection (36 floors)
+    // The last two songs: miss one connection (43 floors)
     if (i >= 3) answers = answers.filter((a) => a !== r.slots.find((slot) => slot.cat === 'link').answers[0]);
     for (const text of answers) guess(r, text);
     return r.floors;
   });
-  assert.deepEqual(scores, [45, 45, 45, 36, 36]);
+  assert.deepEqual(scores, [55, 55, 55, 43, 43]);
   const total = scores.reduce((a, b) => a + b, 0);
-  assert.equal(total, 207);
+  assert.equal(total, 251);
   assert.equal(TIERS[tierForFloor(total)].name, 'Spirit Realm', 'by score alone');
-  assert.equal(TIERS[tierForFloor(199)].name, 'Orbital Deck');
+  assert.equal(TIERS[tierForFloor(149)].name, 'Orbital Deck');
 });
 
 // ---------- guesses ----------
@@ -167,16 +181,17 @@ test('decades: "the 90s", "1990s", "nineties"', () => {
   assert.equal(M.parseDecade('Nineteen'), null);
 });
 
-test('the year pays its best award once: decade 3, then the exact year 3 more', () => {
+test('the year pays its best award once: decade 3, then the exact year 5 more', () => {
   const r = newRound('blinding-lights'); // 2019
   const decade = guess(r, 'the 2010s');
   assert.equal(decade.gained, FLOORS.decade);
   assert.equal(r.yearUsed, false, 'a decade guess leaves the exact-year try');
   assert.ok(guess(r, '2010s').decadeAlreadyUsed, 'one decade guess per song');
   const year = guess(r, '2019');
-  assert.equal(year.gained, FLOORS.yearExact - FLOORS.decade, '3 more for the exact year');
+  assert.equal(year.gained, 5, '5 more for the exact year');
+  assert.equal(year.gained, FLOORS.yearExact - FLOORS.decade);
   assert.equal(r.yearCredit, FLOORS.yearExact);
-  assert.equal(r.floors, 6);
+  assert.equal(r.floors, 8, 'decade 3 + 5 = 8 in all');
 });
 
 test('the same best-award rule covers a near-miss year', () => {
@@ -188,27 +203,27 @@ test('the same best-award rule covers a near-miss year', () => {
   assert.equal(guess(r2, '2010s').gained, 3);
   assert.equal(guess(r2, '2020').gained, 0, 'a near miss after the decade adds nothing');
   const r3 = newRound('blinding-lights');
-  assert.equal(guess(r3, '2019').gained, 6);
+  assert.equal(guess(r3, '2019').gained, 8);
   assert.equal(guess(r3, '2010s').gained, 0, 'the decade after the exact year adds nothing');
   const r4 = newRound('blinding-lights');
   assert.equal(guess(r4, 'the 2000s').gained, 0, 'a wrong decade');
   assert.ok(r4.decadeUsed);
-  assert.equal(guess(r4, '2019').gained, 6, 'still leaves the full year');
+  assert.equal(guess(r4, '2019').gained, 8, 'still leaves the full year');
   const r5 = newRound('blinding-lights');
   assert.equal(guess(r5, '2017').gained, 3, 'two years off, but the right decade: 3');
   const r6 = newRound('blinding-lights');
   assert.equal(guess(r6, '2021').gained, 1, 'two years off in another decade: 1');
 });
 
-test('connections: the first two pay 9 each, the rest are recognised for 0', () => {
+test('connections: the first two pay 12 each, the rest are recognised for 0', () => {
   const s = {
     id: 'x', title: 'Song', artists: [{ name: 'Singer' }], year: 2015, genres: ['Pop'], album: 'Record', country: ['Canada'],
     credits: [{ name: 'Ann Writer', roles: ['writer'] }, { name: 'Bob Maker', roles: ['producer'] }, { name: 'Cy Third', roles: ['writer'] }],
   };
   const r = newRound(s);
-  assert.equal(M.maxFloors(s), 45);
-  assert.equal(guess(r, 'Ann Writer').gained, 9);
-  assert.equal(guess(r, 'Bob Maker').gained, 9);
+  assert.equal(M.maxFloors(s), 55);
+  assert.equal(guess(r, 'Ann Writer').gained, 12);
+  assert.equal(guess(r, 'Bob Maker').gained, 12);
   const third = guess(r, 'Cy Third');
   assert.equal(third.found.length, 1, 'the third connection is found');
   assert.equal(third.gained, 0, 'but earns nothing');
@@ -223,9 +238,9 @@ test('a person who wrote and produced it counts once', () => {
   assert.equal(links.length, 1);
   assert.deepEqual(links[0].roles, ['writer', 'producer']);
   const r = newRound(s);
-  assert.equal(guess(r, 'Max Martin').gained, 9);
+  assert.equal(guess(r, 'Max Martin').gained, 12);
   assert.ok(guess(r, 'Martin').already);
-  assert.equal(M.maxFloors(s), 36, 'one connection short of 45');
+  assert.equal(M.maxFloors(s), 43, 'one connection short of 55');
 });
 
 test('"Twilight" and "Breaking Dawn" are one soundtrack connection on It Will Rain', () => {
@@ -234,12 +249,12 @@ test('"Twilight" and "Breaking Dawn" are one soundtrack connection on It Will Ra
   assert.equal(film.length, 1, 'one film connection');
   const first = guess(r, 'Twilight');
   assert.equal(first.found.length, 1);
-  assert.equal(first.gained, 9);
+  assert.equal(first.gained, 12);
   const second = guess(r, 'Breaking Dawn');
   assert.equal(second.gained, 0);
   assert.ok(second.already, 'the same connection');
   assert.ok(!r.slots.some((slot) => slot.cat === 'album' && !slot.isLabel), 'the soundtrack is not also the album');
-  assert.equal(M.maxFloors(r.song), 45, 'a record label and a second connection make up the floors');
+  assert.equal(M.maxFloors(r.song), 55, 'a record label and a second connection make up the floors');
 });
 
 test('the album: a title track or a soundtrack gives way to the record label', () => {
@@ -316,7 +331,7 @@ test('featured artists are connections; stripped titles count', () => {
 test('a duo credited under one name ("Bloodshy & Avant") is one connection', () => {
   const r = newRound('toxic');
   const res = guess(r, 'Bloodshy & Avant');
-  assert.equal(res.gained, 9);
+  assert.equal(res.gained, 12);
 });
 
 // ---------- genres ----------
@@ -369,7 +384,7 @@ test('lists of names: every name that matches counts, no penalty for the rest', 
   const r = newRound('shake-it-off');
   const both = guess(r, 'Max Martin and Shellback');
   assert.equal(both.hits.length, 2);
-  assert.equal(both.gained, 18);
+  assert.equal(both.gained, 24);
   assert.equal(both.miss, false);
   const r2 = newRound('shake-it-off');
   const mixed = guess(r2, 'Max Martin & RedOne');
@@ -401,8 +416,8 @@ test('every song has the required fields', () => {
   }
 });
 
-test('the hand-made songs can each give all 45 floors', () => {
-  for (const s of SONGS) assert.equal(M.maxFloors(s), 45, `${s.id}: only ${M.maxFloors(s)} floors`);
+test('the hand-made songs can each give all 55 floors', () => {
+  for (const s of SONGS) assert.equal(M.maxFloors(s), 55, `${s.id}: only ${M.maxFloors(s)} floors`);
 });
 
 test('there are 1,000 chart hits, released 1980 or later', () => {
@@ -413,9 +428,9 @@ test('there are 1,000 chart hits, released 1980 or later', () => {
   }
 });
 
-test('audit: every song in a ride can give 45 genuinely earnable floors', () => {
+test('audit: every song in a ride can give 55 genuinely earnable floors', () => {
   const pool = ALL.filter((s) => !s.billboard || M.canBePerfect(s));
-  assert.ok(pool.length >= 900, `only ${pool.length} songs can give 45 floors`);
+  assert.ok(pool.length >= 900, `only ${pool.length} songs can give 55 floors`);
   for (const s of pool) {
     const slots = M.buildSlots(s);
     const has = (cat) => slots.some((slot) => slot.cat === cat && slot.answers && slot.answers.length);
@@ -428,7 +443,7 @@ test('audit: every song in a ride can give 45 genuinely earnable floors', () => 
     // Play it perfectly: every answer must really earn its floors.
     const r = newRound(s);
     for (const text of perfectAnswers(r)) guess(r, text);
-    assert.equal(r.floors, 45, `${s.id}: perfect play earned ${r.floors}`);
+    assert.equal(r.floors, 55, `${s.id}: perfect play earned ${r.floors}`);
   }
 });
 

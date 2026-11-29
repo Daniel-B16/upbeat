@@ -149,10 +149,10 @@ test('Daily swaps never repeat a track in the ride (or each other)', () => {
   }
 });
 
-test('Daily swaps come from songs worth 45 floors', () => {
+test('Daily swaps come from songs worth 55 floors', () => {
   for (const key of days(BIG, 30)) {
     for (let slot = 0; slot < CONFIG.rounds; slot++) {
-      for (const alt of Daily.swapOrder(key, POOL, slot)) assert.equal(M.maxFloors(alt), 45, alt.id);
+      for (const alt of Daily.swapOrder(key, POOL, slot)) assert.equal(M.maxFloors(alt), 55, alt.id);
     }
   }
 });

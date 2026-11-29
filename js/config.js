@@ -13,30 +13,30 @@ const CONFIG = {
 };
 
 // How many floors each fact is worth, per song. Each kind pays once.
-// A perfect song is 4 + 6 + 2 + 3 + 6 + 6 + 9 + 9 = 45 floors.
+// A perfect song is 4 + 6 + 3 + 2 + 8 + 3 + 5 + 12 + 12 = 55 floors.
 const FLOORS = {
   artist: 4,      // a main artist (naming one is enough)
   title: 6,       // the song's title
-  genre: 2,       // its genre; broad ones like "pop" count
-  country: 3,     // where the main artist is from (a band: where it formed)
+  genre: 3,       // its genre; broad ones like "pop" count
+  country: 2,     // where the main artist is from (a band: where it formed)
   decade: 3,      // the right decade ("the 2010s"), one try per song…
-  yearExact: 6,   // …or the exact year: 6 in all (one try per song)
+  yearExact: 8,   // …or the exact year: 8 in all, so 5 more after the decade (one try per song)
   yearOff2: 1,    // a year guess two off (one off, or the right decade, earns the decade's 3)
-  album: 6,       // the album; for singles and title tracks, the record label
-  connection: 9,  // a featured artist, writer, producer, sample, film/TV placement
+  album: 8,       // the album; for singles and title tracks, the record label
+  connection: 12, // a featured artist, writer, producer, sample, film/TV placement
                   // or the original performer of a cover: the first two pay
 };
 
 // The building gets nicer the higher you go.
-// `from` is the first floor of each zone.
+// `from` is the first floor of each zone (landing exactly on it counts).
 const TIERS = [
   { from: 0,   name: 'Condemned Lobby',  blurb: 'Flickering bulbs and rattling cables. Everyone starts here.' },
   { from: 10,  name: 'Walk-up Offices',  blurb: 'Beige walls and humming lights. You know your hits.' },
-  { from: 30,  name: 'Grand Hotel',      blurb: 'Red carpet and brass buttons. A true fan.' },
-  { from: 60,  name: 'Sky Tower',        blurb: 'Glass, chrome and clouds. You read the liner notes.' },
-  { from: 100, name: 'Penthouse Suites', blurb: 'Gold trim and city lights. Certified industry insider.' },
-  { from: 150, name: 'Orbital Deck',     blurb: 'You rode the elevator into space. Pop royalty.' },
-  { from: 200, name: 'Spirit Realm',     blurb: 'Past the stars, where every song lives forever. You have ascended.' },
+  { from: 25,  name: 'Grand Hotel',      blurb: 'Red carpet and brass buttons. A true fan.' },
+  { from: 45,  name: 'Sky Tower',        blurb: 'Glass, chrome and clouds. You read the liner notes.' },
+  { from: 70,  name: 'Penthouse Suites', blurb: 'Gold trim and city lights. Certified industry insider.' },
+  { from: 100, name: 'Orbital Deck',     blurb: 'You rode the elevator into space. Pop royalty.' },
+  { from: 150, name: 'Spirit Realm',     blurb: 'Past the stars, where every song lives forever. You have ascended.' },
 ];
 
 // Which zone (0–6) a floor belongs to.

@@ -47,7 +47,7 @@
     playing: false, // true while the clock is running
     inRide: false,  // true from Start until the final screen
     rideId: 0,      // changes when a ride starts or is abandoned, so stale timers do nothing
-    pool: [],       // the songs rides can use (worth all 45 floors)
+    pool: [],       // the songs rides can use (worth all 55 floors)
     rideSongs: new Set(), // ids of every song in this ride, spares included, so none repeats
     swapPool: [],   // Unlimited: where a swapped-in song comes from
     swapUsed: false, // one Swap song pass per ride
@@ -255,7 +255,7 @@
     state.dayNumber = Daily.dayNumber(state.dayKey);
     showScreen('loading');
     try {
-      // Only songs worth the full 45 floors go in rides (match.js).
+      // Only songs worth the full 55 floors go in rides (match.js).
       const pool = SONGS.filter((s) => !s.billboard || canBePerfect(s));
       const dailyOrder = Daily.songOrder(state.dayKey, pool, CONFIG.rounds);
       let candidates;

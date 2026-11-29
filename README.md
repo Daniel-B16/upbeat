@@ -8,27 +8,27 @@ A hit song plays for 30 seconds. Type anything you know about it (the artist, th
 |---|---|
 | Main artist | 4 |
 | Song title | 6 |
-| Broad genre ("pop" counts, and so does "dance-pop") | 2 |
-| Main artist's country (where a band formed; where a solo act comes from) | 3 |
-| Release decade or exact year (one try at each: "the 90s", "2019", or "year 1999" if it could be mistaken for a title) | 3 for the decade, 6 in all for the exact year |
-| Album, or the record label when the album shares the song's or artist's name (or was a soundtrack) | 6 |
-| Connections: a writer, producer, featured artist, sample, film/TV/game placement, or the original singer of a cover | 9 each for the first two |
+| Broad genre ("pop" counts, and so does "dance-pop") | 3 |
+| Main artist's country (where a band formed; where a solo act comes from) | 2 |
+| Release decade or exact year (one try at each: "the 90s", "2019", or "year 1999" if it could be mistaken for a title) | 3 for the decade, 8 in all for the exact year |
+| Album, or the record label when the album shares the song's or artist's name (or was a soundtrack), awarded once | 8 |
+| Connections: a writer, producer, featured artist, sample, film/TV/game placement, or the original singer of a cover | 12 each for the first two |
 
-The year pays its best award once: get the decade (3) and then the exact year, and you get 3 more. A near-miss year (one off) is worth the same as the decade, two off is worth 1. Someone who wrote *and* produced the song is one connection, and so is a film series ("Twilight" and "Breaking Dawn" are the same connection on *It Will Rain*). A third connection is recognised but earns nothing. A perfect song is worth 45 floors, five of them 225, and every song in a ride can give all 45.
+The year pays its best award once: get the decade (3) and then the exact year, and you get 5 more (8 in all). A near-miss year (one off) is worth the same as the decade, two off is worth 1. Someone who wrote *and* produced the song is one connection, and so is a film series ("Twilight" and "Breaking Dawn" are the same connection on *It Will Rain*). A third connection is recognised but earns nothing. A perfect song is worth 55 floors, five of them 275, and every song in a ride can give all 55.
 
 Your rider is male or female, both dressed as **The Record Shop Regular** (a faded walnut chore jacket worn open over a cream tee, dark washed jeans, light-soled sneakers, and headphones resting round the neck; hair and silhouette tell them apart): open **Settings** in the lobby footer and press **Change rider** to swap (it's remembered, and you see the change in the lobby behind the panel). When you arrive, the elevator doors open and they step out and lean on the wall; during a ride they're in the car with you, dancing whenever a song plays (more ways to customise them are planned).
 
-Misses cost nothing: keep guessing until the time runs out, or press **Close Doors** when you're done. Don't know a song at all? Each ride has one **Swap song** pass, usable while the song hasn't earned a floor: another song takes its place with a fresh 30 seconds and a fresh year guess, and everything else in the ride stays as it was. In the Daily ride, everyone who swaps the same song gets the same replacement (`Daily.swapOrder`); in Unlimited it's a random song you haven't had this ride. Stuck? **Need an idea?** points you at a kind of fact you haven't found. After each song, the recap shows every answer plus one interesting fact you missed. Five songs per ride, drawn from songs that can each give all 45 floors: 30 written by hand, plus the biggest hits from Billboard's year-end charts, mostly from 2000 to today, with only the most famous from the '80s and '90s.
+Misses cost nothing: keep guessing until the time runs out, or press **Close Doors** when you're done. Don't know a song at all? Each ride has one **Swap song** pass, usable while the song hasn't earned a floor: another song takes its place with a fresh 30 seconds and a fresh year guess, and everything else in the ride stays as it was. In the Daily ride, everyone who swaps the same song gets the same replacement (`Daily.swapOrder`); in Unlimited it's a random song you haven't had this ride. Stuck? **Need an idea?** points you at a kind of fact you haven't found. After each song, the recap shows every answer plus one interesting fact you missed. Five songs per ride, drawn from songs that can each give all 55 floors: 30 written by hand, plus the biggest hits from Billboard's year-end charts, mostly from 2000 to today, with only the most famous from the '80s and '90s.
 
 | Zone | Starts at floor |
 |---|---|
 | Condemned Lobby | 0 |
 | Walk-up Offices | 10 |
-| Grand Hotel | 30 |
-| Sky Tower | 60 |
-| Penthouse Suites | 100 |
-| Orbital Deck | 150 |
-| Spirit Realm | 200 |
+| Grand Hotel | 25 |
+| Sky Tower | 45 |
+| Penthouse Suites | 70 |
+| Orbital Deck | 100 |
+| Spirit Realm | 150 |
 
 ## Two ways to ride
 
@@ -91,7 +91,7 @@ Plain HTML, CSS and JavaScript. No frameworks and no build step, so every line y
 ## Good first changes to try
 
 - Make rounds shorter: in `js/config.js`, change `roundSeconds: 30` to `20`.
-- Make connections worth more: change `connection: 9` in `FLOORS` (and the 45 in the tests).
+- Make connections worth more: change `connection: 12` in `FLOORS` (and the 55 in the tests).
 - Add a song: copy one of the entries in `js/songs.js`, change the facts, then run the tests (below) to catch mistakes.
 - Restyle a zone: find `body[data-tier="2"]` in `css/style.css` and change its colours.
 

@@ -53,15 +53,16 @@ function createCompare(canvas) {
       offset += width + 3 + Math.floor(rand() * 6);
     }
   }
+  const Z = (zone) => TIERS[zone].from;   // the scenery follows the zones' floors (config.js)
   const clouds = Array.from({ length: 30 }, () => ({
-    floor: 61 + rand() * 37, x: rand() * 2 - 1, size: 7 + rand() * 12, speed: 0.4 + rand(),
+    floor: Z(3) + 1 + rand() * (Z(4) - Z(3) - 2), x: rand() * 2 - 1, size: 7 + rand() * 12, speed: 0.4 + rand(),
   }));
   const stars = Array.from({ length: 220 }, () => {
     const z = rand();
-    const floor = z < 0.15 ? 106 + rand() * 44 : z < 0.7 ? 150 + rand() * 50 : 200 + rand() * 160;
+    const floor = z < 0.15 ? Z(4) + 6 + rand() * (Z(5) - Z(4) - 6) : z < 0.7 ? Z(5) + rand() * (Z(6) - Z(5)) : Z(6) + rand() * 160;
     return { floor, x: rand() * W, phase: rand() * 6 };
   });
-  const auroras = [[212, '#3fcf9f', 0.7], [228, '#7affd4', -0.5], [248, '#e07ac8', 0.4], [275, '#3fcf9f', -0.6]];
+  const auroras = [[Z(6) + 12, '#3fcf9f', 0.7], [Z(6) + 28, '#7affd4', -0.5], [Z(6) + 48, '#e07ac8', 0.4], [Z(6) + 75, '#3fcf9f', -0.6]];
 
   // ---------- helpers ----------
   function rect(x, y, w, h, color) {
@@ -118,17 +119,17 @@ function createCompare(canvas) {
       const y = yOf(s.floor);
       if (!visible(y, 0)) continue;
       const on = Math.sin(time * 2.5 + s.phase) > -0.3;
-      const dim = s.floor < 150;
-      if (on) rect(s.x, y, 1, 1, dim ? '#9fb0e0' : s.floor >= 200 ? '#e8d8ff' : '#ffffff');
+      const dim = s.floor < Z(5);
+      if (on) rect(s.x, y, 1, 1, dim ? '#9fb0e0' : s.floor >= Z(6) ? '#e8d8ff' : '#ffffff');
     }
 
     // 3. The sun among the skyscraper tops, the moon above the clouds
-    const sunY = yOf(46);
+    const sunY = yOf((Z(2) + Z(3)) / 2);
     if (visible(sunY)) {
       disc(MID + 78 * spread, sunY, 8, '#ffe9a0');
       disc(MID + 78 * spread, sunY, 6, '#fff6c8');
     }
-    const moonY = yOf(128);
+    const moonY = yOf(Z(4) + 0.55 * (Z(5) - Z(4)));
     if (visible(moonY)) {
       disc(MID - 76 * spread, moonY, 6, '#f4f0d8');
       rect(MID - 78 * spread, moonY - 2, 2, 2, '#d8d2b8');
@@ -136,7 +137,7 @@ function createCompare(canvas) {
     }
 
     // 4. Earth's curved horizon where space begins
-    const earthY = yOf(150);
+    const earthY = yOf(Z(5));
     if (visible(earthY, 40)) {
       for (let x = 0; x < W; x++) {
         const dx = (x - MID) / W;
@@ -154,7 +155,7 @@ function createCompare(canvas) {
       for (let x = 0; x < W; x++) rect(x, base + 4 * Math.sin(x * 0.05 + time * speed) + 2 * Math.sin(x * 0.13 - time), 1, 2, color);
     }
     ctx.globalAlpha = 1;
-    for (const [floor, side] of [[218, -1], [242, 1], [268, -1]]) {
+    for (const [floor, side] of [[Z(6) + 18, -1], [Z(6) + 42, 1], [Z(6) + 68, -1]]) {
       const y = yOf(floor) + Math.round(Math.sin(time + floor));
       if (!visible(y)) continue;
       const x = MID + side * 80 * spread;
@@ -176,7 +177,7 @@ function createCompare(canvas) {
       disc(x + s, y + 1, Math.max(2, s - 1), '#f0f8ff');
       rect(x - s * 2, y + s - 1, s * 4, 2, '#dfeef8');
     }
-    const seaY = yOf(100);
+    const seaY = yOf(Z(4));
     if (visible(seaY, 30)) {
       for (let x = -6; x < W + 6; x += 9) {
         const bump = 4 + ((x * 7) % 4);
