@@ -49,12 +49,17 @@ const AVATAR_KINDS = Object.keys(AVATAR_LOOKS);
  *   foot  – the row just below their shoes
  *   h     – how tall they are, in pixels
  *   pose  – 'stand', 'walk', 'lean' (on a wall to their left) or 'vibe'
+ *   facing – 'front' (the default), or 'left' / 'right' for a side view: they walk
+ *            with a proper stride and lean straight back against a wall behind them
+ *   phase – side-view walk only: where we are in the stride, in radians (one full
+ *           turn = two steps); it follows t when it isn't given
  *   t     – seconds, for blinking and the walk cycle
  *   beat  – for 'vibe': where we are in the beat, 0–1 (0 = on the beat)
  *   bar   – for 'vibe': which beat it is, so moves can alternate
  */
-function drawAvatar(rect, { kind = 'male', x, foot, h, pose = 'stand', t = 0, beat = 0, bar = 0 }) {
+function drawAvatar(rect, { kind = 'male', x, foot, h, pose = 'stand', t = 0, beat = 0, bar = 0, facing = 'front', phase }) {
   const L = AVATAR_LOOKS[kind] || AVATAR_LOOKS.male;
+  if (facing === 'left' || facing === 'right') return drawSide(rect, L, { x, foot, h, pose, t, phase, dir: facing === 'left' ? -1 : 1 });
   const parts = [];   // everything drawn, in order: the outline goes under all of it
   const R = (px, py, w, hh, c) => { if (w > 0 && hh > 0) parts.push([px, py, w, hh, c]); };
 
@@ -242,6 +247,154 @@ function drawAvatar(rect, { kind = 'male', x, foot, h, pose = 'stand', t = 0, be
   for (const [px, py, w, hh, c] of parts) rect(px, py, w, hh, c);
 }
 
+// ---- the side view -------------------------------------------------------------------
+// Everything is worked out facing right (u grows toward the front), then flipped for 'left'.
+function sideShape(h) {
+  const headH = Math.max(3, Math.round(h * 0.27));
+  const torsoH = Math.max(3, Math.round(h * 0.33));
+  const legH = Math.max(2, h - headH - torsoH);
+  const bodyW = 2 * Math.max(1, Math.round(h * 0.12)) + 1;
+  const D = Math.max(3, Math.round(bodyW * 0.62));          // how deep the body is, front to back
+  return { headH, torsoH, legH, bodyW, D, tb: -Math.floor(D / 2) };
+}
+// How far their back reaches behind the middle column (so a wall can be touched exactly).
+function avatarBackReach(h) {
+  return -sideShape(h).tb;
+}
+
+// How far the body moves in one full walking cycle (two steps), so feet don't slide.
+function avatarStride(h) {
+  const { legH } = sideShape(h);
+  return 4 * Math.max(1, Math.round((legH - Math.max(1, Math.round(h / 18))) * 0.34));
+}
+
+function drawSide(rect, L, { x, foot, h, pose, t, phase, dir }) {
+  const parts = [];
+  // u: how far in front of the middle column (back is negative), w: width
+  const R = (u, py, w, hh, c) => { if (w > 0 && hh > 0) parts.push([dir > 0 ? x + u : x - u - w, py, w, hh, c]); };
+  const { headH, torsoH, D, tb } = sideShape(h);
+  let legH = sideShape(h).legH;
+  const headW = 2 * Math.max(1, Math.round(h * 0.12)) + 1;
+  const legW = Math.max(1, Math.round(headW * 0.35) - (L.hairStyle === 'long' && headW >= 9 ? 1 : 0));
+  const armW = Math.max(1, Math.round(h / 22));
+  const shoeH = Math.max(1, Math.round(h / 18));
+  const big = h >= 20;
+  const lean = pose === 'lean';
+  const walk = pose === 'walk';
+
+  // The stride: legs swing about the hip, the body dips a pixel as the legs spread.
+  const A = Math.max(1, Math.round((legH - shoeH) * 0.34));           // how far a foot swings
+  const ph = phase !== undefined ? phase : t * Math.PI * 2;
+  const swing = (p) => (walk ? Math.round(A * Math.sin(p)) : 0);
+  const liftOf = (p) => (walk && Math.cos(p) > 0 ? Math.round(Math.max(1, legH * 0.16) * Math.cos(p)) : 0);
+  const dip = walk && big && Math.abs(Math.sin(ph)) > 0.82 ? 1 : 0;
+  legH -= dip;
+  let headY = 0;
+  let tap = 0;
+  if (lean) {
+    if (t % 5 < 1.2 && Math.floor(t * 3) % 2) tap = 1;                 // tapping a foot
+    if (t % 7 > 6.2) headY = 1;                                        // a little nod now and then
+  }
+
+  const hipY = foot - legH;
+  const torsoY = hipY - torsoH;
+  const lu = tb + Math.floor((D - legW) / 2);                          // where the legs hang from
+  const kneeY = hipY + Math.floor((legH - shoeH) / 2);
+  const leg = (o, lift, shade) => {
+    const c = shade ? L.legsShade : L.legs;
+    R(lu + Math.round(o / 2), hipY, legW, kneeY - hipY, c);                          // thigh
+    const sh = lu + o - (lift > 0 ? 1 : 0);                                           // shin: knee bends when lifted
+    R(sh, kneeY, legW, Math.max(1, foot - shoeH - lift - kneeY), c);
+    const sy = foot - shoeH - lift;                                                   // sneaker, toe forward
+    if (shoeH > 1) { R(sh, sy, legW + 2, shoeH - 1, L.shoes); R(sh, sy + shoeH - 1, legW + 2, 1, L.sole); }
+    else R(sh, sy, legW + 2, 1, L.sole);
+  };
+
+  // ---- the far arm and leg, behind the body ----
+  const armLen = torsoH + Math.max(0, Math.round(h * 0.04));
+  const handH = Math.max(1, Math.round(h / 20));
+  const armA = Math.max(1, A);
+  const au = tb + Math.floor((D - armW) / 2);
+  const arm = (s, c) => {                                                // a hanging arm swung s pixels forward
+    const upper = Math.max(1, Math.round((armLen - handH) / 2));
+    R(au + Math.round(s / 2), torsoY + 1, armW, upper, c);
+    R(au + s, torsoY + 1 + upper, armW, armLen - handH - 1 - upper, c);
+    R(au + s, torsoY + armLen - handH, armW, handH, L.skin);
+  };
+  if (lean) {
+    leg(0, 0, true);                                                      // far foot planted under them
+  } else {
+    leg(swing(ph + Math.PI), liftOf(ph + Math.PI), true);
+    if (walk) arm(Math.round(armA * Math.sin(ph)), L.top);          // far arm swings with the near leg
+  }
+
+  // ---- hair behind the head, then the torso ----
+  const hb = lean ? tb : tb - Math.floor((headW - D) / 2) + (walk && big ? 1 : 0);   // head sits over the shoulders, a touch forward
+  const hy = torsoY - headH + headY + (dip && big ? 0 : 0);
+  if (L.hairStyle === 'long') {
+    const fall = Math.max(1, Math.round(headH * 0.6));
+    const out = lean ? 0 : 1;                                          // leaning, the hair rests on the wall instead of through it
+    R(hb - out, hy + 1, Math.ceil(headW * 0.6) + out, headH - 1 + fall, L.hair);
+  }
+  R(tb, torsoY, D, torsoH, L.tee);
+  const front = D >= 4 ? 1 : 0;                                          // a strip of cream tee down the front
+  const jackH = L.hairStyle === 'long' && big ? torsoH - 1 : torsoH;
+  R(tb, torsoY, D - front, jackH, L.top);
+  R(tb, torsoY, 1, jackH, L.topShade);                                  // shading on the back
+  if (big) R(tb, torsoY + jackH - 1, D - front, 1, L.topShade);          // a flat, boxy hem
+  if (big && torsoH >= 9) R(tb + 1, torsoY + jackH - 4, Math.max(1, D - 3), 2, L.topShade);   // the pocket
+  // the headphones: the near ear cup resting at the collar
+  const cupW = headW >= 11 ? 2 : 1;
+  const cupH = headW >= 5 ? Math.max(2, Math.round(torsoH * 0.3)) : 1;
+  R(tb + D - front - cupW - (D >= 6 ? 1 : 0), torsoY, cupW, cupH, L.cups);
+  if (cupW >= 2 && cupH >= 2) R(tb + D - front - cupW - (D >= 6 ? 1 : 0), torsoY, 1, 1, L.cupsHi);
+
+  // ---- the near leg and arm ----
+  if (lean) {
+    const ahead = Math.max(2, Math.round(legW * 1.5));                    // the near foot a little in front, crossed over
+    leg(ahead, tap, false);
+    // arms folded across the chest: the upper arm hangs, the forearm crosses to the front
+    const upper = Math.max(1, Math.round(torsoH * 0.4));
+    R(au, torsoY + 1, armW, upper, L.top);
+    const fy = torsoY + 1 + Math.max(0, upper - 1);
+    R(au, fy, D - (au - tb) + 1, Math.max(1, Math.round(torsoH * 0.22)), L.topShade);
+    R(tb + D, fy, 1, Math.max(1, Math.round(torsoH * 0.22)), L.skin);   // the hand
+  } else {
+    leg(swing(ph), liftOf(ph), false);
+  }
+
+  // ---- head ----
+  R(hb, hy, headW, headH, L.skin);
+  R(hb, hy + headH - 1, headW, 1, L.skinShade);                       // chin shadow
+  const hairH = Math.max(1, Math.round(headH * 0.32));
+  R(hb, hy, headW, hairH, L.hair);
+  const backHair = Math.max(1, Math.round(headW * 0.45));
+  R(hb, hy, backHair, Math.max(hairH, Math.round(headH * 0.62)), L.hair);   // hair over the back of the head and ear
+  if (L.hairStyle === 'short') {
+    if (big) R(hb + headW - 3, hy - 1, 3, 1, L.hair);                    // a little quiff
+  } else if (big) {
+    R(hb + headW - 2, hy + hairH, 2, 1, L.hair);                         // a side fringe
+  }
+  if (headW >= 5) {                                                   // one tall dot eye, and no mouth
+    const ey = hy + Math.max(hairH + 1, Math.round(headH * 0.55));
+    const blink = t % 4 > 3.85;
+    const tall = headH >= 8 ? 2 : 1;
+    R(hb + headW - 2, ey + (blink ? tall - 1 : 0), 1, blink ? 1 : tall, L.eyes);
+    if (big) R(hb + headW, ey + 1, 1, 1, L.skin);                      // the tip of a nose
+  }
+  // the near arm, over the body
+  if (!lean) arm(-Math.round(armA * Math.sin(ph)), L.topShade);
+
+  // ---- onto the canvas: a thin dark edge, then every part in order ----
+  if (L.outline) {
+    for (const [px, py, w, hh] of parts) {
+      const bottom = Math.min(py + hh + 1, foot);
+      if (bottom > py - 1) rect(px - 1, py - 1, w + 2, bottom - (py - 1), L.outline);
+    }
+  }
+  for (const [px, py, w, hh, c] of parts) rect(px, py, w, hh, c);
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { AVATAR_LOOKS, AVATAR_KINDS, drawAvatar };
+  module.exports = { AVATAR_LOOKS, AVATAR_KINDS, drawAvatar, avatarBackReach, avatarStride };
 }

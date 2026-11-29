@@ -4,7 +4,7 @@
  * Run them with:   node tests/avatar.test.js
  */
 const assert = require('node:assert/strict');
-const { AVATAR_LOOKS, AVATAR_KINDS, drawAvatar } = require('../js/avatar.js');
+const { AVATAR_LOOKS, AVATAR_KINDS, drawAvatar, avatarBackReach, avatarStride } = require('../js/avatar.js');
 
 let passed = 0;
 let failed = 0;
@@ -107,6 +107,39 @@ test('in the lobby, they stand on the floor and are as tall as asked', () => {
       }
     }
   }
+});
+
+test('side view: facing left puts the eye and nose on the left, and a lean touches the wall behind exactly', () => {
+  for (const kind of AVATAR_KINDS) {
+    for (const h of [20, 24, 28, 32, 40]) {
+      const left = draw({ kind, x: 60, foot: 100, h, facing: 'left', pose: 'walk', phase: 0.3 });
+      const right = draw({ kind, x: 60, foot: 100, h, facing: 'right', pose: 'walk', phase: 0.3 });
+      const eyes = (rs) => rs.filter((r) => r.color === AVATAR_LOOKS[kind].eyes);
+      assert.ok(eyes(left).every((e) => e.x < 60) && eyes(right).every((e) => e.x >= 60), `${kind} ${h}: eye on the facing side`);
+      assert.equal(eyes(left).length, 1, 'one eye in profile');
+      // leaning, facing left: nothing sticks out behind the back (to the right) past the wall
+      const lean = draw({ kind, x: 60, foot: 100, h, facing: 'left', pose: 'lean', t: 2 });
+      const back = Math.max(...lean.filter((r) => r.color !== AVATAR_LOOKS[kind].outline).map((r) => r.x + r.w));
+      assert.equal(back, 60 + avatarBackReach(h), `${kind} ${h}: back just touches the wall`);
+    }
+  }
+});
+
+test('side view: the leaning rider stands straight (head over hips) and the walk keeps feet on the floor', () => {
+  for (const h of [24, 32, 40]) {
+    const lean = draw({ x: 60, foot: 100, h, facing: 'left', pose: 'lean', t: 2 });
+    const skin = lean.filter((r) => r.color === AVATAR_LOOKS.male.skin);
+    const head = skin.sort((a, b) => a.y - b.y)[0];
+    const jeans = lean.filter((r) => r.color === AVATAR_LOOKS.male.legsShade || r.color === AVATAR_LOOKS.male.legs);
+    const hipMid = jeans.reduce((a, r) => a + r.x + r.w / 2, 0) / jeans.length;
+    assert.ok(Math.abs(head.x + head.w / 2 - hipMid) <= Math.ceil(h / 10), `${h}: head over the hips`);
+    for (let i = 0; i < 16; i++) {
+      const rs = draw({ x: 60, foot: 100, h, facing: 'left', pose: 'walk', phase: (i / 16) * Math.PI * 2 });
+      assert.ok(Math.max(...rs.map((r) => r.y + r.h)) <= 100, 'nothing below the floor');
+      assert.ok(Math.min(...rs.map((r) => r.y)) >= 100 - h - 2, 'within their height');
+    }
+  }
+  assert.ok(avatarStride(32) >= 4);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);
