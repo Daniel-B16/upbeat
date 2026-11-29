@@ -35,7 +35,7 @@ const LOBBY_DOORS = { afterDing: 0.45, slide: 0.7 };
 
 // Your rider getting out of the lift, in seconds after the doors are open:
 // a moment inside, a step forward, then a walk over to the wall.
-const RIDER_OUT = { wait: 0.45, step: 0.35, turn: 0.18, speed: 16 /* pixels a second */ };
+const RIDER_OUT = { wait: 0.45, step: 0.35, turn: 0.18, quarter: 0.5, front: 0.5, settle: 1.0, speed: 16 /* pixels a second */ };
 
 // How dark the carpet gets (0 to 1) behind the page's buttons (see quietCarpet).
 const QUIET_CARPET = 0.68;
@@ -908,11 +908,11 @@ function createLobby(canvas, { onSound } = {}) {
     const h = Math.round(doorH * 0.72);
     const insideY = floorY - 2;            // standing on the car's floor
     const outY = floorY + 1;               // a step forward, onto the lobby floor
-    // They lean straight back against the elevator's frame, so their back just touches it.
-    const wallX = cx - doorW / 2 - 3 - avatarBackReach(h);
+    // They end up facing us, upright, shoulder just touching the elevator's frame.
+    const wallX = cx - doorW / 2 - 3 - avatarFrontReach(h);
     const t = riderT;
-    const lean = { h, x: wallX, foot: outY, pose: 'lean', facing: 'left', inside: false };
-    if (riderDone) return lean;
+    const leaning = (settle) => ({ h, x: wallX, foot: outY, pose: 'lean', settle, inside: false });
+    if (riderDone) return leaning(1);
     if (t < RIDER_OUT.wait) return { h, x: cx, foot: insideY, pose: 'stand', inside: true };
     const stepT = t - RIDER_OUT.wait;
     if (stepT < RIDER_OUT.step) {      // a step forward out of the car, facing us
@@ -924,15 +924,26 @@ function createLobby(canvas, { onSound } = {}) {
     const dist = cx - wallX;
     const stride = avatarStride(h);
     const cycles = Math.max(1, Math.round(dist / stride));
-    const walked = (turnT - RIDER_OUT.turn) * RIDER_OUT.speed;
-    if (walked >= dist) { riderDone = true; return lean; }
-    return { h, x: Math.round(cx - walked), foot: outY, pose: 'walk', facing: 'left', phase: (walked / dist) * cycles * Math.PI * 2, inside: false };
+    const walkT = turnT - RIDER_OUT.turn;
+    const walked = walkT * RIDER_OUT.speed;
+    if (walked < dist) {
+      return { h, x: Math.round(cx - walked), foot: outY, pose: 'walk', facing: 'left', phase: (walked / dist) * cycles * Math.PI * 2, inside: false };
+    }
+    // At the wall they turn back round to face us, slowly (a three-quarter turn, then front), and lean.
+    const arrived = walkT - dist / RIDER_OUT.speed;
+    const at = { h, x: wallX, foot: outY, pose: 'stand', inside: false };
+    if (arrived < RIDER_OUT.quarter) return { ...at, facing: 'left', quarter: true };
+    const settleT = arrived - RIDER_OUT.quarter;
+    if (settleT < RIDER_OUT.front) return at;
+    const k = (settleT - RIDER_OUT.front) / RIDER_OUT.settle;
+    if (k >= 1) { riderDone = true; return leaning(1); }
+    return leaning(k);
   }
   // How much room to leave beside the elevator for them to lean.
   const riderRoom = (doorH) => Math.round(doorH * 0.72 * 0.45) + 2;
 
   function drawRider(place) {
-    drawAvatar(rect, { kind: riderKind, x: place.x, foot: place.foot, h: place.h, pose: place.pose, facing: place.facing, phase: place.phase, t: time });
+    drawAvatar(rect, { kind: riderKind, x: place.x, foot: place.foot, h: place.h, pose: place.pose, facing: place.facing, phase: place.phase, quarter: place.quarter, settle: place.settle, t: time });
   }
 
   // Where the elevator stands, in game pixels: its middle, the floor line, and the doors' size.

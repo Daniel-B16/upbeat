@@ -51,15 +51,17 @@ const AVATAR_KINDS = Object.keys(AVATAR_LOOKS);
  *   pose  – 'stand', 'walk', 'lean' (on a wall to their left) or 'vibe'
  *   facing – 'front' (the default), or 'left' / 'right' for a side view: they walk
  *            with a proper stride and lean straight back against a wall behind them
+ *   quarter – side view only: a three-quarter turn, on the way round to face front
+ *   settle – 'lean' only: 0 = just arrived at the wall, 1 = fully relaxed against it
  *   phase – side-view walk only: where we are in the stride, in radians (one full
  *           turn = two steps); it follows t when it isn't given
  *   t     – seconds, for blinking and the walk cycle
  *   beat  – for 'vibe': where we are in the beat, 0–1 (0 = on the beat)
  *   bar   – for 'vibe': which beat it is, so moves can alternate
  */
-function drawAvatar(rect, { kind = 'male', x, foot, h, pose = 'stand', t = 0, beat = 0, bar = 0, facing = 'front', phase }) {
+function drawAvatar(rect, { kind = 'male', x, foot, h, pose = 'stand', t = 0, beat = 0, bar = 0, facing = 'front', phase, quarter = false, settle = 1 }) {
   const L = AVATAR_LOOKS[kind] || AVATAR_LOOKS.male;
-  if (facing === 'left' || facing === 'right') return drawSide(rect, L, { x, foot, h, pose, t, phase, dir: facing === 'left' ? -1 : 1 });
+  if (facing === 'left' || facing === 'right') return drawSide(rect, L, { x, foot, h, pose, t, phase, quarter, dir: facing === 'left' ? -1 : 1 });
   const parts = [];   // everything drawn, in order: the outline goes under all of it
   const R = (px, py, w, hh, c) => { if (w > 0 && hh > 0) parts.push([px, py, w, hh, c]); };
 
@@ -94,14 +96,14 @@ function drawAvatar(rect, { kind = 'male', x, foot, h, pose = 'stand', t = 0, be
     armL = step ? 'swing' : 'down';
     armR = step ? 'down' : 'swing';
   } else if (pose === 'lean') {
-    const tilt = Math.max(1, Math.round(h * 0.06));
-    footX = tilt;
-    bodyX = -tilt;
-    crossed = true;
-    armL = 'folded';
-    armR = 'folded';
-    if (t % 5 < 1.2 && Math.floor(t * 6) % 2) liftR = 1;          // tapping a foot
-    if (t % 7 > 6) headY = 1;                                     // a little nod now and then
+    // Facing us, standing tall, shoulder to the wall: they relax into it (settle 0 → 1):
+    // knees ease, the arms fold, the head dips and comes back up. No tilt, so the legs stay natural.
+    const k = Math.max(0, Math.min(1, settle));
+    bend = k > 0.35 ? 1 : 0;
+    if (k > 0.55) { armL = 'folded'; armR = 'folded'; crossed = false; }
+    if (k > 0.35 && k < 0.8) headY = 1;
+    if (k >= 1 && t % 5 < 1.2 && Math.floor(t * 6) % 2) liftR = 1;   // tapping a foot
+    if (k >= 1 && t % 7 > 6) headY = 1;                                // a little nod now and then
   } else if (pose === 'vibe') {
     const onBeat = beat < 0.35;
     bend = onBeat ? 1 : 0;                                        // bouncing at the knees
@@ -249,17 +251,23 @@ function drawAvatar(rect, { kind = 'male', x, foot, h, pose = 'stand', t = 0, be
 
 // ---- the side view -------------------------------------------------------------------
 // Everything is worked out facing right (u grows toward the front), then flipped for 'left'.
-function sideShape(h) {
+function sideShape(h, quarter) {
   const headH = Math.max(3, Math.round(h * 0.27));
   const torsoH = Math.max(3, Math.round(h * 0.33));
   const legH = Math.max(2, h - headH - torsoH);
   const bodyW = 2 * Math.max(1, Math.round(h * 0.12)) + 1;
-  const D = Math.max(3, Math.round(bodyW * 0.62));          // how deep the body is, front to back
+  const D = Math.max(3, Math.round(bodyW * (quarter ? 0.84 : 0.62)));          // how deep the body is, front to back
   return { headH, torsoH, legH, bodyW, D, tb: -Math.floor(D / 2) };
 }
 // How far their back reaches behind the middle column (so a wall can be touched exactly).
 function avatarBackReach(h) {
   return -sideShape(h).tb;
+}
+
+// Facing us, how far their right side (arm and its outline) reaches from the middle column.
+function avatarFrontReach(h) {
+  const bodyW = 2 * Math.max(1, Math.round(h * 0.12)) + 1;
+  return Math.floor(bodyW / 2) + 1 + Math.max(1, Math.round(h / 22)) + 1;
 }
 
 // How far the body moves in one full walking cycle (two steps), so feet don't slide.
@@ -268,11 +276,11 @@ function avatarStride(h) {
   return 4 * Math.max(1, Math.round((legH - Math.max(1, Math.round(h / 18))) * 0.34));
 }
 
-function drawSide(rect, L, { x, foot, h, pose, t, phase, dir }) {
+function drawSide(rect, L, { x, foot, h, pose, t, phase, quarter, dir }) {
   const parts = [];
   // u: how far in front of the middle column (back is negative), w: width
   const R = (u, py, w, hh, c) => { if (w > 0 && hh > 0) parts.push([dir > 0 ? x + u : x - u - w, py, w, hh, c]); };
-  const { headH, torsoH, D, tb } = sideShape(h);
+  const { headH, torsoH, D, tb } = sideShape(h, quarter);
   let legH = sideShape(h).legH;
   const headW = 2 * Math.max(1, Math.round(h * 0.12)) + 1;
   const legW = Math.max(1, Math.round(headW * 0.35) - (L.hairStyle === 'long' && headW >= 9 ? 1 : 0));
@@ -337,7 +345,7 @@ function drawSide(rect, L, { x, foot, h, pose, t, phase, dir }) {
     R(hb - out, hy + 1, Math.ceil(headW * 0.6) + out, headH - 1 + fall, L.hair);
   }
   R(tb, torsoY, D, torsoH, L.tee);
-  const front = D >= 4 ? 1 : 0;                                          // a strip of cream tee down the front
+  const front = D >= 5 && quarter ? 2 : D >= 4 ? 1 : 0;                                          // a strip of cream tee down the front
   const jackH = L.hairStyle === 'long' && big ? torsoH - 1 : torsoH;
   R(tb, torsoY, D - front, jackH, L.top);
   R(tb, torsoY, 1, jackH, L.topShade);                                  // shading on the back
@@ -379,8 +387,11 @@ function drawSide(rect, L, { x, foot, h, pose, t, phase, dir }) {
     const ey = hy + Math.max(hairH + 1, Math.round(headH * 0.55));
     const blink = t % 4 > 3.85;
     const tall = headH >= 8 ? 2 : 1;
-    R(hb + headW - 2, ey + (blink ? tall - 1 : 0), 1, blink ? 1 : tall, L.eyes);
-    if (big) R(hb + headW, ey + 1, 1, 1, L.skin);                      // the tip of a nose
+    const eyeH = blink ? 1 : tall;
+    const eyeY = ey + (blink ? tall - 1 : 0);
+    R(hb + headW - 2, eyeY, 1, eyeH, L.eyes);
+    if (quarter) R(hb + headW - (headW >= 7 ? 5 : 4), eyeY, 1, eyeH, L.eyes);   // the far eye comes into view
+    else if (big) R(hb + headW, ey + 1, 1, 1, L.skin);                           // the tip of a nose
   }
   // the near arm, over the body
   if (!lean) arm(-Math.round(armA * Math.sin(ph)), L.topShade);
@@ -396,5 +407,5 @@ function drawSide(rect, L, { x, foot, h, pose, t, phase, dir }) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { AVATAR_LOOKS, AVATAR_KINDS, drawAvatar, avatarBackReach, avatarStride };
+  module.exports = { AVATAR_LOOKS, AVATAR_KINDS, drawAvatar, avatarBackReach, avatarStride, avatarFrontReach };
 }
