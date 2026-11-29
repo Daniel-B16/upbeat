@@ -265,7 +265,7 @@ body[data-tier="0"] .indicator .num { animation: flicker 3s steps(1) infinite; }
   outline: none;
 }
 .guess-input:disabled { opacity: 0.6; }
-.shake { animation: shake 0.3s steps(6); }
+.shake { animation: shake 0.28s steps(1); }   /* a light shake when a guess matches nothing */
 
 .feedback { min-height: 3.6em; font-size: 10px; margin-bottom: 8px; }
 .feedback.good { color: var(--good); }
@@ -344,7 +344,7 @@ body[data-tier="0"] .indicator .num { animation: flicker 3s steps(1) infinite; }
 @keyframes blink { 50% { opacity: 0.2; } }
 @keyframes flicker { 0%, 92%, 96% { opacity: 1; } 94%, 98% { opacity: 0.3; } }
 @keyframes neon-fail { 0% { opacity: 1; } 70% { opacity: 0.15; } 72% { opacity: 1; } 75% { opacity: 0.15; } 76%, 100% { opacity: 1; } }
-@keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+@keyframes shake { 0%, 100% { transform: none; } 20% { transform: translateX(-3px); } 40% { transform: translateX(3px); } 60% { transform: translateX(-2px); } 80% { transform: translateX(2px); } }
 @keyframes flip { 0% { transform: scaleY(0.1); } 100% { transform: scaleY(1); } }
 @keyframes float-up { 0% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, -60px); } }
 @keyframes banner { 0% { opacity: 0; } 10%, 85% { opacity: 1; } 100% { opacity: 0; } }
@@ -764,3 +764,52 @@ body.in-lobby .btn-settings:focus-visible { outline: 4px solid var(--gold-hi); o
   .how-body h3 { font-size: 12px; }
   .how-example p:first-child { font-size: 14px; }
 }
+
+/* ---------- answer themes: each kind of answer borrows a zone's look ----------
+   Condemned Lobby: country · Walk-up Offices: genre, decade, a close year ·
+   Grand Hotel: artist · Sky Tower: song title · Penthouse: album, exact year ·
+   Orbital Deck: connections. Each also plays one small effect, in that zone's
+   mood, when the answer lands (the .pop class). */
+.found-list li[class*="th-"], .tile[class*="th-"] { position: relative; overflow: hidden; }
+.found-list li[class*="th-"]::after, .tile[class*="th-"]::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; }
+.found-list li[class*="th-"] > *, .tile[class*="th-"] > * { position: relative; z-index: 1; }
+
+/* Condemned Lobby: rusty amber, a flickering bulb */
+.found-list li.th-condemned, .tile.th-condemned { background: #b9783a; color: #1b0f06; border-color: #1b0f06; }
+.th-condemned.pop::after { background: #ffd08a; animation: th-flicker 0.7s steps(1); }
+@keyframes th-flicker { 0% { opacity: 0.9; } 12% { opacity: 0; } 24% { opacity: 0.7; } 36% { opacity: 0; } 52% { opacity: 0.45; } 64% { opacity: 0; } 80% { opacity: 0.25; } 100% { opacity: 0; } }
+
+/* Walk-up Offices: fluorescent mint, a tube that stutters on */
+.found-list li.th-offices, .tile.th-offices { background: #a7dccb; color: #10312a; border-color: #10312a; }
+.th-offices.pop::after { background: #f2fff9; animation: th-tube 0.6s steps(1); }
+@keyframes th-tube { 0% { opacity: 0.9; } 15% { opacity: 0; } 30% { opacity: 0.9; } 45% { opacity: 0.2; } 60% { opacity: 0.6; } 100% { opacity: 0; } }
+
+/* Grand Hotel: velvet red and gold, a brass glint sweeping across */
+.found-list li.th-grand, .tile.th-grand { background: #a42a3c; color: #ffe7a8; border-color: #3a0a12; }
+.th-grand.pop::after { background: linear-gradient(105deg, transparent 35%, rgba(255, 224, 140, 0.85) 50%, transparent 65%); animation: th-glint 0.8s steps(8); }
+@keyframes th-glint { 0% { opacity: 1; transform: translateX(-100%); } 100% { opacity: 1; transform: translateX(100%); } }
+
+/* Sky Tower: pale sky blue, a cloud drifting past */
+.found-list li.th-sky, .tile.th-sky { background: #8fd0f4; color: #0b2a44; border-color: #0b2a44; }
+.th-sky.pop::after {
+  background: radial-gradient(ellipse 22px 8px at 50% 50%, rgba(255, 255, 255, 0.9) 60%, transparent 62%), radial-gradient(ellipse 14px 6px at 30% 62%, rgba(255, 255, 255, 0.85) 60%, transparent 62%);
+  animation: th-cloud 1s steps(10);
+}
+@keyframes th-cloud { 0% { opacity: 1; transform: translateX(-70%); } 100% { opacity: 0; transform: translateX(70%); } }
+
+/* Penthouse Suites: champagne gold, bubbles rising */
+.found-list li.th-penthouse, .tile.th-penthouse { background: #e6c04c; color: #2a1c04; border-color: #2a1c04; }
+.th-penthouse.pop::after {
+  background-image: radial-gradient(circle, #fff7d0 1.5px, transparent 2px), radial-gradient(circle, #fff7d0 1px, transparent 1.6px);
+  background-size: 18px 14px, 11px 9px; background-position: 3px 0, 8px 4px;
+  animation: th-bubbles 0.9s steps(9);
+}
+@keyframes th-bubbles { 0% { opacity: 0.95; transform: translateY(70%); } 100% { opacity: 0; transform: translateY(-70%); } }
+
+/* Orbital Deck: deep violet with neon cyan, a scan line and a glow */
+.found-list li.th-orbital, .tile.th-orbital { background: #241552; color: #8ff6ff; border-color: #36e6ff; }
+.found-list li.th-orbital.close { opacity: 0.75; }
+.found-list li.th-orbital.pop, .tile.th-orbital.pop { animation: flip 0.4s steps(4), th-neon 0.9s steps(6); }
+.th-orbital.pop::after { inset: 0 auto 0 0; width: 4px; background: #36e6ff; box-shadow: 0 0 6px 2px #ff4fd8; animation: th-scan 0.7s steps(10); }
+@keyframes th-scan { 0% { opacity: 1; transform: translateX(0); } 100% { opacity: 0; transform: translateX(320px); } }
+@keyframes th-neon { 0%, 100% { box-shadow: none; } 30% { box-shadow: 0 0 8px 2px #36e6ff; } 60% { box-shadow: 0 0 4px 1px #ff4fd8; } }

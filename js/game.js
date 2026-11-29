@@ -21,6 +21,16 @@
     artist: 'Artist', title: 'Song', album: 'Album', year: 'Year', genre: 'Genre',
     country: 'Country', link: 'Connections',
   };
+  // Each kind of answer has a colour theme borrowed from a zone of the building:
+  // the more it pays, the higher the zone (see the th-* rules in style.css).
+  const ANSWER_THEME = {
+    country: 'condemned',                       // Condemned Lobby
+    genre: 'offices', decade: 'offices', yearClose: 'offices', // Walk-up Offices
+    artist: 'grand',                            // Grand Hotel
+    title: 'sky',                               // Sky Tower
+    album: 'penthouse', yearExact: 'penthouse', // Penthouse Suites
+    link: 'orbital',                            // Orbital Deck
+  };
   // A silent sound, played on the Start click so phones allow music later.
   const SILENT_WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
 
@@ -403,30 +413,33 @@
 
     for (const { slot, floors } of result.found) {
       const name = slot.cat === 'link' ? `Connection (${slot.roles.join(' & ')})` : CATEGORY_NAMES[slot.cat];
-      addDiscovery(name, slot.display, floors, floors ? '' : 'close');
+      addDiscovery(name, slot.display, floors, floors ? '' : 'close', ANSWER_THEME[slot.cat]);
       facts.push(`${name}: ${slot.display}${slot.cat === 'link' && !floors ? ' (your two connections are already paid)' : ''}`);
     }
 
     let yearNote = '';
+    let missed = false;   // a guess that matched nothing (a wrong year or decade counts)
     if (result.year) {
       const { guess: y, floors: worth, added } = result.year;
       if (worth === FLOORS.yearExact) {
-        addDiscovery('Year', String(y), added);
+        addDiscovery('Year', String(y), added, '', ANSWER_THEME.yearExact);
         facts.push(`Year: ${y}`);
       } else if (worth > 0) {
-        if (added) addDiscovery('Year', `${y}: close!`, added, 'close');
+        if (added) addDiscovery('Year', `${y}: close!`, added, 'close', ANSWER_THEME.yearClose);
         yearNote = `Year guess used: ${y} is close, but not exact.`;
       } else {
         yearNote = `Year guess used: it isn’t ${y}.`; // a missed year stays secret until the recap
+        missed = true;
       }
     }
     if (result.decade) {
       const label = `the ${result.decade.guess}s`;
       if (result.decade.right) {
-        if (result.decade.added) addDiscovery('Decade', label, result.decade.added);
+        if (result.decade.added) addDiscovery('Decade', label, result.decade.added, '', ANSWER_THEME.decade);
         facts.push(`Decade: ${label}`);
       } else {
         yearNote = `Decade guess used: it isn’t from ${label}.`;
+        missed = true;
       }
     }
 
@@ -448,14 +461,24 @@
       setFeedback('Already found that one. +0F', 'info');
     } else {
       setFeedback('No match yet.', 'quiet');
+      missed = true;
     }
+    if (missed && !result.gained) shakeInput();
 
     if (roundComplete(round)) endRound(round.floors >= maxFloors(round.song) ? 'perfect' : 'cleared');
   }
 
+  // A light shake of the answer box: that guess matched nothing.
+  function shakeInput() {
+    const input = $('guessInput');
+    input.classList.remove('shake');
+    void input.offsetWidth;   // so it can shake again straight away
+    input.classList.add('shake');
+  }
+
   // A found fact appears at the top of the list, with the floors it banked.
-  function addDiscovery(category, answer, floors, tone) {
-    const item = el('li', `pop${tone ? ` ${tone}` : ''}`);
+  function addDiscovery(category, answer, floors, tone, theme) {
+    const item = el('li', `pop${tone ? ` ${tone}` : ''}${theme ? ` th-${theme}` : ''}`);
     const what = el('span');
     what.append(el('span', 'cat', category), document.createTextNode(answer));
     item.append(what, el('span', 'pts', `+${floors}F`));
@@ -655,10 +678,10 @@
     if (slot.cat === 'year') {
       const credit = round.yearCredit;
       if (credit === FLOORS.yearExact) {
-        tile.classList.add('found');
+        tile.classList.add('found', `th-${ANSWER_THEME.yearExact}`);
         tile.append(el('span', 'ans', slot.display), el('span', 'pts', `+${credit}F`));
       } else if (credit > 0) {
-        tile.classList.add('close');
+        tile.classList.add('close', `th-${ANSWER_THEME.yearClose}`);
         tile.append(el('span', 'ans', revealAll ? slot.display : `${decadeLabel(round.song.year)}`), el('span', 'pts', `+${credit}F`));
       } else if (revealAll) {
         tile.classList.add('missed');
@@ -674,6 +697,7 @@
     if (found) {
       const paid = round.paid[slot.id] !== undefined ? round.paid[slot.id] : slot.floors;
       tile.classList.add('found');
+      if (ANSWER_THEME[slot.cat]) tile.classList.add(`th-${ANSWER_THEME[slot.cat]}`);
       tile.append(el('span', 'ans', slot.display + (revealAll ? roles : '')), el('span', 'pts', `+${paid}F`));
     } else if (revealAll) {
       tile.classList.add('missed');
