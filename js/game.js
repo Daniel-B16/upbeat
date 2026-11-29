@@ -464,6 +464,7 @@
       missed = true;
     }
     if (missed && !result.gained) shakeInput();
+    else if (result.found.some(({ slot }) => ANSWER_THEME[slot.cat] === 'orbital')) shakeInput();   // a connection: shake plus sparkle
 
     if (roundComplete(round)) endRound(round.floors >= maxFloors(round.song) ? 'perfect' : 'cleared');
   }

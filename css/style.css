@@ -798,7 +798,21 @@ body.in-lobby .btn-settings:focus-visible { outline: 4px solid var(--gold-hi); o
 @keyframes th-cloud { 0% { opacity: 1; transform: translateX(-70%); } 100% { opacity: 0; transform: translateX(70%); } }
 
 /* Penthouse Suites: champagne gold, bubbles rising */
-.found-list li.th-penthouse, .tile.th-penthouse { background: #e6c04c; color: #2a1c04; border-color: #2a1c04; }
+.found-list li.th-penthouse, .tile.th-penthouse {
+  /* a little art-deco: fine diagonal gilding, faint champagne dots, a bright inner edge */
+  background:
+    radial-gradient(circle, rgba(255, 247, 208, 0.7) 0.8px, transparent 1.2px) 6px 5px / 23px 17px,
+    repeating-linear-gradient(135deg, rgba(255, 247, 208, 0.16) 0 2px, transparent 2px 9px),
+    #e6c04c;
+  color: #2a1c04; border-color: #2a1c04;
+  box-shadow: inset 0 0 0 1px #fff0a8, inset 0 -2px 0 #b8902a;
+}
+.th-penthouse.pop::before {
+  content: ""; position: absolute; width: 9px; height: 9px; right: 14%; top: 14%; pointer-events: none; opacity: 0;
+  background: linear-gradient(#fffbe6, #fffbe6) 50% 0 / 1px 100% no-repeat, linear-gradient(#fffbe6, #fffbe6) 0 50% / 100% 1px no-repeat;
+  animation: th-twinkle 0.7s steps(7) 0.25s;
+}
+@keyframes th-twinkle { 0%, 100% { opacity: 0; transform: scale(0.4); } 40%, 60% { opacity: 1; transform: scale(1); } }
 .th-penthouse.pop::after {
   background-image: radial-gradient(circle, #fff7d0 1.5px, transparent 2px), radial-gradient(circle, #fff7d0 1px, transparent 1.6px);
   background-size: 18px 14px, 11px 9px; background-position: 3px 0, 8px 4px;
@@ -807,7 +821,25 @@ body.in-lobby .btn-settings:focus-visible { outline: 4px solid var(--gold-hi); o
 @keyframes th-bubbles { 0% { opacity: 0.95; transform: translateY(70%); } 100% { opacity: 0; transform: translateY(-70%); } }
 
 /* Orbital Deck: deep violet with neon cyan, a scan line and a glow */
-.found-list li.th-orbital, .tile.th-orbital { background: #241552; color: #8ff6ff; border-color: #36e6ff; }
+.found-list li.th-orbital, .tile.th-orbital {
+  /* a little night sky: tiny stars scattered on deep violet */
+  background:
+    radial-gradient(circle, #fff 0.7px, transparent 1.1px) 7px 4px / 31px 19px,
+    radial-gradient(circle, #8ff6ff 0.6px, transparent 1px) 19px 12px / 23px 27px,
+    radial-gradient(circle, #ffb0f0 0.6px, transparent 1px) 2px 15px / 37px 23px,
+    #241552;
+  color: #8ff6ff; border-color: #36e6ff;
+}
+.th-orbital.pop::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  background:
+    linear-gradient(#fff, #fff) 12% 28% / 1px 9px no-repeat, linear-gradient(#fff, #fff) calc(12% - 4px) calc(28% + 4px) / 9px 1px no-repeat,
+    linear-gradient(#8ff6ff, #8ff6ff) 46% 70% / 1px 7px no-repeat, linear-gradient(#8ff6ff, #8ff6ff) calc(46% - 3px) calc(70% + 3px) / 7px 1px no-repeat,
+    linear-gradient(#ffb0f0, #ffb0f0) 78% 22% / 1px 11px no-repeat, linear-gradient(#ffb0f0, #ffb0f0) calc(78% - 5px) calc(22% + 5px) / 11px 1px no-repeat,
+    linear-gradient(#fff, #fff) 92% 66% / 1px 7px no-repeat, linear-gradient(#fff, #fff) calc(92% - 3px) calc(66% + 3px) / 7px 1px no-repeat;
+  animation: th-sparkle 0.9s steps(9);
+}
+@keyframes th-sparkle { 0% { opacity: 0; transform: scale(0.3); } 25% { opacity: 1; transform: scale(1.15); } 50% { opacity: 0.3; transform: scale(0.9); } 70% { opacity: 1; transform: scale(1.05); } 100% { opacity: 0; transform: scale(1); } }
 .found-list li.th-orbital.close { opacity: 0.75; }
 .found-list li.th-orbital.pop, .tile.th-orbital.pop { animation: flip 0.4s steps(4), th-neon 0.9s steps(6); }
 .th-orbital.pop::after { inset: 0 auto 0 0; width: 4px; background: #36e6ff; box-shadow: 0 0 6px 2px #ff4fd8; animation: th-scan 0.7s steps(10); }
