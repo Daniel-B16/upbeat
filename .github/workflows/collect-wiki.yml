@@ -4,6 +4,7 @@ name: collect-wiki-only
 on:
   push:
     branches: [tmp-data-wiki]
+    paths: ['tools/collect-wiki.mjs']
 permissions:
   contents: write
 jobs:
