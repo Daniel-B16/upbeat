@@ -282,11 +282,6 @@ body[data-tier="0"] .indicator .num { animation: flicker 3s steps(1) infinite; }
 .tiles { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
 .tile .ans { overflow-wrap: anywhere; }
 /* Connections in the recap: every accepted answer, in a list you can open */
-.all-answers { grid-column: 2; font-size: 9px; color: var(--muted); }
-.all-answers summary { cursor: pointer; color: var(--text); padding: 2px 0; }
-.all-answers ul { margin: 4px 0 0; padding-left: 14px; display: flex; flex-direction: column; gap: 3px; }
-.all-answers li.got { color: var(--text); }
-.all-answers .pts { color: var(--text); font-weight: bold; }
 .tile {
   display: inline-flex;
   align-items: center;
@@ -359,8 +354,7 @@ body[data-tier="0"] .indicator .num { animation: flicker 3s steps(1) infinite; }
   .box { padding: 14px; }
   .row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .row-label { padding-top: 0; }
-  .all-answers { grid-column: 1; }
-  .credit-line { margin-left: 0; }
+    .credit-line { margin-left: 0; }
 }
 
 /* ---------- animations (steps() keeps them choppy, like old games) ---------- */

@@ -763,21 +763,11 @@
       const row = el('div', 'row');
       const tiles = el('div', 'tiles');
       if (cat === 'link') {
-        // Connections: the ones that were credited, and every answer that would have counted.
+        // Connections: every accepted answer, as tiles like the other facts (found ones lit, the rest dimmed).
         const credited = Math.min(round.linksPaid, CONFIG.paidConnections);
         row.append(el('div', 'row-label', `Connections credited: ${credited}/${CONFIG.paidConnections}`), tiles);
-        for (const slot of slots.filter((s) => round.revealed.has(s.id))) tiles.appendChild(renderTile(slot, round, revealAll));
-        const all = el('details', 'all-answers');
-        all.open = revealAll;   // in the recap, the answers are already behind "See all possible answers"
-        all.appendChild(el('summary', '', `All ${slots.length} accepted connection${slots.length === 1 ? '' : 's'}`));
-        const list = el('ul');
-        for (const slot of slots) {
-          const item = el('li', round.revealed.has(slot.id) ? 'got' : '', `${slot.display} (${slot.roles.join(', ')})`);
-          if (round.revealed.has(slot.id)) item.append(el('span', 'pts', ` +${round.paid[slot.id] || 0}F`));
-          list.appendChild(item);
-        }
-        all.appendChild(list);
-        row.appendChild(all);
+        const shown = revealAll ? slots : slots.filter((s) => round.revealed.has(s.id));
+        for (const slot of shown) tiles.appendChild(renderTile(slot, round, revealAll));
         container.appendChild(row);
         continue;
       }
