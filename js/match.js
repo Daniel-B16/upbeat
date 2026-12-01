@@ -108,6 +108,9 @@ function isMatch(guess, answer) {
   // Numbers must be exact, so "1988" doesn't count as the album "1989".
   if (/^\d+$/.test(g) || /^\d+$/.test(a)) return false;
   if (isKnownWord(g)) return false;
+  // Two known words ("psychedelic rock") aren't a typo of two others ("Psychedelic rap").
+  const words = normalize(guess).split(' ');
+  if (words.length > 1 && words.every((w) => TERMS.has(w))) return false;
   // A typo rarely changes the first letter, unless it's a long name.
   if (a.length < 8 && g[0] !== a[0]) return false;
   return typoDistance(g, a) <= allowedTypos(a.length);
@@ -118,13 +121,20 @@ function matchesAny(guess, answers) {
 }
 
 // "2019" -> 2019, "'98" -> 1998, anything else -> null
+// This year: a year after it is impossible (songs can't come from the future).
+function currentYear() {
+  return new Date().getFullYear();
+}
+
+// "2019" -> 2019, "'98" -> 1998, "'35" -> 1935 (a short year is the latest one
+// that isn't in the future), anything else -> null
 function parseYear(guess) {
   const text = String(guess).trim();
   if (/^(19|20)\d\d$/.test(text)) return Number(text);
   const short = text.match(/^['’`](\d\d)$/);
   if (short) {
     const n = Number(short[1]);
-    return n > 40 ? 1900 + n : 2000 + n;
+    return 2000 + n <= currentYear() ? 2000 + n : 1900 + n;
   }
   return null;
 }
@@ -180,7 +190,9 @@ function genreHasWords(words, genre) {
 
 // Which of the song's genres does this guess name? (null if none)
 function matchGenre(guess, genres) {
-  const g = normalize(guess);
+  // "pop music" is "pop" (unless "… music" is the genre's own name, like "Christmas music")
+  const plain = normalize(guess);
+  const g = genres.some((genre) => compact(genre) === compact(plain)) ? plain : plain.replace(/ music$/, '');
   if (!g) return null;
   const same = GENRE_SAME.find((group) => group.includes(g)) || [g];
   for (const variant of same) { // spelled out (allowing a typo on a long name)
@@ -295,29 +307,35 @@ function buildSlots(song, { bonus = true } = {}) {
   const sounds = (names) => names.some((n) => albumNames.some((a) => key(a) === key(n) || isMatch(n, a) || isMatch(a, n)));
   const overlaps = song.album && (sounds([song.title, stripParens(song.title), ...list(song.titleAliases)])
     || sounds(artists.flatMap((a) => [a.name, ...list(a.aliases)])));
-  if (song.album && !soundtrack && !overlaps) {
+  // Either the album or the record label earns this one 8F reward.
+  const albumAnswers = song.album && !soundtrack && !overlaps ? [song.album, stripParens(song.album), ...list(song.albumAliases)] : [];
+  const named = slots.slice();
+  const labels = list(song.label).filter((l) => !named.some((slot) => slotMatches(l, slot)));
+  const labelAnswers = labels.flatMap((l) => {
+    const base = l.replace(/\s+(records|recordings|music( group)?|entertainment|label)$/i, '');
+    return [l, base, `${base} Records`, `${base} Recordings`];
+  }).filter((a, i, all) => all.indexOf(a) === i && !named.some((slot) => slotMatches(a, slot)));
+  if (albumAnswers.length || labelAnswers.length) {
     slots.push({
-      id: 'album', cat: 'album', display: song.album,
-      answers: [song.album, stripParens(song.album), ...list(song.albumAliases)], floors: FLOORS.album,
-    });
-  } else if (list(song.label).length) {
-    slots.push({
-      id: 'album', cat: 'album', display: `${song.label[0]} (record label)`, isLabel: true,
-      answers: song.label.flatMap((l) => [l, l.replace(/\s+(records|recordings|music( group)?|entertainment|label)$/i, '')]),
-      floors: FLOORS.album,
+      id: 'album', cat: 'album', floors: FLOORS.album,
+      display: albumAnswers.length ? song.album : labels[0], album: albumAnswers.length ? song.album : null, labels,
+      isLabel: !albumAnswers.length, answers: [...albumAnswers, ...labelAnswers], albumAnswers, labelAnswers,
     });
   }
 
   slots.push({ id: 'year', cat: 'year', display: String(song.year) });
 
-  const genres = list(song.genres);
+  const genres = [...list(song.genres), ...list(extra.genres)];
   if (genres.length) {
     slots.push({ id: 'genre', cat: 'genre', display: genres[0], genres, answers: genreAnswers(genres), floors: FLOORS.genre });
   }
 
   const countries = list(song.country);
   if (countries.length) {
-    slots.push({ id: 'country', cat: 'country', display: countries[0], answers: countryAnswers(countries), floors: FLOORS.country });
+    slots.push({
+      id: 'country', cat: 'country', display: countries[0], countries, countryBy: extra.countryBy || {},
+      answers: countryAnswers(countries), floors: FLOORS.country,
+    });
   }
 
   // Connections. One person who both wrote and produced it (or played on it
@@ -336,7 +354,7 @@ function buildSlots(song, { bonus = true } = {}) {
     connections.push({ display: name, answers, kinds: [kind], ...more });
   };
   list(song.featured).forEach((f) => connect(f.name, f.aliases, 'featured', { person: true }));
-  list(song.credits)
+  list(extra.credits || song.credits)
     .filter((c) => !matchesAny(c.name, performers))
     .forEach((c) => c.roles.forEach((role) => connect(c.name, c.aliases, role, { person: true })));
   // Band members who performed on the recording.
@@ -349,16 +367,28 @@ function buildSlots(song, { bonus = true } = {}) {
     const by = l.by ? ` (${l.by})` : '';
     connect(`${l.name}${by}`, [l.name, stripParens(l.name), ...(l.by ? [l.by] : []), ...list(l.aliases), ...list(l.byAliases)].filter((a, i, all) => a && all.indexOf(a) === i), 'sample');
   });
-  list(song.links).filter((l) => l.kind !== 'sample').forEach((l) => {
+  list(extra.links || song.links).filter((l) => l.kind !== 'sample').forEach((l) => {
     connect(l.name, [...shortNames(l.name), ...list(l.aliases)], l.kind, { person: l.kind === 'original' });
   });
   if (soundtrack) connect(song.album, [...shortNames(song.album), ...list(song.albumAliases)], 'film');
   // A connection that sounds like the song, album or artist ("Endless Love",
   // the film, for the song "Endless Love") would be a free second answer.
-  const base = slots.filter((slot) => slot.answers);
-  const clashes = (answer) => base.some((slot) => slotMatches(answer, slot));
+  // (A record label that is also a person, like will.i.am, stays a connection: the label answer goes.)
+  const base = slots.filter((slot) => slot.answers).map((slot) => (slot.cat === 'album' && slot.labels
+    ? { ...slot, labels: null, answers: slot.albumAnswers } : slot));
+  const clashes = (answer) => base.some((slot) => (slot.cat === 'album' && !slot.answers.length ? false : slotMatches(answer, slot)));
   const kept = connections.filter((c) => !clashes(c.display) && !clashes(stripParens(c.display)));
   kept.forEach((c) => { c.answers = c.answers.filter((a) => !clashes(a)); });
+  const albumSlot = slots.find((slot) => slot.cat === 'album' && slot.labels);
+  if (albumSlot) {
+    const others = slots.filter((o) => o !== albumSlot && o.answers);
+    albumSlot.labelAnswers = albumSlot.labelAnswers.filter((a) => !kept.some((c) => c.answers.some((b) => isMatch(a, b) || isMatch(b, a)))
+      && !others.some((o) => slotMatches(a, o)));
+    albumSlot.answers = [...albumSlot.albumAnswers, ...albumSlot.labelAnswers];
+    albumSlot.labels = albumSlot.labels.filter((l) => matchesAny(l, albumSlot.labelAnswers));
+    if (!albumSlot.album) albumSlot.display = albumSlot.labels[0];
+    if (!albumSlot.answers.length) slots.splice(slots.indexOf(albumSlot), 1);
+  }
   kept.filter((c) => c.answers.length).forEach((c, i) => {
     slots.push({
       id: `link-${i}`, cat: 'link', display: c.display, person: Boolean(c.person), kinds: c.kinds,
@@ -423,8 +453,17 @@ function matchedAnswer(guess, slot) {
   if (!slot.answers) return null;
   const found = slot.display || String(guess);
   if (slot.cat === 'genre') return matchGenre(guess, slot.genres || slot.answers);
-  if (slot.cat === 'country' && ALL_COUNTRY_WORDS.has(compact(guess))) {
-    return slot.answers.some((a) => compact(a) === compact(guess)) ? found : null;
+  if (slot.cat === 'country') {
+    // Which of the artists' countries it named ("USA" -> "United States")
+    const exactOnly = ALL_COUNTRY_WORDS.has(compact(guess));
+    if (!slot.countries) return slot.answers.some((a) => (exactOnly ? compact(a) === compact(guess) : isMatch(guess, a))) ? found : null;
+    const hit = slot.countries.find((c) => countryAnswers([c]).some((a) => (exactOnly ? compact(a) === compact(guess) : isMatch(guess, a))));
+    return hit || null;
+  }
+  if (slot.cat === 'album' && slot.labels) {
+    if (matchesAny(guess, slot.albumAnswers)) return slot.album;
+    const label = slot.labels.find((l) => matchesAny(guess, slot.labelAnswers.filter((a) => compact(a).startsWith(compact(l.replace(/\s+(records|recordings|music( group)?|entertainment|label)$/i, ''))))));
+    return label || (matchesAny(guess, slot.labelAnswers) ? slot.labels[0] : null);
   }
   if (matchesAny(guess, slot.answers)) return found;
   // For people (writers, producers…), a surname on its own is fine
@@ -488,8 +527,20 @@ function parseDecade(guess) {
   const full = text.match(/^((?:19|20)\d)0 ?s$/);
   if (full) return Number(full[1]) * 10;
   const short = text.match(/^(\d)0 ?s$/);
-  if (short) { const d = Number(short[1]) * 10; return d >= 50 ? 1900 + d : 2000 + d; }
+  // "the 30s" is the 1930s: the 2030s haven't happened yet.
+  if (short) { const d = Number(short[1]) * 10; return 2000 + d <= currentYear() ? 2000 + d : 1900 + d; }
   return null;
+}
+
+// Why a year guess earned what it did, in words.
+function yearReason(guessYear, song) {
+  const years = [song.year, ...(song.altYears || [])];
+  const off = Math.min(...years.map((y) => Math.abs(y - guessYear)));
+  if (off === 0) return 'Exact year';
+  if (off === 1) return 'One year off';
+  if (years.some((y) => decadeOf(y) === decadeOf(guessYear))) return 'Correct decade';
+  if (off === 2) return 'Two years off';
+  return 'No credit';
 }
 
 /*
@@ -515,7 +566,7 @@ function parseDecade(guess) {
  */
 function evaluateGuess(guess, round) {
   const result = {
-    hits: [], shown: {}, already: false, alreadySlots: [], year: null, yearAlreadyUsed: false,
+    hits: [], shown: {}, already: false, alreadySlots: [], year: null, yearAlreadyUsed: false, futureYear: null,
     decade: null, decadeAlreadyUsed: false, miss: false,
   };
 
@@ -538,6 +589,8 @@ function evaluateGuess(guess, round) {
     return matched;
   };
   const tryYear = (year) => {
+    // A year that hasn't happened yet is a slip: it doesn't use up the guess.
+    if (year > currentYear()) { result.futureYear = year; return result; }
     if (round.yearUsed) result.yearAlreadyUsed = true;
     else result.year = { guess: year, floors: yearFloors(year, round.song) };
     return result;
@@ -553,7 +606,8 @@ function evaluateGuess(guess, round) {
   // 3. A decade? ("the 2010s")
   const decade = parseDecade(guess);
   if (decade !== null) {
-    if (round.decadeUsed) result.decadeAlreadyUsed = true;
+    if (decade > decadeOf(currentYear())) result.futureYear = decade;
+    else if (round.decadeUsed) result.decadeAlreadyUsed = true;
     else result.decade = { guess: decade, right: decadeMatches(decade, round.song) };
     return result;
   }
@@ -652,7 +706,7 @@ function roundComplete(round) {
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
-    normalize, compact, stripParens, levenshtein, typoDistance, allowedTypos, isMatch, matchesAny, genreAnswers, matchGenre,
+    normalize, compact, stripParens, levenshtein, currentYear, yearReason, typoDistance, allowedTypos, isMatch, matchesAny, genreAnswers, matchGenre,
     GENRE_TERMS, rememberSongs, rememberTerms,
     COUNTRY_ALIASES, countryAnswers, shortNames, parseYear, explicitYear, parseDecade, decadeMatches,
     splitGuess, buildSlots, maxFloors, slotMatches, matchedAnswer, exactlyMatches, yearFloors, evaluateGuess,

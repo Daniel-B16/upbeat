@@ -177,9 +177,9 @@ test('This Love: Adam Levine wrote it and played on it, and is one connection', 
   assert.equal(say(r, 'James Valentine').gained, FLOORS.connection, 'another member is a second connection');
 });
 
-test('a real song with no verified bonus data offers none, and its maximum is its base', () => {
+test('a real song with no verified album-track data offers none, and its maximum is its base', () => {
   const song = real('endless-love');
-  assert.ok(!song.bonus);
+  assert.ok(!song.bonus || !song.bonus.tracks);
   assert.ok(!M.buildSlots(song).some((s) => s.cat === 'track'));
   assert.equal(M.maxFloors(song), M.maxFloors(song, { bonus: false }));
 });
@@ -218,6 +218,66 @@ test('typing any bonus answer exactly as shown finds it (every song)', () => {
       assert.ok(res.hits.includes(slot.id), `${song.id}: typing "${typed}" should find ${slot.cat} ${slot.display} (got ${res.hits.join(', ') || 'nothing'})`);
     }
   }
+});
+
+// ---------- the reported bugs, on the songs named in the report ----------
+test('genres: "pop music" is "pop", R&B counts on Cuff It, 3F once, and the matched genre is shown', () => {
+  let r = round(real('rather-be'));
+  assert.deepEqual(say(r, 'pop music').found.map((f) => [f.slot.cat, f.shown, f.floors]), [['genre', 'Dance-pop', 3]]);
+  assert.equal(say(r, 'house').gained, 0, 'the genre pays once');
+  r = round(real('cuff-it'));
+  assert.deepEqual(say(r, 'R&B').found.map((f) => [f.slot.cat, f.shown, f.floors]), [['genre', 'R&B', 3]]);
+  assert.ok(say(r, 'disco').already);
+  for (const id of ['rather-be', 'ms-jackson']) {
+    for (const g of ['psychedelic rock', 'rock', 'funk', 'punk', 'metal', 'jazz', 'blues', 'country', 'trap', 'reggae', 'latin']) {
+      assert.deepEqual(say(round(real(id)), g).found.map((f) => f.shown), [], `${id}: "${g}" matched something`);
+    }
+  }
+  assert.deepEqual(say(round(real('ms-jackson')), 'pop').found, [], 'Ms. Jackson is not pop');
+});
+
+test('album or record label: either earns the one 8F reward, labelled for what it was', () => {
+  let r = round(real('slow-jamz'));
+  assert.deepEqual(say(r, 'Atlantic Records').found.map((f) => [f.slot.cat, f.shown, f.floors]), [['album', 'Atlantic', 8]]);
+  assert.ok(say(r, 'Kamikaze').already, 'the album is the same reward');
+  r = round(real('fight-song'));
+  assert.deepEqual(say(r, 'Columbia Records').found.map((f) => [f.slot.cat, f.shown, f.floors]), [['album', 'Columbia', 8]]);
+  r = round(real('fight-song'));
+  assert.deepEqual(say(r, 'Wildfire').found.map((f) => [f.shown, f.floors]), [['Wildfire', 8]]);
+});
+
+test('connections: Jon Levine produced Fight Song; The Middle was in Guitar Hero World Tour; Jay-Z is Shawn Carter', () => {
+  let r = round(real('fight-song'));
+  assert.deepEqual(say(r, 'Jon Levine').found.map((f) => [f.slot.display, f.slot.roles.join(), f.floors]), [['Jon Levine', 'producer', 12]]);
+  r = round(real('the-middle'));
+  assert.equal(say(r, 'Never Been Kissed').gained, 0);
+  assert.deepEqual(say(r, 'Guitar Hero World Tour').found.map((f) => [f.slot.roles.join(), f.floors]), [['video game', 12]]);
+  r = round(real('coming-home'));
+  assert.equal(say(r, 'Shawn Carter').gained, 12);
+  assert.ok(say(r, 'Jay-Z').already, 'either name, once');
+});
+
+test('dates: 2009 on Slow Jamz is the right decade (3F); "the 30s" is the 1930s; a future year doesn’t use the guess', () => {
+  let r = round(real('slow-jamz'));
+  const res = say(r, '2009');
+  assert.deepEqual([res.year.floors, res.gained, M.yearReason(2009, real('slow-jamz'))], [3, 3, 'Correct decade']);
+  r = round(real('slow-jamz'));
+  assert.equal(say(r, 'the 30s').decade.guess, 1930);
+  r = round(real('slow-jamz'));
+  const future = say(r, '2031');
+  assert.equal(future.futureYear, 2031);
+  assert.equal(r.yearUsed, false, 'the year guess is still there');
+  assert.equal(say(r, 'the 2040s').futureYear, 2040);
+  assert.equal(r.decadeUsed, false);
+  assert.equal(say(r, '2003').gained, 8, 'the exact year is 8F in all');
+});
+
+test('countries: USA on Turn Down for What is the United States, Lil Jon’s country, once', () => {
+  const r = round(real('turn-down-for-what'));
+  const res = say(r, 'USA');
+  assert.deepEqual(res.found.map((f) => [f.slot.cat, f.shown, f.floors]), [['country', 'United States', 2]]);
+  assert.equal(res.found[0].slot.countryBy['United States'], 'Lil Jon');
+  assert.ok(say(r, 'France').already, 'country credit pays once');
 });
 
 console.log(`${passed} passed, ${failed} failed`);

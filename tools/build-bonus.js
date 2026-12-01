@@ -358,6 +358,39 @@ function buildSamples(data, report) {
 }
 module.exports.buildSamples = buildSamples;
 
+// ---------- genres and countries ----------
+const GENRE_WORDS = new Set([...M.GENRE_TERMS, ...ALL.flatMap((s) => s.genres || [])].flatMap((g) => M.normalize(g).split(' ')));
+// Genres named in the current infobox (citations and stray words left out).
+function infoboxGenres(text) {
+  const raw = W.infobox(text || '').genre || '';
+  const names = [...W.links(raw).map((l) => W.plain(l.label)), ...W.plain(raw.replace(/<ref[\s\S]*?(\/>|<\/ref>)/g, '').replace(/\[\[[^\]]*\]\]/g, '|').replace(/\{\{[^}]*\}\}/g, '|')).split(/[|,*•·]/)];
+  return names.map((g) => g.replace(/\(.*?\)/g, '').trim()).filter((g) => g && g.length < 30 && M.normalize(g).split(' ').every((w) => GENRE_WORDS.has(w)))
+    .map((g) => g.charAt(0).toUpperCase() + g.slice(1));
+}
+// Apple's genre for the preview track, in the game's words.
+const APPLE = { 'Pop': 'Pop', 'R&B/Soul': 'R&B', 'Contemporary R&B': 'Contemporary R&B', 'Hip-Hop/Rap': 'Hip hop', 'Hip-Hop': 'Hip hop', 'Rap': 'Hip hop',
+  'Rock': 'Rock', 'Hard Rock': 'Hard rock', 'Alternative': 'Alternative', 'Country': 'Country', 'Dance': 'Dance', 'Electronic': 'Electronic',
+  'K-Pop': 'K-pop', 'Pop Latino': 'Latin pop', 'Latin': 'Latin', 'Reggae': 'Reggae', 'Afrobeats': 'Afrobeats', 'House': 'House', 'Folk': 'Folk',
+  'Indie Pop': 'Indie pop', 'Indie Rock': 'Indie rock', 'Disco': 'Disco', 'Pop/Rock': 'Pop rock', 'Dirty South': 'Southern hip hop' };
+const appleGenre = (track) => (track && APPLE[track.primaryGenreName]) || null;
+
+// For each of the song's countries, the main artist from there (by their article's origin or birthplace).
+function countryOwners(song, data) {
+  const out = {};
+  const pages = (data.artists.artistsOf[song.id] || []).map((t) => data.artists.pages[t]).filter((p) => p && p.text);
+  for (const country of song.country) {
+    const words = M.countryAnswers([country]).filter((w) => w.length > 2 || /\./.test(w));
+    for (const a of song.artists) {
+      const page = pages.find((p) => [a.name, ...(a.aliases || [])].some((n) => M.compact(p.title.replace(/\s*\(.*\)$/, '')) === M.compact(n)));
+      if (!page) continue;
+      const box = W.infobox(page.text);
+      const place = W.plain([box.origin, box.birth_place, box.location].filter(Boolean).join(' '));
+      if (words.some((w) => new RegExp(`(^|[^A-Za-z])${w.replace(/[.]/g, '\\.')}($|[^A-Za-z])`).test(place))) { out[country] = a.name; break; }
+    }
+  }
+  return out;
+}
+
 // ---------- main ----------
 function main() {
   const read = (name) => JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(dataDir, `${name}.json.gz`))));
@@ -372,9 +405,36 @@ function main() {
   const members = buildMembers(data, report);
   const reviewedMembers = JSON.parse(fs.readFileSync(here('members-reviewed.json'), 'utf8'));
   const samples = JSON.parse(fs.readFileSync(here('samples-reviewed.json'), 'utf8'));
+  const fixes = JSON.parse(fs.readFileSync(here('song-fixes.json'), 'utf8'));
+  const itunes = read('itunes');
   const out = {};
   for (const song of ALL) {
     const b = {};
+    const fix = fixes[song.id] || {};
+    // Corrected credits and placements (same person under two names becomes one entry).
+    if (fix.credits || fix.merge || fix.drop) {
+      let credits = (fix.credits || song.credits || []).map((c) => ({ ...c, roles: [...c.roles], aliases: [...(c.aliases || [])] }));
+      credits = credits.filter((c) => !(fix.drop || []).includes(c.name));
+      for (const [keep, other] of fix.merge || []) {
+        const k = credits.find((c) => c.name === keep); const o = credits.find((c) => c.name === other);
+        if (!k || !o) throw new Error(`${song.id}: can't merge ${keep} and ${other}`);
+        for (const r of o.roles) if (!k.roles.includes(r)) k.roles.push(r);
+        k.aliases = [...new Set([...k.aliases, o.name, ...o.aliases])];
+        credits = credits.filter((c) => c !== o);
+      }
+      b.credits = credits.map((c) => ({ name: c.name, roles: c.roles, ...(c.aliases.length ? { aliases: c.aliases } : {}) }));
+    }
+    if (fix.links) b.links = fix.links;
+    // Other verified genres: the song's current Wikipedia infobox, Apple's genre, and hand checks.
+    const extraGenres = [...(fix.genres || []), ...infoboxGenres(data.songs[data.pageOf[song.id]]?.text), appleGenre(itunes.tracks[song.itunesId])]
+      .filter(Boolean).filter((g, i, all) => all.findIndex((x) => M.compact(x) === M.compact(g)) === i)
+      .filter((g) => !(song.genres || []).some((h) => M.compact(h) === M.compact(g)));
+    if (extraGenres.length) b.genres = extraGenres;
+    // On a collaboration, which artist each country belongs to.
+    if (song.artists.length > 1 && (song.country || []).length) {
+      const by = countryOwners(song, data);
+      if (Object.keys(by).length) b.countryBy = by;
+    }
     if (tracks[song.id]) b.tracks = tracks[song.id].tracks;
     const ms = [...(members[song.id] || [])];
     for (const m of reviewedMembers[song.id] || []) if (!ms.some((x) => M.compact(x.name) === M.compact(m.name))) ms.push(m);

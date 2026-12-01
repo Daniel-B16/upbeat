@@ -205,7 +205,7 @@
           <li>The genre and the artist’s country. A genre word counts when it’s part of the song’s genre: “pop” for dance-pop, but not “rock” for grunge</li>
           <li>The album, or the record label</li>
           <li>Connections: a writer, producer, featured artist, a band member who played on it, a sample (the sampled song or its artist, once), a film, show or game it was in, or the original singer of a cover. Someone who both played on it and wrote it counts once</li>
-          <li>Bonus, on songs where we’ve checked it: another song from the same album (a hit, or a deeper cut for more; only your best one counts)</li>
+          <li>Bonus, on songs where we’ve checked it: another song from the same album (a hit, or a lesser-known album track for more; only your best one counts)</li>
         </ul>
 
         <h3>Floor rewards</h3>
@@ -232,7 +232,8 @@
     </div>
   </div>
 
-  <audio id="music" preload="auto"></audio>
+  <!-- crossorigin: the music plays through a Web Audio volume control (see game.js) -->
+  <audio id="music" preload="auto" crossorigin="anonymous"></audio>
   <noscript><p>Upbeat needs JavaScript turned on.</p></noscript>
 
   <!-- Order matters: each file uses things defined in the ones above it. -->

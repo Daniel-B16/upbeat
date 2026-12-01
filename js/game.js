@@ -18,7 +18,7 @@
   const SCREENS = ['title', 'loading', 'round', 'summary', 'compare', 'final'];
   const CATEGORY_ORDER = ['artist', 'title', 'album', 'year', 'genre', 'country', 'link', 'track'];
   const CATEGORY_NAMES = {
-    artist: 'Artist', title: 'Song', album: 'Album', year: 'Year', genre: 'Genre',
+    artist: 'Artist', title: 'Song', album: 'Album or label', year: 'Year', genre: 'Genre',
     country: 'Country', link: 'Connections', track: 'Album track',
   };
   // Each kind of answer has a colour theme borrowed from a zone of the building:
@@ -30,14 +30,39 @@
     title: 'sky',                               // Sky Tower
     album: 'penthouse', yearExact: 'penthouse', // Penthouse Suites
     link: 'orbital',                            // Orbital Deck
-    trackHit: 'condemned', trackDeep: 'grand',  // album tracks: a hit 2F, a deeper cut 5F
+    trackHit: 'condemned', trackDeep: 'grand',  // album tracks: a hit 2F, a lesser-known one 5F
   };
   const themeOf = (slot) => (slot.cat === 'track' ? (slot.tier === 'hit' ? ANSWER_THEME.trackHit : ANSWER_THEME.trackDeep) : ANSWER_THEME[slot.cat]);
-  // How a found fact is labelled in the list: "Connection (writer)", "Album track (deep cut)"…
+  // How a found fact is labelled in the list: "Connection (writer)", "Lesser-known album track"…
   function answerLabel(slot) {
     if (slot.cat === 'link') return `Connection (${slot.roles.join(' & ')})`;
-    if (slot.cat === 'track') return `Album track (${slot.tier === 'hit' ? 'hit' : 'deep cut'})`;
+    if (slot.cat === 'track') return slot.tier === 'hit' ? 'Album track (hit)' : 'Lesser-known album track';
     return CATEGORY_NAMES[slot.cat];
+  }
+  // A found fact's own label and text: the album or the record label, the
+  // country and (on a collaboration) whose country it is.
+  function foundAs(slot, shown) {
+    const what = shown || slot.display;
+    if (slot.cat === 'album') return { name: (slot.labels || []).includes(what) && what !== slot.album ? 'Record label' : 'Album', what };
+    if (slot.cat === 'country' && slot.countryBy && slot.countryBy[what]) return { name: 'Country', what: `${what} · ${slot.countryBy[what]}` };
+    return { name: answerLabel(slot), what };
+  }
+  // Why a date guess earned what it did, for the live list and the recap.
+  function dateLine(round) {
+    const song = round.song;
+    const guesses = [];
+    if (round.decadeGuess !== null && round.decadeGuess !== undefined) guesses.push(`the ${round.decadeGuess}s`);
+    if (round.yearGuess !== null && round.yearGuess !== undefined) guesses.push(String(round.yearGuess));
+    if (!guesses.length) return null;
+    // The best award is the one that counts: say where it came from.
+    let reason = 'No credit';
+    if (round.yearCredit > 0) {
+      const fromYear = round.yearGuess != null && yearFloors(round.yearGuess, song) === round.yearCredit;
+      reason = fromYear ? yearReason(round.yearGuess, song) : 'Correct decade';
+    }
+    const parts = [`Guessed ${guesses.join(' and ')}`, `${reason}${round.yearCredit ? ` +${round.yearCredit}F` : ''}`];
+    if (round.yearCredit !== FLOORS.yearExact) parts.push(`Released in ${song.year}`);
+    return parts.join(' · ');
   }
   // A silent sound, played on the Start click so phones allow music later.
   const SILENT_WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
@@ -200,7 +225,47 @@
   }
 
   // ---------- music ----------
+  /*
+   * The music volume. Phones (iPhone Safari above all) ignore an audio
+   * element's own volume, so the music plays through a Web Audio gain node
+   * and the slider sets that. Apple's preview server allows this (it sends
+   * Access-Control-Allow-Origin: *), which is why the element asks for the
+   * preview with crossOrigin = 'anonymous'. Without Web Audio, the element's
+   * volume is the fallback.
+   */
+  const musicOut = { ctx: null, gain: null };
+  const chosenVolume = () => Number($('volume').value);
+  function setMusicLevel(level) {
+    if (musicOut.gain) {
+      musicOut.gain.gain.setValueAtTime(level, musicOut.ctx.currentTime);
+      music.volume = 1;
+    } else {
+      music.volume = level;
+    }
+  }
+  // Called from a tap (browsers only start audio then).
+  function routeMusic() {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!musicOut.ctx && Ctx) {
+      try {
+        // Keep playing with the ringer switch on silent (iPhone, Safari 17+).
+        if (navigator.audioSession) navigator.audioSession.type = 'playback';
+        const ctx = new Ctx();
+        const gain = ctx.createGain();
+        ctx.createMediaElementSource(music).connect(gain);
+        gain.connect(ctx.destination);
+        musicOut.ctx = ctx;
+        musicOut.gain = gain;
+      } catch (err) {
+        musicOut.ctx = null; // fall back to the element's own volume
+      }
+    }
+    if (musicOut.ctx && musicOut.ctx.state === 'suspended') musicOut.ctx.resume().catch(() => {});
+    setMusicLevel(chosenVolume());
+  }
+
   function unlockAudio() {
+    routeMusic();
     music.src = SILENT_WAV;
     const attempt = music.play();
     if (attempt) attempt.then(() => { if (music.src === SILENT_WAV) music.pause(); }).catch(() => {});
@@ -208,7 +273,8 @@
 
   function playMusic() {
     music.loop = true;
-    music.volume = Number($('volume').value);
+    routeMusic(); // the volume carries from song to song
+    setMusicLevel(chosenVolume());
     const attempt = music.play();
     if (!attempt) { beginTimer(); return; }
     attempt.then(() => {
@@ -239,15 +305,15 @@
   }
 
   function fadeOutMusic() {
-    const start = music.volume;
+    const start = chosenVolume();
     let step = 0;
     const fade = setInterval(() => {
       step++;
-      music.volume = Math.max(0, start * (1 - step / 10));
+      setMusicLevel(Math.max(0, start * (1 - step / 10)));
       if (step >= 10) {
         clearInterval(fade);
         music.pause();
-        music.volume = start;
+        setMusicLevel(chosenVolume()); // back to the chosen volume for the next song
       }
     }, 80);
   }
@@ -420,13 +486,12 @@
     const facts = [];
 
     for (const { slot, floors, shown } of result.found) {
-      const name = answerLabel(slot);
-      const what = shown || slot.display;
+      const { name, what } = foundAs(slot, shown);
       addDiscovery(name, what, floors, floors ? '' : 'close', themeOf(slot));
       let note = '';
       if (!floors && slot.cat === 'link') note = ' (your two connections are already paid)';
       if (!floors && slot.cat === 'track') note = ' (you already have an album track worth as much)';
-      if (floors && slot.cat === 'track' && floors < slot.floors) note = ` (a deeper cut: ${floors} more)`;
+      if (floors && slot.cat === 'track' && floors < slot.floors) note = ` (a lesser-known album track: ${floors} more)`;
       facts.push(`${name}: ${what}${note}`);
     }
 
@@ -438,8 +503,9 @@
         addDiscovery('Year', String(y), added, '', ANSWER_THEME.yearExact);
         facts.push(`Year: ${y}`);
       } else if (worth > 0) {
-        if (added) addDiscovery('Year', `${y}: close!`, added, 'close', ANSWER_THEME.yearClose);
-        yearNote = `Year guess used: ${y} is close, but not exact.`;
+        const why = yearReason(y, round.song).toLowerCase();
+        if (added) addDiscovery('Year', `${y} · ${why}`, added, 'close', ANSWER_THEME.yearClose);
+        yearNote = `Year guess used: ${y} isn’t exact, but it’s ${why === 'correct decade' ? 'the right decade' : why}${added ? ` (+${added}F)` : ' (no more than you had)'}.`;
       } else {
         yearNote = `Year guess used: it isn’t ${y}.`; // a missed year stays secret until the recap
         missed = true;
@@ -448,8 +514,8 @@
     if (result.decade) {
       const label = `the ${result.decade.guess}s`;
       if (result.decade.right) {
-        if (result.decade.added) addDiscovery('Decade', label, result.decade.added, '', ANSWER_THEME.decade);
-        facts.push(`Decade: ${label}`);
+        if (result.decade.added) addDiscovery('Decade', `${label} · correct decade`, result.decade.added, '', ANSWER_THEME.decade);
+        facts.push(`Decade: ${label}, correct decade${result.decade.added ? '' : ' (already credited)'}`);
       } else {
         yearNote = `Decade guess used: it isn’t from ${label}.`;
         missed = true;
@@ -466,6 +532,9 @@
       setFeedback(`${result.gained > 0 ? 'DING! ' : ''}${parts.join(' · ')}. +${result.gained}F banked`, result.gained > 0 ? 'good' : 'info');
     } else if (yearNote) {
       setFeedback(`${yearNote} Keep guessing other facts.`, 'info');
+    } else if (result.futureYear) {
+      setFeedback(`${result.futureYear}${result.futureYear % 10 === 0 && !/^\d{4}$/.test(guess.trim()) ? 's' : ''} hasn’t happened yet. Try again: that didn’t use your guess.`, 'info');
+      missed = true;
     } else if (result.yearAlreadyUsed) {
       setFeedback('Year guess used. Keep guessing other facts.', 'info');
     } else if (result.decadeAlreadyUsed) {
@@ -512,12 +581,13 @@
   const IDEAS = {
     artist: () => 'Who’s performing it? Name the artist.',
     title: () => 'What’s the song called?',
-    album: (n, f, slot) => (slot && slot.isLabel ? 'Which record label put it out?' : 'Which album is it from?'),
+    album: (n, f, slot) => (slot && slot.isLabel ? 'Which record label put it out?'
+      : slot && slot.labels && slot.labels.length ? 'Which album is it from, or which record label put it out? Either one counts.' : 'Which album is it from?'),
     genre: () => 'What genre is it? A word from its genre counts: “pop” for dance-pop.',
     country: () => 'Which country is the artist from?',
     link: (n, f, slot, open) => `Name a connection: ${linkIdea(open)}.`,
     track: (n, f, slot, open) => (open.some((s) => s.tier === 'deep')
-      ? 'Name another song from the same album. A hit is worth 2F, a deeper cut 5F.'
+      ? 'Name another song from the same album. A hit is worth 2F, a lesser-known album track 5F.'
       : 'Name another hit from the same album.'),
     year: () => 'When did it come out? Try the decade (“the 2010s”) and the exact year: one try each.',
   };
@@ -671,11 +741,7 @@
       setFeedback('Doors closing…', 'info');
     }
 
-    // Album tracks count as one fact.
-    const bonus = (cat) => round.slots.some((s) => s.cat === cat);
-    const total = round.slots.filter((s) => s.cat !== 'track').length + (bonus('track') ? 1 : 0);
-    const foundCount = [...round.revealed].filter((id) => !/^track-/.test(id)).length
-      + (round.yearCredit > 0 ? 1 : 0) + (round.trackCredit > 0 ? 1 : 0);
+    const { found: foundCount, total } = factCount(round);
     state.log.push({
       title: round.song.title, artist: artistLine(round.song),
       floors: round.floors, found: foundCount, total, swapped: Boolean(round.swapped),
@@ -695,6 +761,16 @@
     }, 700);
   }
 
+  // How many of the song's facts you found. Every accepted connection counts
+  // as a fact (only two pay), and all the album tracks count as one.
+  function factCount(round) {
+    const hasTracks = round.slots.some((s) => s.cat === 'track');
+    const total = round.slots.filter((s) => s.cat !== 'track').length + (hasTracks ? 1 : 0);
+    const found = [...round.revealed].filter((id) => !/^track-/.test(id)).length
+      + (round.yearCredit > 0 ? 1 : 0) + (round.trackCredit > 0 ? 1 : 0);
+    return { found, total };
+  }
+
   // ---------- the board of facts ----------
   function renderBoard(container, round, revealAll) {
     container.textContent = '';
@@ -703,6 +779,24 @@
       if (!slots.length) continue;
       const row = el('div', 'row');
       const tiles = el('div', 'tiles');
+      if (cat === 'link') {
+        // Connections: the ones that were credited, and every answer that would have counted.
+        const credited = Math.min(round.linksPaid, CONFIG.paidConnections);
+        row.append(el('div', 'row-label', `Connections credited: ${credited}/${CONFIG.paidConnections}`), tiles);
+        for (const slot of slots.filter((s) => round.revealed.has(s.id))) tiles.appendChild(renderTile(slot, round, revealAll));
+        const all = el('details', 'all-answers');
+        all.appendChild(el('summary', '', `All ${slots.length} accepted connection${slots.length === 1 ? '' : 's'}`));
+        const list = el('ul');
+        for (const slot of slots) {
+          const item = el('li', round.revealed.has(slot.id) ? 'got' : '', `${slot.display} (${slot.roles.join(', ')})`);
+          if (round.revealed.has(slot.id)) item.append(el('span', 'pts', ` +${round.paid[slot.id] || 0}F`));
+          list.appendChild(item);
+        }
+        all.appendChild(list);
+        row.appendChild(all);
+        container.appendChild(row);
+        continue;
+      }
       row.append(el('div', 'row-label', CATEGORY_NAMES[cat]), tiles);
       for (const slot of boardSlots(cat, slots, round, revealAll)) tiles.appendChild(renderTile(slot, round, revealAll));
       container.appendChild(row);
@@ -717,7 +811,7 @@
     const best = Math.max(...slots.map((s) => s.floors));
     if (round.trackCredit >= best || !revealAll) return found.length ? found : [slots.find((s) => s.floors === best)];
     const example = slots.find((s) => s.floors === best && !round.revealed.has(s.id));
-    return [...found, { ...example, display: `${example.display} (${example.tier === 'hit' ? 'a hit' : 'a deeper cut'})` }];
+    return [...found, { ...example, display: `${example.display} (${example.tier === 'hit' ? 'a hit' : 'a lesser-known album track'})` }];
   }
 
   function renderTile(slot, round, revealAll) {
@@ -726,6 +820,14 @@
 
     if (slot.cat === 'year') {
       const credit = round.yearCredit;
+      if (revealAll) {
+        // The recap says what was guessed and why it earned what it did.
+        const line = dateLine(round) || `No date guess · Released in ${round.song.year}`;
+        tile.classList.add(credit === FLOORS.yearExact ? 'found' : credit > 0 ? 'close' : 'missed');
+        if (credit) tile.classList.add(`th-${credit === FLOORS.yearExact ? ANSWER_THEME.yearExact : ANSWER_THEME.yearClose}`);
+        tile.append(el('span', 'ans', line), el('span', 'pts', credit ? `+${credit}F` : `${FLOORS.yearExact}F`));
+        return tile;
+      }
       if (credit === FLOORS.yearExact) {
         tile.classList.add('found', `th-${ANSWER_THEME.yearExact}`);
         tile.append(el('span', 'ans', slot.display), el('span', 'pts', `+${credit}F`));
@@ -747,12 +849,16 @@
       const paid = round.paid[slot.id] !== undefined ? round.paid[slot.id] : slot.floors;
       tile.classList.add('found');
       if (themeOf(slot)) tile.classList.add(`th-${themeOf(slot)}`);
-      const shown = (round.shown && round.shown[slot.id]) || slot.display;
-      const tier = slot.cat === 'track' ? ` (${slot.tier === 'hit' ? 'hit' : 'deep cut'})` : '';
+      const as = foundAs(slot, round.shown && round.shown[slot.id]);
+      const shown = slot.cat === 'album' ? `${as.what} (${as.name.toLowerCase()})` : as.what;
+      const tier = slot.cat === 'track' ? ` (${slot.tier === 'hit' ? 'hit' : 'lesser-known album track'})` : '';
       tile.append(el('span', 'ans', shown + tier + (revealAll ? roles : '')), el('span', 'pts', `+${paid}F`));
     } else if (revealAll) {
       tile.classList.add('missed');
-      tile.append(el('span', 'ans', slot.display + roles), el('span', 'pts', `${slot.floors}F`));
+      const answer = slot.cat === 'album'
+        ? [slot.album && `${slot.album} (album)`, ...(slot.labels || []).slice(0, 2).map((l) => `${l} (record label)`)].filter(Boolean).join(' or ')
+        : slot.display + roles;
+      tile.append(el('span', 'ans', answer), el('span', 'pts', `${slot.floors}F`));
     } else {
       tile.append(el('span', 'q', '???'), el('span', 'pts', `${slot.floors}F`));
     }
@@ -793,7 +899,8 @@
     art.alt = `${round.song.album || round.song.title} cover art`;
     $('sumTitle').textContent = round.song.title;
     $('sumArtist').textContent = artistLine(round.song);
-    $('sumFloors').textContent = `+${round.floors} floors · now on floor ${floorLabel(state.floor)}`;
+    const facts = factCount(round);
+    $('sumFloors').textContent = `+${round.floors} floors · you found ${facts.found} of its ${facts.total} facts · now on floor ${floorLabel(state.floor)}`;
     $('sumMissed').textContent = missedFact(round);
     renderBoard($('sumBoard'), round, true);
     const link = $('sumLink');
@@ -922,7 +1029,7 @@
       const item = el('li');
       item.append(
         el('span', 'fr-song', `${entry.swapped ? '🔄 ' : ''}${entry.title} · ${entry.artist}`),
-        el('span', 'fr-pts', `+${entry.floors}F (${entry.found}/${entry.total})`));
+        el('span', 'fr-pts', `+${entry.floors}F · found ${entry.found} of ${entry.total} facts`));
       list.appendChild(item);
     }
     if (!result.rounds.length) list.appendChild(el('li', 'muted', 'You left before finishing a song.'));
@@ -1113,7 +1220,7 @@
       ['Release decade', `${FLOORS.decade}F`],
       ['Exact year', `${FLOORS.yearExact}F in all`],
       [`Connections (your first ${CONFIG.paidConnections})`, `${FLOORS.connection}F each`],
-      [`Bonus: another song from the album (a hit ${FLOORS.trackHit}F, a deeper cut ${FLOORS.trackDeep}F)`, `${FLOORS.trackDeep}F`],
+      [`Bonus: another song from the album (a hit ${FLOORS.trackHit}F, a lesser-known album track ${FLOORS.trackDeep}F)`, `${FLOORS.trackDeep}F`],
       ['A perfect song, without and with the bonus', `${PERFECT_FLOORS}F / ${PERFECT_FLOORS + BONUS_FLOORS}F`],
     ];
     const list = $('howFloors');
@@ -1240,7 +1347,7 @@
     const volume = $('volume');
     volume.value = store.get('volume', 0.8);
     volume.addEventListener('input', () => {
-      music.volume = Number(volume.value);
+      setMusicLevel(Number(volume.value));
       store.set('volume', Number(volume.value));
     });
 
