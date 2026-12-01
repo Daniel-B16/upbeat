@@ -107,9 +107,13 @@
             </div>
           </div>
           <p class="sum-missed" id="sumMissed"></p>
-          <div class="board" id="sumBoard"></div>
-          <p class="small"><a id="sumLink" class="apple-link" target="_blank" rel="noopener">Listen on Apple Music ↗</a></p>
+          <!-- The main button comes first; every answer is one tap away underneath, collapsed for each song -->
           <button class="btn btn-big" id="nextBtn" type="button">Next song ▶</button>
+          <details class="sum-answers" id="sumAnswers">
+            <summary>See all possible answers</summary>
+            <div class="board" id="sumBoard"></div>
+          </details>
+          <p class="small sum-link"><a id="sumLink" class="apple-link" target="_blank" rel="noopener">Listen on Apple Music ↗</a></p>
         </div>
 
         <!-- YOU VS. TODAY'S AVERAGE (daily rides, drawn by js/compare.js) -->

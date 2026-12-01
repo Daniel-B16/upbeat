@@ -312,6 +312,18 @@ body[data-tier="0"] .indicator .num { animation: flicker 3s steps(1) infinite; }
 .sum-title { font-size: 14px; color: var(--accent); margin-bottom: 6px; }
 .sum-artist { margin-bottom: 6px; }
 .sum-floors { font-size: 9px; color: var(--good); margin: 0; }
+/* "See all possible answers": a small control under the main button; it opens downward so the button never moves */
+.sum-answers { margin: 12px 0 0; }
+.sum-answers > summary {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 2px;
+  font-size: 10px; color: var(--gold); cursor: pointer; list-style: none;
+}
+.sum-answers > summary::-webkit-details-marker { display: none; }
+.sum-answers > summary::before { content: '+'; width: 1em; text-align: center; }
+.sum-answers[open] > summary::before { content: '−'; }
+.sum-answers > summary:focus-visible { outline: 4px solid var(--gold-hi); outline-offset: 3px; }
+.sum-answers > .board { margin-top: 6px; }
+.sum-link { margin-top: 10px; }
 
 /* ---------- final ---------- */
 .final-floor { font-size: 28px; color: var(--accent); margin: 6px 0; text-shadow: 3px 3px 0 var(--ink); }

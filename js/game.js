@@ -768,6 +768,7 @@
         row.append(el('div', 'row-label', `Connections credited: ${credited}/${CONFIG.paidConnections}`), tiles);
         for (const slot of slots.filter((s) => round.revealed.has(s.id))) tiles.appendChild(renderTile(slot, round, revealAll));
         const all = el('details', 'all-answers');
+        all.open = revealAll;   // in the recap, the answers are already behind "See all possible answers"
         all.appendChild(el('summary', '', `All ${slots.length} accepted connection${slots.length === 1 ? '' : 's'}`));
         const list = el('ul');
         for (const slot of slots) {
@@ -886,6 +887,7 @@
     $('sumFloors').textContent = `+${round.floors} floors · you found ${facts.found} of its ${facts.total} facts · now on floor ${floorLabel(state.floor)}`;
     $('sumMissed').textContent = missedFact(round);
     renderBoard($('sumBoard'), round, true);
+    $('sumAnswers').open = false;   // collapsed again for every song
     const link = $('sumLink');
     link.hidden = !round.preview.link;
     link.href = round.preview.link || '#';
