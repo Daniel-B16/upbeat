@@ -1,0 +1,11 @@
+name: cors-check
+on:
+  push:
+    branches: [tmp-data-wiki]
+    paths: ['tools/cors.sh']
+jobs:
+  c:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash tools/cors.sh
