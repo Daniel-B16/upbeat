@@ -418,11 +418,15 @@ function createLobby(canvas, { onSound } = {}) {
   }
 
   // ---------- furniture standing on the floor ----------
-  function floorItem(x, fy, variant, shake = 0) {
+  function floorItem(x, fy, variant, shake = null) {
     const v = variant % 3;
     if (tier === 0) {
-      if (v === 0) { // crates (shake: the top one jiggles, when a rat is inside)
-        for (const [cx, cy, w, h] of [[x - 10, fy - 10, 12, 10], [x + 3, fy - 8, 10, 8], [x - 7 + shake, fy - 18 - shake, 9, 8]]) {
+      if (v === 0) { // crates (shake: how each one jiggles while a rat is inside; see ratShake)
+        const crates = [[x - 10, fy - 10, 12, 10], [x + 3, fy - 8, 10, 8], [x - 7, fy - 18, 9, 8]];
+        for (const [i, [bx, by, w, h]] of crates.entries()) {
+          const [dx, dy] = shake ? shake(i) : [0, 0];
+          const cx = bx + dx;
+          const cy = by + dy;
           rect(cx, cy, w, h, '#3a2814');
           rect(cx + 1, cy + 1, w - 2, h - 2, '#6e4a26');
           rect(cx + 1, cy + Math.floor(h / 2), w - 2, 1, '#4a3018');
@@ -785,11 +789,20 @@ function createLobby(canvas, { onSound } = {}) {
     if (run > 0.15) for (let i = 1; i <= 3; i++) rect(tail - dir * i * 3, floorY - 1 - ((i + step) % 2), 1, 1, '#8a7a66');
     ctx.globalAlpha = 1;
   }
-  // The crates jiggle while the rat rustles inside, and once more as it bursts out.
+  // All three crates jiggle lightly while the rat rustles inside, each a little
+  // out of step with the others, settling as it bursts out. Returns null when still,
+  // or a function giving crate i's nudge in pixels: [dx, dy].
   function ratShake() {
     const ft = featureTime();
-    if (tier !== 0 || ft < 0 || ft > RAT_RUN.rustle + 0.15) return 0;
-    return Math.floor(ft * 16) % 2 ? 1 : 0;
+    const end = RAT_RUN.rustle + 0.2;
+    if (tier !== 0 || ft < 0 || ft > end) return null;
+    return (i) => {
+      const beat = Math.floor(ft * 14 + i * 1.7);                // each crate on its own beat
+      const strength = ft > RAT_RUN.rustle ? 0.5 : 1;             // calmer once the rat is out
+      const bump = (beat % 3 === 0) && strength === 1;
+      if (i === 2) return [beat % 2 ? 1 : 0, bump ? -1 : 0];      // the top crate, sitting loose, hops a little
+      return [(beat + i) % 4 === 0 ? (i ? 1 : -1) : 0, bump && (beat + i) % 2 ? -1 : 0];
+    };
   }
 
   // Grand Hotel: a grand piano that plays itself, notes drifting up.
@@ -1014,7 +1027,7 @@ function createLobby(canvas, { onSound } = {}) {
     const beside = cx - doorW / 2 - 18 - riderRoom(doorH);
     if (tier === 0) { ratCrates = beside; runningRat(floorY, beside); }   // behind the crates it hides in
     if (tier === 2) grandPiano(beside, floorY);
-    else floorItem(beside, floorY, tier >= 5 ? 1 : 0, tier === 0 ? ratShake() : 0);
+    else floorItem(beside, floorY, tier >= 5 ? 1 : 0, tier === 0 ? ratShake() : null);
     if (tier === 0) spot('feature', beside - 10, floorY - 18, 23, 18); // the rat hides in these crates
     frontDesk(cx + doorW / 2 + 14, floorY);
     if (riderT >= 0 || riderDone) {
