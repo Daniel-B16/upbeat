@@ -223,70 +223,6 @@ const COUNTRY_ALIASES = {
   Portugal: ['Portuguese'], Russia: ['Russian'], Poland: ['Polish'], Romania: ['Romanian'], Greece: ['Greek'], Haiti: ['Haitian'],
   Lebanon: ['Lebanese'], Philippines: ['Filipino', 'Philippine'], China: ['Chinese'], Taiwan: ['Taiwanese'], Morocco: ['Moroccan'],
 };
-/*
- * Listening answers: a signature sound you can hear in the clip, or a second
- * language sung or spoken in it. The song list stores the plain name
- * ("Saxophone", "Spanish"); these are the other natural ways to say it.
- */
-const SOUND_NAMES = {
-  Saxophone: ['sax', 'saxophone', 'saxophones', 'alto sax', 'tenor sax'],
-  Whistling: ['whistling', 'whistle', 'whistled', 'whistles'],
-  'Talk box': ['talk box', 'talkbox'],
-  Harmonica: ['harmonica', 'mouth harp', 'blues harp'],
-  Accordion: ['accordion'],
-  Bagpipes: ['bagpipes', 'bagpipe'],
-  Banjo: ['banjo'],
-  Ukulele: ['ukulele', 'uke'],
-  Sitar: ['sitar'],
-  'Steel drums': ['steel drums', 'steel drum', 'steelpan', 'steel pan'],
-  Marimba: ['marimba'],
-  Xylophone: ['xylophone'],
-  Flute: ['flute', 'flutes'],
-  Horns: ['horns', 'horn', 'horn section', 'brass', 'brass section', 'trumpet', 'trumpets'],
-  Violin: ['violin', 'violins', 'fiddle'],
-  Strings: ['strings', 'string section', 'violins'],
-  Harp: ['harp'],
-  Choir: ['choir', 'gospel choir'],
-  Theremin: ['theremin'],
-  Yodeling: ['yodeling', 'yodelling', 'yodel'],
-  Beatboxing: ['beatboxing', 'beatbox'],
-  Scratching: ['scratching', 'scratches', 'record scratch', 'record scratching', 'turntable scratching', 'turntables', 'dj scratching'],
-  Mandolin: ['mandolin'],
-  Glockenspiel: ['glockenspiel'],
-  'Sleigh bells': ['sleigh bells', 'jingle bells'],
-  Cowbell: ['cowbell'],
-  Didgeridoo: ['didgeridoo'],
-  Bells: ['bells', 'church bells'],
-};
-const LANGUAGE_NAMES = {
-  Spanish: ['spanish', 'espanol', 'castellano', 'spanglish'],
-  English: ['english', 'ingles', 'spanglish'],
-  Portuguese: ['portuguese', 'portugues'],
-  French: ['french', 'francais'],
-  Italian: ['italian', 'italiano'],
-  German: ['german', 'deutsch'],
-  Korean: ['korean', 'hangugeo'],
-  Japanese: ['japanese', 'nihongo'],
-  Hindi: ['hindi'],
-  Punjabi: ['punjabi'],
-  Arabic: ['arabic'],
-  Hebrew: ['hebrew'],
-  Yoruba: ['yoruba'],
-  Swahili: ['swahili'],
-  Zulu: ['zulu', 'isizulu'],
-  Tagalog: ['tagalog', 'filipino'],
-  'Jamaican Patois': ['patois', 'jamaican patois', 'patwa'],
-  'Haitian Creole': ['haitian creole', 'kreyol', 'creole'],
-  Greek: ['greek'],
-  Russian: ['russian'],
-  Mandarin: ['mandarin', 'chinese'],
-  Albanian: ['albanian'],
-};
-// Words around the answer that don't change it: "the sax riff", "sung in Spanish".
-const LISTEN_FILLER = /\b(the|a|an|some|that|this|its|riff|riffs|solo|solos|line|lines|hook|intro|outro|sound|sounds|part|parts|break|bit|bits|playing|played|on|with|lead|in|sung|singing|rapped|rapping|rap|lyrics|lyric|verse|verses|language|words|vocals?|spoken|chorus)\b/g;
-const listenWords = (guess) => normalize(guess).replace(LISTEN_FILLER, ' ').replace(/\s+/g, ' ').trim();
-const listenAnswers = (item) => (item.kind === 'language' ? LANGUAGE_NAMES[item.name] : SOUND_NAMES[item.name]) || [item.name];
-
 function countryAnswers(countries) {
   const out = [];
   for (const c of countries) out.push(c, ...(COUNTRY_ALIASES[c] || []));
@@ -314,7 +250,7 @@ function shortNames(name) {
 const CONNECTION_KINDS = {
   featured: 'featured artist', writer: 'writer', producer: 'producer', film: 'film', tv: 'TV',
   game: 'video game', sample: 'sample', original: 'original performer',
-  member: 'band member', vocalist: 'lead vocalist',
+  member: 'band member',
 };
 
 // Album tracks that can't be guessed: "Intro", "Interlude", "Skit #2"…
@@ -323,13 +259,11 @@ const GENERIC_TRACK = /^(intro|outro|interlude|skit|prelude|reprise|untitled|hid
 /*
  * Turn a song from songs.js into the "slots": the facts there are to find.
  * Each base fact (artist, title, genre, country, album, year) pays once;
- * connections (featured artists, writers, producers, band members or lead
- * vocalists on the recording, samples, film/TV placements, the original
+ * connections (featured artists, writers, producers, band members who
+ * played on the recording, samples, film/TV placements, the original
  * performer of a cover) pay for the first two found.
  *
  * Songs with verified bonus data (song.bonus, from songs-bonus.js) also get:
- *   listen – signature sounds or second languages heard in the clip: one 5F
- *            reward, whichever is named first
  *   track  – other songs from the same album: a hit is 2F, a deeper cut 5F;
  *            only the best one found counts
  * buildSlots(song, { bonus: false }) leaves the bonus data out.
@@ -405,10 +339,10 @@ function buildSlots(song, { bonus = true } = {}) {
   list(song.credits)
     .filter((c) => !matchesAny(c.name, performers))
     .forEach((c) => c.roles.forEach((role) => connect(c.name, c.aliases, role, { person: true })));
-  // Band members and lead vocalists who performed on the recording.
+  // Band members who performed on the recording.
   list(extra.members)
     .filter((m) => !matchesAny(m.name, performers))
-    .forEach((m) => connect(m.name, m.aliases, m.role === 'vocalist' ? 'vocalist' : 'member', { person: true }));
+    .forEach((m) => connect(m.name, m.aliases, 'member', { person: true }));
   // A sample is one connection, whether you name the sampled song or its artist.
   const samples = extra.samples || list(song.links).filter((l) => l.kind === 'sample');
   samples.forEach((l) => {
@@ -429,18 +363,6 @@ function buildSlots(song, { bonus = true } = {}) {
     slots.push({
       id: `link-${i}`, cat: 'link', display: c.display, person: Boolean(c.person), kinds: c.kinds,
       roles: c.kinds.map((k) => CONNECTION_KINDS[k] || k), answers: c.answers, floors: FLOORS.connection,
-    });
-  });
-
-  // Listening: what you can hear in this clip. One reward for any of them.
-  const named = slots.filter((slot) => slot.answers);
-  list(extra.listen).forEach((item, i) => {
-    // (A language can share its word with the country: evaluateGuess takes turns.)
-    const answers = listenAnswers(item).filter((a) => !named.some((slot) => !(item.kind === 'language' && slot.cat === 'country') && slotMatches(a, slot)));
-    if (!answers.length) return;
-    slots.push({
-      id: `listen-${i}`, cat: 'listen', kind: item.kind, display: item.name,
-      answers, floors: FLOORS.listen,
     });
   });
 
@@ -466,20 +388,19 @@ function buildSlots(song, { bonus = true } = {}) {
 }
 
 // The most floors a song can give: every base fact, the exact year, two
-// connections, and (with bonus data) listening and its best album track.
+// connections, and (with bonus data) its best album track.
 function maxFloors(song, options) {
   const slots = buildSlots(song, options);
   const base = slots.filter((s) => s.floors && ['artist', 'title', 'album', 'genre', 'country'].includes(s.cat)).reduce((sum, s) => sum + s.floors, 0);
   const links = Math.min(CONFIG.paidConnections, slots.filter((s) => s.cat === 'link').length);
-  const listen = slots.some((s) => s.cat === 'listen') ? FLOORS.listen : 0;
   const track = Math.max(0, ...slots.filter((s) => s.cat === 'track').map((s) => s.floors));
-  return base + FLOORS.yearExact + links * FLOORS.connection + listen + track;
+  return base + FLOORS.yearExact + links * FLOORS.connection + track;
 }
 
-// What a song with every base fact is worth: 55 floors. Bonus answers can add up to 10.
+// What a song with every base fact is worth: 55 floors. An album track can add up to 5.
 const PERFECT_FLOORS = FLOORS.artist + FLOORS.title + FLOORS.album + FLOORS.genre + FLOORS.country
   + FLOORS.yearExact + CONFIG.paidConnections * FLOORS.connection;
-const BONUS_FLOORS = FLOORS.listen + FLOORS.trackDeep;
+const BONUS_FLOORS = FLOORS.trackDeep;
 
 // Songs that can give all 55 base floors. Rides use only these (the 30
 // hand-made songs always count, so rides before the chart hits arrived never
@@ -490,7 +411,7 @@ function canBePerfect(song) {
 
 // Every country name we know, so "Austria" isn't taken as a typo of "Australia".
 const ALL_COUNTRY_WORDS = new Set(Object.entries(COUNTRY_ALIASES).flat(2).map((c) => compact(c)));
-rememberTerms([...GENRE_TERMS, ...ALL_COUNTRY_WORDS, ...Object.values(SOUND_NAMES).flat(), ...Object.values(LANGUAGE_NAMES).flat()]);
+rememberTerms([...GENRE_TERMS, ...ALL_COUNTRY_WORDS]);
 
 // Does this guess fill this slot?
 function slotMatches(guess, slot) {
@@ -502,10 +423,6 @@ function matchedAnswer(guess, slot) {
   if (!slot.answers) return null;
   const found = slot.display || String(guess);
   if (slot.cat === 'genre') return matchGenre(guess, slot.genres || slot.answers);
-  if (slot.cat === 'listen') {
-    const g = listenWords(guess);
-    return slot.answers.some((a) => isMatch(g, a)) ? found : null;
-  }
   if (slot.cat === 'country' && ALL_COUNTRY_WORDS.has(compact(guess))) {
     return slot.answers.some((a) => compact(a) === compact(guess)) ? found : null;
   }
@@ -533,7 +450,6 @@ function exactlyMatches(guess, slot) {
     const same = GENRE_SAME.find((group) => group.includes(g)) || [g];
     return Boolean(hit) && same.some((v) => compact(v) === compact(hit));
   }
-  if (slot.cat === 'listen') return slot.answers.some((a) => compact(a) === compact(listenWords(guess)));
   return slot.answers.some((a) => compact(a) === compact(guess));
 }
 
@@ -609,12 +525,6 @@ function evaluateGuess(guess, round) {
     // Spelled exactly right beats close: "Randy DeBarge" is Randy, not also Bunny DeBarge.
     const exact = slots.filter((slot) => exactlyMatches(text, slot));
     if (exact.length) slots = exact;
-    // One word, two facts ("Spanish": a Spanish artist singing a Spanish verse):
-    // it names the country first, and the language next time.
-    const country = slots.find((slot) => slot.cat === 'country');
-    if (country && slots.some((slot) => slot.cat === 'listen')) {
-      slots = slots.filter((slot) => slot.cat !== (round.revealed.has(country.id) ? 'country' : 'listen'));
-    }
     for (const slot of slots) {
       matched = true;
       if (round.revealed.has(slot.id)) {
@@ -671,7 +581,6 @@ function startScoring(song) {
     yearUsed: false, yearGuess: null, decadeUsed: false, decadeGuess: null,
     yearCredit: 0,      // floors earned for when it came out (decade 3, exact year 8)
     linksPaid: 0,       // connections that earned floors (only the first two do)
-    listenPaid: false,  // the listening reward is earned once
     trackCredit: 0,     // best album track so far: 2 for a hit, 5 for a deeper cut
     paid: {},           // floors each found fact earned, by slot id
     shown: {},          // what each found fact was named as (the genre the guess matched)
@@ -699,9 +608,6 @@ function scoreGuess(guess, round) {
     if (slot.cat === 'link') {
       floors = round.linksPaid < CONFIG.paidConnections ? FLOORS.connection : 0;
       if (floors) round.linksPaid++;
-    } else if (slot.cat === 'listen') {
-      floors = round.listenPaid ? 0 : FLOORS.listen;
-      round.listenPaid = true;
     } else if (slot.cat === 'track') {
       // Only the best album track counts: a hit then a deeper cut is 2, then 3 more.
       floors = Math.max(0, slot.floors - round.trackCredit);
@@ -738,17 +644,16 @@ function roundComplete(round) {
   const open = (cat) => round.slots.some((s) => s.cat === cat && !round.revealed.has(s.id));
   const baseDone = round.slots.every((s) => !['artist', 'title', 'album', 'genre', 'country'].includes(s.cat) || round.revealed.has(s.id));
   const linksDone = round.linksPaid >= CONFIG.paidConnections || !open('link');
-  const listenDone = round.listenPaid || !open('listen');
   const bestTrack = Math.max(0, ...round.slots.filter((s) => s.cat === 'track').map((s) => s.floors));
   const tracksDone = round.trackCredit >= bestTrack;
   const yearDone = round.yearUsed && (round.decadeUsed || round.yearCredit >= FLOORS.decade);
-  return baseDone && linksDone && listenDone && tracksDone && yearDone;
+  return baseDone && linksDone && tracksDone && yearDone;
 }
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     normalize, compact, stripParens, levenshtein, typoDistance, allowedTypos, isMatch, matchesAny, genreAnswers, matchGenre,
-    GENRE_TERMS, SOUND_NAMES, LANGUAGE_NAMES, listenWords, rememberSongs, rememberTerms,
+    GENRE_TERMS, rememberSongs, rememberTerms,
     COUNTRY_ALIASES, countryAnswers, shortNames, parseYear, explicitYear, parseDecade, decadeMatches,
     splitGuess, buildSlots, maxFloors, slotMatches, matchedAnswer, exactlyMatches, yearFloors, evaluateGuess,
     startScoring, scoreGuess, roundComplete, PERFECT_FLOORS, BONUS_FLOORS, canBePerfect,

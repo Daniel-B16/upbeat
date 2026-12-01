@@ -6,11 +6,9 @@
  *   tracks  – other songs from the same original album (its standard track
  *             listing on Wikipedia), each tagged "hit" or "deep": a hit spent
  *             at least 10 weeks on the Billboard Hot 100 and reached its top 40
- *   members – band members (and lead vocalists) on the recording: in the band
+ *   members – band members on the recording: in the band
  *             at the time, by Wikidata's or Wikipedia's dates
  *   samples – each sample with its artist, so either name counts
- *   listen  – signature sounds and second languages heard in the actual
- *             preview clip (see tools/listening.json for how each was checked)
  *
  *   node tools/build-bonus.js <data folder> <hot-100-current.csv>
  */
@@ -128,7 +126,7 @@ function trackTier(title, song, hits) {
   return { tier: best.peak <= 40 && best.weeks >= 10 ? 'hit' : 'deep', peak: best.peak === 999 ? null : best.peak, weeks: best.weeks };
 }
 
-// ---------- band members and lead vocalists ----------
+// ---------- band members ----------
 const yearOf = (snak) => { const t = snak?.datavalue?.value?.time; return t ? Number(t.slice(1, 5)) : null; };
 const qid = (snak) => snak?.datavalue?.value?.id || null;
 const HUMAN = 'Q5';
@@ -231,7 +229,7 @@ function buildTracks(data, hits, report) {
 }
 module.exports.buildTracks = buildTracks;
 
-// Band members on each song, and uncredited lead vocalists (for review).
+// Band members on each song.
 function buildMembers(data, report) {
   const out = {};
   const { artistsOf, pages: artistPages } = data.artists;
@@ -239,7 +237,6 @@ function buildMembers(data, report) {
   const label = (q) => wd[q]?.label || (wd[q]?.enwiki || '').replace(/\s*\(.*\)$/, '');
   const isHuman = (q) => (wd[q]?.claims?.P31 || []).some((c) => qid(c.mainsnak) === HUMAN);
   const range = (c) => ({ from: yearOf(c.qualifiers?.P580?.[0]), to: yearOf(c.qualifiers?.P582?.[0]) });
-  const vocalists = [];
   for (const song of ALL) {
     const songPage = data.songs[data.pageOf[song.id]];
     const text = songPage?.text || '';
@@ -329,18 +326,7 @@ function buildMembers(data, report) {
       }
     }
     if (members.length) out[song.id] = members;
-    // Lead vocals from someone who isn't a credited artist: for review.
-    const performers = [...song.artists, ...(song.featured || [])].map((a) => M.compact(a.name));
-    for (const p of people) {
-      if (!/\b(lead )?vocals?\b/.test(p.roles) || /background|backing|additional|guest|harmony|choir|spoken/.test(p.roles)) continue;
-      if (performers.some((n) => M.compact(p.name).includes(n) || n.includes(M.compact(p.name)))) continue;
-      if (members.some((m) => M.compact(m.name) === M.compact(p.name))) continue;
-      vocalists.push({ id: song.id, artist: song.artists[0].name, name: p.name, title: p.title, roles: p.roles });
-    }
-    const unc = W.plain(text).match(/[^.]*uncredited[^.]*vocal[^.]*\.|[^.]*vocal[^.]*uncredited[^.]*\./i);
-    if (unc) vocalists.push({ id: song.id, artist: song.artists[0].name, text: unc[0].trim().slice(0, 300) });
   }
-  report.vocalistCandidates = vocalists;
   return out;
 }
 module.exports.buildMembers = buildMembers;
@@ -386,7 +372,6 @@ function main() {
   const members = buildMembers(data, report);
   const reviewedMembers = JSON.parse(fs.readFileSync(here('members-reviewed.json'), 'utf8'));
   const samples = JSON.parse(fs.readFileSync(here('samples-reviewed.json'), 'utf8'));
-  const listening = fs.existsSync(here('listening.json')) ? JSON.parse(fs.readFileSync(here('listening.json'), 'utf8')) : {};
   const out = {};
   for (const song of ALL) {
     const b = {};
@@ -395,8 +380,6 @@ function main() {
     for (const m of reviewedMembers[song.id] || []) if (!ms.some((x) => M.compact(x.name) === M.compact(m.name))) ms.push(m);
     if (ms.length) b.members = ms.map(({ name, aliases, role }) => ({ name, ...(aliases && aliases.length ? { aliases } : {}), role }));
     if (samples[song.id]) b.samples = samples[song.id];
-    const heard = (listening[song.id] || []).filter((x) => x.verdict === 'accept').map(({ kind, name }) => ({ kind, name }));
-    if (heard.length) b.listen = heard;
     if (Object.keys(b).length) out[song.id] = b;
   }
   const lines = Object.entries(out).map(([id, b]) => `  ${JSON.stringify(id)}: ${JSON.stringify(b)},`);
@@ -407,10 +390,9 @@ function main() {
  *   tracks  – other songs from the same original album (standard edition, from
  *             its Wikipedia article): "hit" if it spent at least 10 weeks on the
  *             Billboard Hot 100 and reached its top 40, otherwise "deep"
- *   members – band members or lead vocalists who performed on the recording
+ *   members – band members who performed on the recording
  *   samples – what the recording samples or interpolates, with the sampled
  *             recording's artist (replaces the sample links in the song list)
- *   listen  – signature sounds or second languages heard in the preview clip
  *
  * Songs without an entry (or without one of these) simply don't offer that answer.
  */
@@ -432,13 +414,10 @@ if (typeof module !== 'undefined' && module.exports) {
   report.coverage = {
     songs: ALL.length,
     albumTracks: count((b) => b.tracks), albumTracksWithDeepCut: count((b) => b.tracks && b.tracks.deep.length),
-    members: count((b) => (b.members || []).some((m) => m.role === 'member')), vocalists: count((b) => (b.members || []).some((m) => m.role === 'vocalist')),
+    members: count((b) => (b.members || []).length),
     samples: count((b) => (b.samples || []).length), samplesWithArtist: count((b) => (b.samples || []).some((x) => x.by)),
-    listening: count((b) => b.listen), listeningSound: count((b) => (b.listen || []).some((x) => x.kind === 'sound')),
-    listeningLanguage: count((b) => (b.listen || []).some((x) => x.kind === 'language')),
   };
   delete report.tracks.why;
-  delete report.vocalistCandidates;
   fs.writeFileSync(path.join(__dirname, 'bonus-report.json'), `${JSON.stringify(report, null, 1)}\n`);
   console.log(report.coverage);
 }
