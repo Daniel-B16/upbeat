@@ -44,7 +44,7 @@ Misses cost nothing: keep guessing until the time runs out, or press **Close Doo
 
 ## Two ways to ride
 
-- **Daily ride**: the same five songs for everyone, one try per day (leaving halfway still counts). It builds a streak and has its own share text, so friends can compare floors. A new ride unlocks at midnight in your own time zone.
+- **Daily ride**: the same five songs for everyone, one try per day (leaving halfway still counts). It builds a streak, shown on the result screen with a flickering 8-bit flame that grows and takes a higher zone's colours as the streak gets longer (1 day Condemned Lobby, 2 Walk-up Offices, 3 Grand Hotel, 5 Sky Tower, 7 Penthouse Suites, 14 Orbital Deck, 30 Spirit Realm; `js/streak-fire.js`). It has its own share text, so friends can compare floors. A new ride unlocks at midnight in your own time zone.
 - **Unlimited ride**: five random songs, as many times as you like. It never uses today's daily songs, so it can't spoil them.
 
 After a daily ride, two elevators side by side show how you did against **today's average rider**: both start on the ground floor and race up, the camera zooming out as the gap opens, past scenery that changes with altitude (city, clouds, space…). *(For now the average is a placeholder: a made-up floor between 30 and 60, the same for everyone each day, until Upbeat collects real scores. See `Daily.averageFloor` in `js/daily.js`.)*
@@ -86,11 +86,13 @@ Plain HTML, CSS and JavaScript. No frameworks and no build step, so every line y
 | `js/avatar.js` | Your rider (male or female, in the shared Record Shop Regular outfit): steps out of the lobby elevator and leans on the wall, then vibes in the car while a song plays |
 | `js/lobby.js` | Draws the hotel lobby behind the title screen, in seven styles, with the arriving elevator and each lobby's surprise; also works out how big to draw it for the room the page leaves |
 | `js/compare.js` | The two-elevator "you vs. today's average" animation after a daily ride |
+| `js/streak-fire.js` | The Daily streak's animated flame, sized and coloured by streak length |
 | `js/game.js` | Runs the game: rounds, the timer, your discoveries, the recap board, and the screens |
 | `tests/match.test.js` | Automatic checks for the guess logic and the song data |
 | `tests/bonus.test.js` | Automatic checks for the album tracks, band members and samples, the stricter autocorrect and the bonus data |
 | `tests/daily.test.js` | Automatic checks for the daily song picker |
 | `tests/avatar.test.js` | Automatic checks that your rider fits in the car and stands on the floor |
+| `tests/fire.test.js` | Automatic checks that the streak flame climbs the zones and grows |
 | `tests/lobby.test.js` | Automatic checks for how the lobby is sized to the screen and that the opening copy, the Settings dialog and the controls are in place |
 | `tools/` | The scripts that collected the chart hits (see `tools/README.md`) |
 
@@ -119,6 +121,7 @@ node tests/bonus.test.js
 node tests/daily.test.js
 node tests/avatar.test.js
 node tests/lobby.test.js
+node tests/fire.test.js
 ```
 
 They check the guess logic, that no song's answers accidentally match each other (for example, a nickname that's also an album title), and that the daily picker gives everyone the same songs without repeats.

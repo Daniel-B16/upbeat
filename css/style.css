@@ -327,6 +327,8 @@ body[data-tier="0"] .indicator .num { animation: flicker 3s steps(1) infinite; }
 /* ---------- final ---------- */
 .final-floor { font-size: 28px; color: var(--accent); margin: 6px 0; text-shadow: 3px 3px 0 var(--ink); }
 .final-tier { font-size: 14px; color: var(--good); }
+.final-best { display: flex; align-items: flex-end; gap: 8px; }
+.streak-fire { flex: none; image-rendering: pixelated; }
 .final-rounds { padding-left: 22px; font-size: 9px; }
 .final-rounds li { margin-bottom: 6px; }
 .final-rounds .fr-pts { color: var(--good); margin-left: 8px; white-space: nowrap; }

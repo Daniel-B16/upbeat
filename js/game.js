@@ -1013,7 +1013,11 @@
     $('compareAgainBtn').hidden = !daily;
     if (daily) {
       const days = currentStreak();
-      $('finalBest').textContent = `🔥 ${days}-day streak · ${compareHeadline(result).text.replace(/^[▲▼] /, '')}`;
+      // The streak's flame grows and changes colour with its length (js/streak-fire.js).
+      const fire = el('canvas', 'streak-fire');
+      fire.setAttribute('aria-hidden', 'true');
+      $('finalBest').replaceChildren(fire, el('span', '', `${days}-day streak · ${compareHeadline(result).text.replace(/^[▲▼] /, '')}`));
+      StreakFire.draw(fire, days);
       $('finalNext').textContent = `Next daily ride in ${Daily.timeUntilNext()}`;
       $('againBtn').textContent = 'Unlimited ride ▶';
     } else {
