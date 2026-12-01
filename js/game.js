@@ -1060,7 +1060,6 @@
     // Once today's ride is done, the big button opens the saved result instead.
     $('dailyLabel').textContent = saved ? 'View today’s result' : `Play Daily Ride #${day}`;
     $('dailyArrow').toggleAttribute('hidden', Boolean(saved)); // (an SVG has no .hidden property)
-    fillHowToday();
     $('titleError').textContent = '';
 
     const last = lastDailyRide();
@@ -1072,16 +1071,6 @@
     if (last && next) line += ` Reach floor ${next.from} on a Daily Ride to upgrade to ${next.name}.`;
     if (last && !next) line += ' It doesn’t get any better than this.';
     $('lobbyLine').textContent = line;
-  }
-
-  // The line in How to Play that depends on today: the ride number, and whether you've had your go.
-  function fillHowToday() {
-    const key = Daily.dateKey();
-    const day = Daily.dayNumber(key);
-    const saved = store.get(`daily.${key}`, null);
-    let today = `Ride #${day} · Same five songs for everyone.`;
-    if (saved) today += ` You’ve finished it. Next ride in ${Daily.timeUntilNext()}.`;
-    $('howToday').textContent = today;
   }
 
   function goHome() {
@@ -1214,11 +1203,6 @@
       list.appendChild(row);
     }
     const zones = TIERS.filter((tier) => tier.from > 0).map((tier) => `${tier.name} ${tier.from}`);
-    // The example and the dates paragraph use the same numbers.
-    $('howChipArtist').textContent = `+${FLOORS.artist}F`;
-    $('howChipLink').textContent = `+${FLOORS.connection}F`;
-    $('howDates').textContent = `You get one year guess per song (“1994”). The exact year earns ${FLOORS.yearExact}F. `
-      + `Any other year in the same decade earns ${FLOORS.decade}F: 2013 for a 2017 song. Decades like “the 90s” can’t be guessed.`;
     $('howZones').textContent = `Your floors add up over the ride. The zones start at floor: ${zones.join(', ')}.`;
   }
 
@@ -1226,7 +1210,7 @@
   // way: nothing behind them can be tabbed to, Tab stays inside, Esc or a click
   // outside closes them, and focus goes back to the button that opened them.
   const PANELS = {
-    how: { modal: 'howModal', first: 'howClose', opener: 'howBtn' },
+    how: { modal: 'howModal', first: 'howGotIt', opener: 'howBtn' },
     settings: { modal: 'settingsModal', first: 'settingsClose', opener: 'settingsBtn' },
   };
 
@@ -1235,7 +1219,7 @@
     if (openPanelName()) return;
     panelOpener = document.activeElement;
     if (name === 'how') {
-      fillHowToday();      // the countdown moves on while the lobby is open
+      $('howMore').open = false;   // Floor rewards starts collapsed every time
       $('howBody').scrollTop = 0;
     }
     $(panel.modal).hidden = false;
@@ -1261,7 +1245,7 @@
   function trapPanelFocus(event) {
     const name = openPanelName();
     if (event.key !== 'Tab' || !name) return;
-    const order = [...$(PANELS[name].modal).querySelectorAll('button, input, [tabindex="0"]')].filter((node) => !node.disabled && node.offsetParent !== null);
+    const order = [...$(PANELS[name].modal).querySelectorAll('button, input, summary, [tabindex="0"]')].filter((node) => !node.disabled && node.offsetParent !== null);
     if (!order.length) return;
     const at = order.indexOf(document.activeElement);
     const next = event.shiftKey ? (at <= 0 ? order.length - 1 : at - 1) : (at < 0 || at === order.length - 1 ? 0 : at + 1);
@@ -1422,7 +1406,7 @@
     });
     $('howBtn').addEventListener('click', () => openPanel('how'));
     $('settingsBtn').addEventListener('click', () => openPanel('settings'));
-    for (const id of ['howClose', 'howBack', 'settingsClose']) $(id).addEventListener('click', () => closePanels());
+    for (const id of ['howGotIt', 'settingsClose']) $(id).addEventListener('click', () => closePanels());
     for (const { modal } of Object.values(PANELS)) {
       $(modal).addEventListener('click', (e) => { if (e.target === $(modal)) closePanels(); }); // a click outside the panel
     }

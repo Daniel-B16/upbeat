@@ -739,20 +739,24 @@ body.in-lobby .btn-settings:focus-visible { outline: 4px solid var(--gold-hi); o
   line-height: 1.9;
 }
 .how-body p { margin: 0 0 10px; }
-.how-body h3 { margin: 20px 0 6px; font-size: 11px; line-height: 1.5; letter-spacing: 0.04em; text-transform: uppercase; color: var(--gold); }
-.how-example { padding: 12px 14px 4px; background: rgba(255, 194, 58, 0.1); border-left: 6px solid var(--gold); }
-.how-example p:first-child { font-size: 12px; line-height: 1.8; }
-.how-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.how-chips span { padding: 3px 8px; font-size: 9px; background: var(--good); color: #0b0b0b; border: 3px solid var(--ink); text-transform: uppercase; }
-.how-list { margin: 0 0 10px; padding-left: 20px; }
-.how-list li { margin-bottom: 4px; }
+.how-quick { font-size: 12px; line-height: 1.8; }
+.how-got { display: block; width: 100%; margin: 14px 0 4px; }
+/* Floor rewards: a collapsed section under the quick instructions */
+.how-more { margin: 14px 0 8px; border-top: 4px solid var(--ink); }
+.how-more summary {
+  display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 0;
+  font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--gold);
+  cursor: pointer; list-style: none;
+}
+.how-more summary::-webkit-details-marker { display: none; }
+.how-more summary::before { content: '+'; width: 1em; text-align: center; }
+.how-more[open] summary::before { content: '−'; }
+.how-more summary:focus-visible, .how-got:focus-visible { outline: 4px solid var(--gold-hi); outline-offset: 3px; }
 .how-floors { margin: 0 0 10px; }
 .how-floors div { display: flex; gap: 10px; padding: 2px 0; border-bottom: 2px dotted rgba(205, 191, 157, 0.35); }
 .how-floors dt { flex: 1; min-width: 0; }
 .how-floors dd { margin: 0; color: var(--gold); white-space: nowrap; }
 .how-note { font-size: 10px; color: var(--lob-muted); }
-.how-today { color: var(--gold); }
-.how-back { flex: none; margin: 12px 18px 16px; }
 
 @media (max-width: 760px) {
   /* Phones: everything in the lobby has to fit one screen, so trim the spacing */
@@ -764,12 +768,11 @@ body.in-lobby .btn-settings:focus-visible { outline: 4px solid var(--gold-hi); o
   .modal { padding: 8px; }
   .how-head { padding: 10px 12px; }
   .how-body { padding: 12px 12px 6px; }
-  .how-back { margin: 10px 12px 12px; }
 }
 @media (min-width: 761px) {
   .how-body { font-size: 12px; }
-  .how-body h3 { font-size: 12px; }
-  .how-example p:first-child { font-size: 14px; }
+  .how-quick { font-size: 14px; }
+  .how-more summary { font-size: 12px; }
 }
 
 /* ---------- answer themes: each kind of answer borrows a zone's look ----------

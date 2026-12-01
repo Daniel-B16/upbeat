@@ -187,48 +187,22 @@
     <div class="box how-box" id="howBox">
       <div class="how-head">
         <h2 id="howTitle">How to play</h2>
-        <button class="btn btn-small" id="howClose" type="button">Close</button>
       </div>
       <div class="how-body" id="howBody" tabindex="0" role="region" aria-label="Instructions">
-        <div class="how-example">
-          <p>Recognize the artist? Type their name and press Enter. Know a movie the song was in? Type that next.</p>
-          <p class="how-chips" aria-hidden="true"><span>Artist <b id="howChipArtist">+4F</b></span><span>Film or show <b id="howChipLink">+12F</b></span></p>
+        <div class="how-quick">
+          <p>Listen to five songs. You have 30 seconds per song to type what you know and climb floors.</p>
+          <p>Know the artist? Type their name and submit. Then try another fact about the same song, like its title, genre, or even a movie it appeared in.</p>
+          <p id="howDates">You get one year guess per song.</p>
+          <button class="btn btn-big how-got" id="howGotIt" type="button">Got it</button>
         </div>
 
-        <h3>Five songs, 30 seconds each</h3>
-        <p>A ride is five songs. Each one plays for 30 seconds and the clock runs while it plays. Misses cost nothing, so keep guessing until time runs out. Stuck? Tap Need an idea? for a nudge.</p>
-
-        <h3>What counts</h3>
-        <p>Type one fact at a time, in any order. You don’t have to say what kind of fact it is. An obvious typo in a longer name is forgiven, but a different word isn’t: “funk” won’t count for punk.</p>
-        <ul class="how-list">
-          <li>The artist and the song title</li>
-          <li>The genre and the artist’s country. A genre word counts when it’s part of the song’s genre: “pop” for dance-pop, but not “rock” for grunge</li>
-          <li>The album, or the record label</li>
-          <li>Connections: a writer, producer, featured artist, a band member who played on it, a sample (the sampled song or its artist, once), a film, show or game it was in, or the original singer of a cover. Someone who both played on it and wrote it counts once</li>
-          <li>Bonus, on songs where we’ve checked it: another song from the same album (a hit, or a lesser-known album track for more; only your best one counts)</li>
-        </ul>
-
-        <h3>Floor rewards</h3>
-        <dl class="how-floors" id="howFloors"></dl>
-        <p class="how-note" id="howZones"></p>
-
-        <h3>Dates</h3>
-        <p id="howDates">You get one year guess per song (“1994”). The exact year earns 8F. Any other year in the same decade earns 3F: 2013 for a 2017 song. Decades like “the 90s” can’t be guessed.</p>
-
-        <h3>Swap song</h3>
-        <p>Don’t know the song? Each ride has one Swap song pass. Use it before the song has earned any floors: a different song takes its place, with a fresh 30 seconds and a fresh date guess. On the Daily Ride, everyone who swaps at the same spot gets the same new song.</p>
-
-        <h3>Close Doors</h3>
-        <p>Done with a song early? Press Close Doors to bank your floors and move on. When a song ends, the elevator rides up by the floors you banked.</p>
-
-        <h3>Daily and Unlimited</h3>
-        <p class="how-today" id="howToday"></p>
-        <p>The Daily Ride is the same five songs for everyone, one try a day, with a new ride at midnight. An Unlimited Ride is five random songs, as often as you like.</p>
-
-        <h3>Your lobby</h3>
-        <p id="lobbyLine"></p>
+        <details class="how-more" id="howMore">
+          <summary>Floor rewards</summary>
+          <dl class="how-floors" id="howFloors"></dl>
+          <p class="how-note" id="howZones"></p>
+          <p class="how-note" id="lobbyLine"></p>
+        </details>
       </div>
-      <button class="btn btn-big how-back" id="howBack" type="button">Back to the lobby</button>
     </div>
   </div>
 

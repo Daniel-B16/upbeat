@@ -79,7 +79,8 @@ const idOf = (id) => {
 
 test('the line under the sign says exactly the agreed words, once', () => {
   assert.equal(idOf('lobbyPitch'), 'Listen to five songs. Type what you know to climb higher.');
-  assert.equal(html.split('Listen to five songs').length - 1, 1);
+  const outsideHow = html.slice(0, html.indexOf('id="howModal"')) + html.slice(html.indexOf('<!-- crossorigin:'));
+  assert.equal(outsideHow.split('Type what you know to climb higher').length - 1, 1);
 });
 
 test('the sign holds only the wordmark: the instruction is outside it', () => {
@@ -118,12 +119,15 @@ test('Settings is a dialog holding Change rider, Music volume and Sound effects;
   assert.match(html, /<p class="small muted credit-line">Song previews provided courtesy of iTunes\.<\/p>/);
 });
 
-test('How to Play opens with the example and covers every rule', () => {
-  const body = text(html.slice(html.indexOf('id="howBody"'), html.indexOf('id="howBack"')).replace(/^[^>]*>/, ''));
-  assert.ok(body.startsWith('Recognize the artist? Type their name and press Enter. Know a movie the song was in? Type that next.'));
-  for (const word of ['30 seconds', 'typo', 'decade', 'year', 'Swap song', 'Close Doors', 'Floor rewards', 'Daily', 'Unlimited']) {
-    assert.ok(body.toLowerCase().includes(word.toLowerCase()), `mentions ${word}`);
-  }
+test('How to Play opens with the short instructions, then Floor rewards collapsed', () => {
+  const how = html.slice(html.indexOf('id="howModal"'), html.indexOf('<!-- crossorigin:'));
+  const quick = text(how.slice(how.indexOf('class="how-quick"'), how.indexOf('<button class="btn btn-big how-got"')).replace(/^[^>]*>/, ''));
+  assert.equal(quick, 'Listen to five songs. You have 30 seconds per song to type what you know and climb floors. '
+    + 'Know the artist? Type their name and submit. Then try another fact about the same song, like its title, genre, or even a movie it appeared in. '
+    + 'You get one year guess per song.');
+  assert.match(how, />Got it</);
+  assert.match(how, /<details class="how-more" id="howMore">\s*<summary>Floor rewards<\/summary>/, 'collapsed: no open attribute');
+  assert.ok(!/Recognize the artist/.test(how), 'the old highlighted example is gone');
 });
 
 console.log(`${passed} passed, ${failed} failed`);
