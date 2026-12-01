@@ -50,6 +50,31 @@ The build keeps only real placements (not talk-show performances, covers by a TV
 
 Finally, run the tests (`node tests/match.test.js`) to catch answers that clash and songs that can't give 45 floors.
 
+## 5. Bonus answers (album tracks, band members, samples, listening)
+
+`js/songs-bonus.js` holds each song's bonus answers. It's built in two steps.
+
+**Collect** (on GitHub's runners, which can reach Wikipedia and Apple): `tools/bonus/collect.yml` is a GitHub Actions workflow. Put it in `.github/workflows/` on a temporary branch with `tools/bonus/` and push; it runs
+
+- `collect-wiki.mjs`: every song's Wikipedia article (from `tools/bonus/songs-min.json`), its album's and artist's articles, the articles of the songs it samples, Wikidata for band members (with their dates), and Apple's track and album data;
+- `audio.py` (16 jobs in parallel): downloads the exact 30-second preview the game plays (US store) and runs PANNs sound-event detection (AudioSet classes, per second) and Whisper (medium) on overlapping 10-second windows (language and transcript);
+- and commits the results to the branch as `out/`. `collect-audio2.yml` / `audio2.py` is a second listening pass with the Audio Spectrogram Transformer (5-second windows).
+
+The Billboard Hot 100 history comes from [utdata/rwd-billboard-data](https://github.com/utdata/rwd-billboard-data) (`data-out/hot-100-current.csv`).
+
+**Build** (with Node):
+
+```
+node tools/build-bonus.js <folder with out/ and songs-min.json> <hot-100-current.csv>
+```
+
+It writes `js/songs-bonus.js` and `tools/bonus-report.json` (what was left out and why, and coverage). What it does:
+
+- **Album tracks**: the album article's *standard* track listing (not deluxe, bonus or regional editions). Left out: songs whose album is a greatest-hits collection, a live or remix album, a various-artists soundtrack, or another artist's album (a cover's article can describe the original's album); and the article must list the song itself, so it's the right album. The song, versions of it ("… (Remix)", a track whose note says it's a remix of the song), "Intro"/"Interlude"/"(Skit)"/"(Dialogue)" tracks are dropped; `match.js` also drops titles that would fill another answer. **Hit** = at least 10 weeks on the Billboard Hot 100 and a top-40 peak (by title and performer); everything else is a deeper cut. Billboard is the benchmark for every song, so a big hit outside the US that never charted there counts as a deeper cut.
+- **Band members**: for a band (Wikidata "has part"), the members on the recording: listed in the song's Personnel section, or in the band when the song came out (joined before that year and left after it, by the band article's member list with every stint, or Wikidata for current members), or every member of a band whose line-up never changed. The band's namesake ("Daryl Hall" in Hall & Oates) is left out. `members-reviewed.json` adds performers checked by hand (uncredited lead vocalists like Aloe Blacc on "Wake Me Up").
+- **Samples**: `samples-reviewed.json`, every sample link checked against the song's article: only what this recording samples or interpolates (not songs that later sampled it, remixes, covers or a sample of a sample), each with the sampled recording's artist.
+- **Listening**: `listening.json`, every listening answer with its verdict and evidence. A language counts only when the clip's transcript shows a full sung or spoken line in it (read by hand; Whisper's language labels alone mislabel English as Korean, for example), and never the song's main language. A sound counts only when the song's article names it and a sound model hears it in the clip (`listening-candidates.js` lists the candidates). The models are much better at sleigh bells than at a sax in a dense mix, so many famous sounds aren't in their clip or couldn't be confirmed; a talk box can't be checked at all.
+
 ## Found a wrong fact?
 
 Fix it on Wikipedia (that helps everyone), or add a hand-written entry to `js/songs.js`. Hand-written songs are never overwritten.

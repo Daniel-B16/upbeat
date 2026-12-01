@@ -13,7 +13,9 @@ const CONFIG = {
 };
 
 // How many floors each fact is worth, per song. Each kind pays once.
-// A perfect song is 4 + 6 + 3 + 2 + 8 + 3 + 5 + 12 + 12 = 55 floors.
+// The base facts make 4 + 6 + 3 + 2 + 8 + 3 + 5 + 12 + 12 = 55 floors. Songs with
+// verified bonus data offer up to 10 more: 5 for listening, 5 for another
+// track from the album. Each song's own maximum is maxFloors() in match.js.
 const FLOORS = {
   artist: 4,      // a main artist (naming one is enough)
   title: 6,       // the song's title
@@ -23,8 +25,13 @@ const FLOORS = {
   yearExact: 8,   // …or the exact year: 8 in all, so 5 more after the decade (one try per song)
   yearOff2: 1,    // a year guess two off (one off, or the right decade, earns the decade's 3)
   album: 8,       // the album; for singles and title tracks, the record label
-  connection: 12, // a featured artist, writer, producer, sample, film/TV placement
-                  // or the original performer of a cover: the first two pay
+  connection: 12, // a featured artist, writer, producer, band member or lead vocalist on
+                  // the recording, a sample (its title or artist), a film/TV/game
+                  // placement or the original performer of a cover: the first two pay
+  listen: 5,      // something you can hear in the clip: a signature sound (a sax riff,
+                  // whistling…) or a second language. One reward, whichever you name
+  trackHit: 2,    // another hit from the same album…
+  trackDeep: 5,   // …or a deeper cut: 5 in all. Only your best album track counts
 };
 
 // The building gets nicer the higher you go.

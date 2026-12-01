@@ -1,0 +1,183 @@
+{
+  "_about": "Performers added by hand after reading each song's Wikipedia article (its Personnel section or its description of the recording). role: member = in the band; vocalist = sings lead but isn't a credited artist.",
+  "i-want-to-know-what-love-is": [
+    {
+      "name": "Lou Gramm",
+      "role": "member",
+      "source": "Personnel: lead vocals"
+    }
+  ],
+  "nothings-gonna-stop-us-now": [
+    {
+      "name": "Grace Slick",
+      "role": "member",
+      "source": "Personnel: vocals"
+    }
+  ],
+  "the-reason": [
+    {
+      "name": "Doug Robb",
+      "aliases": [
+        "Douglas Robb"
+      ],
+      "role": "member",
+      "source": "Personnel: lyrics, vocals"
+    }
+  ],
+  "what-hurts-the-most": [
+    {
+      "name": "Gary LeVox",
+      "role": "member",
+      "source": "Personnel: lead vocals"
+    }
+  ],
+  "fireflies": [
+    {
+      "name": "Adam Young",
+      "role": "vocalist",
+      "source": "Personnel: lead vocals (Owl City is his project)"
+    }
+  ],
+  "good-time": [
+    {
+      "name": "Adam Young",
+      "role": "vocalist",
+      "source": "Personnel: vocals (Owl City is his project)"
+    }
+  ],
+  "pumped-up-kicks": [
+    {
+      "name": "Mark Foster",
+      "role": "member",
+      "source": "Personnel: vocals"
+    }
+  ],
+  "bulletproof": [
+    {
+      "name": "Elly Jackson",
+      "role": "member",
+      "source": "Personnel: vocals"
+    }
+  ],
+  "all-or-nothing": [
+    {
+      "name": "Erik-Michael Estrada",
+      "role": "member",
+      "source": "Personnel: vocals"
+    },
+    {
+      "name": "Jacob Underwood",
+      "role": "member",
+      "source": "Personnel: vocals"
+    }
+  ],
+  "one-sweet-day": [
+    {
+      "name": "Michael McCary",
+      "role": "member",
+      "source": "Personnel: vocals (Boyz II Men)"
+    }
+  ],
+  "shut-up-and-dance": [
+    {
+      "name": "Nicholas Petricca",
+      "aliases": [
+        "Nick Petricca"
+      ],
+      "role": "member",
+      "source": "Personnel: vocals"
+    },
+    {
+      "name": "Kevin Ray",
+      "role": "member",
+      "source": "Personnel: bass, vocals"
+    },
+    {
+      "name": "Sean Waugaman",
+      "role": "member",
+      "source": "Personnel: percussion, vocals"
+    },
+    {
+      "name": "Eli Maiman",
+      "role": "member",
+      "source": "Personnel: guitar, vocals"
+    }
+  ],
+  "worth-it": [
+    {
+      "name": "Normani",
+      "aliases": [
+        "Normani Kordei",
+        "Normani Hamilton"
+      ],
+      "role": "member",
+      "source": "Personnel: lead vocals"
+    }
+  ],
+  "work-from-home": [
+    {
+      "name": "Normani",
+      "aliases": [
+        "Normani Kordei",
+        "Normani Hamilton"
+      ],
+      "role": "member",
+      "source": "Personnel: vocals"
+    }
+  ],
+  "ride": [
+    {
+      "name": "Tyler Joseph",
+      "role": "member",
+      "source": "Personnel: vocals"
+    },
+    {
+      "name": "Josh Dun",
+      "role": "member",
+      "source": "Personnel: drums"
+    }
+  ],
+  "heathens": [
+    {
+      "name": "Tyler Joseph",
+      "role": "member",
+      "source": "Personnel: vocals"
+    },
+    {
+      "name": "Josh Dun",
+      "role": "member",
+      "source": "Personnel: drums"
+    }
+  ],
+  "wake-me-up": [
+    {
+      "name": "Aloe Blacc",
+      "role": "vocalist",
+      "source": "Personnel: lead vocals (uncredited on the release)"
+    }
+  ],
+  "paris": [
+    {
+      "name": "Emily Warren",
+      "role": "vocalist",
+      "source": "Article: features uncredited vocals from Emily Warren"
+    }
+  ],
+  "grillz": [
+    {
+      "name": "Brandi Williams",
+      "role": "vocalist",
+      "source": "Article: uncredited vocals from Brandi Williams of Blaque"
+    }
+  ],
+  "golden": [
+    {
+      "name": "Ejae",
+      "aliases": [
+        "EJAE"
+      ],
+      "role": "vocalist",
+      "source": "Article: Ejae sings Rumi, Huntrix's lead vocalist"
+    }
+  ]
+}

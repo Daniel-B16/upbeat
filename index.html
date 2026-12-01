@@ -192,19 +192,20 @@
       <div class="how-body" id="howBody" tabindex="0" role="region" aria-label="Instructions">
         <div class="how-example">
           <p>Recognize the artist? Type their name and press Enter. Know a movie the song was in? Type that next.</p>
-          <p class="how-chips" aria-hidden="true"><span>Artist <b>+4F</b></span><span>Film or show <b>+9F</b></span></p>
+          <p class="how-chips" aria-hidden="true"><span>Artist <b id="howChipArtist">+4F</b></span><span>Film or show <b id="howChipLink">+12F</b></span></p>
         </div>
 
         <h3>Five songs, 30 seconds each</h3>
         <p>A ride is five songs. Each one plays for 30 seconds and the clock runs while it plays. Misses cost nothing, so keep guessing until time runs out. Stuck? Tap Need an idea? for a nudge.</p>
 
         <h3>What counts</h3>
-        <p>Type one fact at a time, in any order. You don’t have to say what kind of fact it is, and a typo or two is forgiven.</p>
+        <p>Type one fact at a time, in any order. You don’t have to say what kind of fact it is. An obvious typo in a longer name is forgiven, but a different word isn’t: “funk” won’t count for punk.</p>
         <ul class="how-list">
           <li>The artist and the song title</li>
-          <li>The genre (“pop” counts) and the artist’s country</li>
+          <li>The genre and the artist’s country. A genre word counts when it’s part of the song’s genre: “pop” for dance-pop, but not “rock” for grunge</li>
           <li>The album, or the record label</li>
-          <li>Connections: a writer, producer, featured artist, sample, a film, show or game it was in, or the original singer of a cover</li>
+          <li>Connections: a writer, producer, featured artist, a band member or lead vocalist who performed on it, a sample (the sampled song or its artist, once), a film, show or game it was in, or the original singer of a cover. Someone who both played on it and wrote it counts once</li>
+          <li>Bonus, on songs where we’ve checked it: something you can hear in the clip, like a sax riff, whistling, or a verse in a second language (one reward, whichever you name), and another song from the same album (a hit, or a deeper cut for more; only your best one counts)</li>
         </ul>
 
         <h3>Floor rewards</h3>
@@ -212,7 +213,7 @@
         <p class="how-note" id="howZones"></p>
 
         <h3>Dates</h3>
-        <p>You get one decade guess (“the 90s”) and one year guess (“1994”) per song. A right decade earns 3F. The exact year earns 6F in all. A year in the right decade, or one year off, earns 3F, and two years off earns 1F. Only your best date award counts, so a decade guess never costs you the year.</p>
+        <p id="howDates">You get one decade guess (“the 90s”) and one year guess (“1994”) per song. A right decade earns 3F. The exact year earns 8F in all. A year in the right decade, or one year off, earns 3F, and two years off earns 1F. Only your best date award counts, so a decade guess never costs you the year.</p>
 
         <h3>Swap song</h3>
         <p>Don’t know the song? Each ride has one Swap song pass. Use it before the song has earned any floors: a different song takes its place, with a fresh 30 seconds and a fresh date guess. On the Daily Ride, everyone who swaps at the same spot gets the same new song.</p>
@@ -238,6 +239,7 @@
   <script src="js/config.js"></script>
   <script src="js/songs.js"></script>
   <script src="js/songs-charts.js"></script>
+  <script src="js/songs-bonus.js"></script>
   <script src="js/daily.js"></script>
   <script src="js/match.js"></script>
   <script src="js/itunes.js"></script>

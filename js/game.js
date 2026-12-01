@@ -16,10 +16,10 @@
 
   const $ = (id) => document.getElementById(id);
   const SCREENS = ['title', 'loading', 'round', 'summary', 'compare', 'final'];
-  const CATEGORY_ORDER = ['artist', 'title', 'album', 'year', 'genre', 'country', 'link'];
+  const CATEGORY_ORDER = ['artist', 'title', 'album', 'year', 'genre', 'country', 'link', 'listen', 'track'];
   const CATEGORY_NAMES = {
     artist: 'Artist', title: 'Song', album: 'Album', year: 'Year', genre: 'Genre',
-    country: 'Country', link: 'Connections',
+    country: 'Country', link: 'Connections', listen: 'Listening', track: 'Album track',
   };
   // Each kind of answer has a colour theme borrowed from a zone of the building:
   // the more it pays, the higher the zone (see the th-* rules in style.css).
@@ -30,7 +30,17 @@
     title: 'sky',                               // Sky Tower
     album: 'penthouse', yearExact: 'penthouse', // Penthouse Suites
     link: 'orbital',                            // Orbital Deck
+    listen: 'sky',                              // listening, 5F: Sky Tower
+    trackHit: 'condemned', trackDeep: 'grand',  // album tracks: a hit 2F, a deeper cut 5F
   };
+  const themeOf = (slot) => (slot.cat === 'track' ? (slot.tier === 'hit' ? ANSWER_THEME.trackHit : ANSWER_THEME.trackDeep) : ANSWER_THEME[slot.cat]);
+  // How a found fact is labelled in the list: "Connection (writer)", "Album track (deep cut)"…
+  function answerLabel(slot) {
+    if (slot.cat === 'link') return `Connection (${slot.roles.join(' & ')})`;
+    if (slot.cat === 'listen') return slot.kind === 'language' ? 'Listening (language)' : 'Listening (sound)';
+    if (slot.cat === 'track') return `Album track (${slot.tier === 'hit' ? 'hit' : 'deep cut'})`;
+    return CATEGORY_NAMES[slot.cat];
+  }
   // A silent sound, played on the Start click so phones allow music later.
   const SILENT_WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
 
@@ -265,8 +275,8 @@
     state.dayNumber = Daily.dayNumber(state.dayKey);
     showScreen('loading');
     try {
-      // Only songs worth the full 55 floors go in rides (match.js).
-      const pool = SONGS.filter((s) => !s.billboard || canBePerfect(s));
+      // Only songs worth the full 55 base floors go in rides (daily.js keeps the list fixed).
+      const pool = Daily.ridePool(SONGS);
       const dailyOrder = Daily.songOrder(state.dayKey, pool, CONFIG.rounds);
       let candidates;
       if (mode === 'daily') {
@@ -411,10 +421,16 @@
     const result = scoreGuess(guess, round);
     const facts = [];
 
-    for (const { slot, floors } of result.found) {
-      const name = slot.cat === 'link' ? `Connection (${slot.roles.join(' & ')})` : CATEGORY_NAMES[slot.cat];
-      addDiscovery(name, slot.display, floors, floors ? '' : 'close', ANSWER_THEME[slot.cat]);
-      facts.push(`${name}: ${slot.display}${slot.cat === 'link' && !floors ? ' (your two connections are already paid)' : ''}`);
+    for (const { slot, floors, shown } of result.found) {
+      const name = answerLabel(slot);
+      const what = shown || slot.display;
+      addDiscovery(name, what, floors, floors ? '' : 'close', themeOf(slot));
+      let note = '';
+      if (!floors && slot.cat === 'link') note = ' (your two connections are already paid)';
+      if (!floors && slot.cat === 'listen') note = ' (listening reward already earned)';
+      if (!floors && slot.cat === 'track') note = ' (you already have an album track worth as much)';
+      if (floors && slot.cat === 'track' && floors < slot.floors) note = ` (a deeper cut: ${floors} more)`;
+      facts.push(`${name}: ${what}${note}`);
     }
 
     let yearNote = '';
@@ -458,7 +474,9 @@
     } else if (result.decadeAlreadyUsed) {
       setFeedback('Decade guess used. Keep guessing other facts.', 'info');
     } else if (result.already) {
-      setFeedback('Already found that one. +0F', 'info');
+      const again = round.slots.find((s) => result.alreadySlots.includes(s.id));
+      const sample = again && again.cat === 'link' && again.kinds.includes('sample');
+      setFeedback(sample ? `That’s the same sample: ${again.display}. Already found. +0F` : 'Already found that one. +0F', 'info');
     } else {
       setFeedback('No match yet.', 'quiet');
       missed = true;
@@ -498,25 +516,54 @@
     artist: () => 'Who’s performing it? Name the artist.',
     title: () => 'What’s the song called?',
     album: (n, f, slot) => (slot && slot.isLabel ? 'Which record label put it out?' : 'Which album is it from?'),
-    genre: () => 'What genre is it? Broad answers like “pop” or “rap” count.',
+    genre: () => 'What genre is it? A word from its genre counts: “pop” for dance-pop.',
     country: () => 'Which country is the artist from?',
-    link: () => 'Name a connection: a writer, producer, featured artist, sample, or a film or show it was in.',
+    link: (n, f, slot, open) => `Name a connection: ${linkIdea(open)}.`,
+    listen: (n, f, slot, open) => listenIdea(open),
+    track: (n, f, slot, open) => (open.some((s) => s.tier === 'deep')
+      ? 'Name another song from the same album. A hit is worth 2F, a deeper cut 5F.'
+      : 'Name another hit from the same album.'),
     year: () => 'When did it come out? Try the decade (“the 2010s”) and the exact year: one try each.',
   };
+  // The kinds of connection this song still has, in words: only ones it really has.
+  function linkIdea(open) {
+    const kinds = new Set(open.flatMap((s) => s.kinds));
+    const parts = [];
+    const people = ['writer', 'producer'].filter((k) => kinds.has(k));
+    if (people.length) parts.push(`a ${people.join(' or ')}`);
+    if (kinds.has('featured')) parts.push('a featured artist');
+    if (kinds.has('member')) parts.push('a band member who played on it');
+    if (kinds.has('vocalist')) parts.push('the lead vocalist');
+    if (kinds.has('sample')) parts.push('the song it samples (or that song’s artist)');
+    const places = ['film', 'tv', 'game'].filter((k) => kinds.has(k)).map((k) => ({ film: 'film', tv: 'show', game: 'game' })[k]);
+    if (places.length) parts.push(`a ${places.join(' or ')} it was in`);
+    if (kinds.has('original')) parts.push('who sang it first');
+    return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} or ${parts[parts.length - 1]}` : parts[0] || 'someone involved';
+  }
+  function listenIdea(open) {
+    const sound = open.some((s) => s.kind === 'sound');
+    const language = open.some((s) => s.kind === 'language');
+    if (sound && language) return 'Listen closely: name a standout sound in the clip, or the second language you hear.';
+    if (language) return 'Listen closely: part of this clip isn’t in the song’s main language. Which language is it?';
+    return 'Listen closely: name a standout instrument or sound in the clip.';
+  }
+
   function onHint() {
     const round = state.round;
     if (!round || !state.playing) return;
     const open = CATEGORY_ORDER.filter((cat) => {
       if (cat === 'year') return !round.yearUsed || (!round.decadeUsed && round.yearCredit < FLOORS.decade);
       if (cat === 'link' && round.linksPaid >= CONFIG.paidConnections) return false;
+      if (cat === 'listen' && round.listenPaid) return false;
+      if (cat === 'track') return round.slots.some((s) => s.cat === 'track' && !round.revealed.has(s.id) && s.floors > round.trackCredit);
       return round.slots.some((s) => s.cat === cat && !round.revealed.has(s.id));
     });
     if (!open.length) setFeedback('You’ve found everything!', 'info');
     else {
       const cat = open[round.hint++ % open.length];
       const ofCat = round.slots.filter((s) => s.cat === cat);
-      const left = ofCat.filter((s) => !round.revealed.has(s.id)).length;
-      setFeedback(`Idea: ${IDEAS[cat](left, ofCat.length - left, ofCat[0])}`, 'info');
+      const left = ofCat.filter((s) => !round.revealed.has(s.id));
+      setFeedback(`Idea: ${IDEAS[cat](left.length, ofCat.length - left.length, ofCat[0], left)}`, 'info');
     }
     $('guessInput').focus();
   }
@@ -637,8 +684,11 @@
       setFeedback('Doors closing…', 'info');
     }
 
-    const total = round.slots.length;
-    const foundCount = round.revealed.size + (round.yearCredit > 0 ? 1 : 0);
+    // Album tracks and listening answers count as one fact each.
+    const bonus = (cat) => round.slots.some((s) => s.cat === cat);
+    const total = round.slots.filter((s) => s.cat !== 'track' && s.cat !== 'listen').length + (bonus('listen') ? 1 : 0) + (bonus('track') ? 1 : 0);
+    const foundCount = [...round.revealed].filter((id) => !/^(track|listen)-/.test(id)).length
+      + (round.yearCredit > 0 ? 1 : 0) + (round.listenPaid ? 1 : 0) + (round.trackCredit > 0 ? 1 : 0);
     state.log.push({
       title: round.song.title, artist: artistLine(round.song),
       floors: round.floors, found: foundCount, total, swapped: Boolean(round.swapped),
@@ -667,9 +717,24 @@
       const row = el('div', 'row');
       const tiles = el('div', 'tiles');
       row.append(el('div', 'row-label', CATEGORY_NAMES[cat]), tiles);
-      for (const slot of slots) tiles.appendChild(renderTile(slot, round, revealAll));
+      for (const slot of boardSlots(cat, slots, round, revealAll)) tiles.appendChild(renderTile(slot, round, revealAll));
       container.appendChild(row);
     }
+  }
+
+  // Listening and album tracks can have many answers: the board shows the
+  // ones you found, or (when it's all revealed) the best one you missed.
+  function boardSlots(cat, slots, round, revealAll) {
+    if (cat !== 'listen' && cat !== 'track') return slots;
+    const found = slots.filter((s) => round.revealed.has(s.id));
+    if (cat === 'listen') {
+      if (found.length) return found;
+      return [{ ...slots[0], id: 'listen-all', display: slots.map((s) => s.display).join(' or ') }];
+    }
+    const best = Math.max(...slots.map((s) => s.floors));
+    if (round.trackCredit >= best || !revealAll) return found.length ? found : [slots.find((s) => s.floors === best)];
+    const example = slots.find((s) => s.floors === best && !round.revealed.has(s.id));
+    return [...found, { ...example, display: `${example.display} (${example.tier === 'hit' ? 'a hit' : 'a deeper cut'})` }];
   }
 
   function renderTile(slot, round, revealAll) {
@@ -698,8 +763,10 @@
     if (found) {
       const paid = round.paid[slot.id] !== undefined ? round.paid[slot.id] : slot.floors;
       tile.classList.add('found');
-      if (ANSWER_THEME[slot.cat]) tile.classList.add(`th-${ANSWER_THEME[slot.cat]}`);
-      tile.append(el('span', 'ans', slot.display + (revealAll ? roles : '')), el('span', 'pts', `+${paid}F`));
+      if (themeOf(slot)) tile.classList.add(`th-${themeOf(slot)}`);
+      const shown = (round.shown && round.shown[slot.id]) || slot.display;
+      const tier = slot.cat === 'track' ? ` (${slot.tier === 'hit' ? 'hit' : 'deep cut'})` : '';
+      tile.append(el('span', 'ans', shown + tier + (revealAll ? roles : '')), el('span', 'pts', `+${paid}F`));
     } else if (revealAll) {
       tile.classList.add('missed');
       tile.append(el('span', 'ans', slot.display + roles), el('span', 'pts', `${slot.floors}F`));
@@ -719,6 +786,8 @@
       const kinds = link.roles.join(' and ');
       return `You missed: ${link.display} (${kinds}).`;
     }
+    const listen = round.listenPaid ? null : missed('listen')[0];
+    if (listen) return listen.kind === 'language' ? `You missed: part of the clip is in ${listen.display}.` : `You missed: listen for the ${listen.display.toLowerCase()}.`;
     const album = missed('album')[0];
     if (album) return album.isLabel ? `You missed: it came out on ${album.display.replace(' (record label)', '')}.` : `You missed: it’s from the album ${album.display}.`;
     const country = missed('country')[0];
@@ -1057,13 +1126,15 @@
     const rows = [
       ['Artist', `${FLOORS.artist}F`],
       ['Song title', `${FLOORS.title}F`],
-      ['Genre (“pop” counts)', `${FLOORS.genre}F`],
+      ['Genre (“pop” counts for dance-pop)', `${FLOORS.genre}F`],
       ['Artist’s country', `${FLOORS.country}F`],
       ['Album, or record label', `${FLOORS.album}F`],
       ['Release decade', `${FLOORS.decade}F`],
       ['Exact year', `${FLOORS.yearExact}F in all`],
       [`Connections (your first ${CONFIG.paidConnections})`, `${FLOORS.connection}F each`],
-      ['A perfect song', `${PERFECT_FLOORS}F`],
+      ['Bonus: a sound or second language you hear in the clip', `${FLOORS.listen}F`],
+      [`Bonus: another song from the album (a hit ${FLOORS.trackHit}F, a deeper cut ${FLOORS.trackDeep}F)`, `${FLOORS.trackDeep}F`],
+      ['A perfect song, without and with the bonuses', `${PERFECT_FLOORS}F / ${PERFECT_FLOORS + BONUS_FLOORS}F`],
     ];
     const list = $('howFloors');
     list.textContent = '';
@@ -1073,6 +1144,12 @@
       list.appendChild(row);
     }
     const zones = TIERS.filter((tier) => tier.from > 0).map((tier) => `${tier.name} ${tier.from}`);
+    // The example and the dates paragraph use the same numbers.
+    $('howChipArtist').textContent = `+${FLOORS.artist}F`;
+    $('howChipLink').textContent = `+${FLOORS.connection}F`;
+    $('howDates').textContent = `You get one decade guess (“the 90s”) and one year guess (“1994”) per song. A right decade earns ${FLOORS.decade}F. `
+      + `The exact year earns ${FLOORS.yearExact}F in all. A year in the right decade, or one year off, earns ${FLOORS.decade}F, and two years off earns ${FLOORS.yearOff2}F. `
+      + 'Only your best date award counts, so a decade guess never costs you the year.';
     $('howZones').textContent = `Your floors add up over the ride. The zones start at floor: ${zones.join(', ')}.`;
   }
 
@@ -1249,6 +1326,7 @@
 
   // ---------- wire up the buttons ----------
   function init() {
+    rememberSongs(SONGS); // genres and names in the song list are never "corrected" into other answers
     // Browsers keep a page silent until you click or press a key.
     // Unlock sound on the first one, wherever it is, so the lobby can play.
     document.addEventListener('pointerdown', Sfx.init);

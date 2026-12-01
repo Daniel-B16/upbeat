@@ -66,9 +66,42 @@ const Daily = (() => {
    * 1,000 chart hits. Earlier rides keep using only the original 30, so a ride
    * that already happened (or is happening today) never changes its songs.
    * Chart hits are the songs with a `billboard` field. game.js passes in
-   * only the songs that can give all 55 floors (canBePerfect in match.js).
+   * ridePool(SONGS): the songs that could give all 55 floors that day.
    */
   const BIG_POOL_DAY = '2026-11-28';
+
+  /*
+   * The chart hits left out of rides because they couldn't give all 55 floors
+   * on BIG_POOL_DAY. Frozen: any change to the pool would reshuffle every
+   * Daily Ride, so songs that later become complete (bonus answers, a
+   * stricter typo rule) still stay out. tests/daily.test.js checks that every
+   * song in the pool can still give 55.
+   */
+  const LEFT_OUT = new Set([
+    'again', 'all-about-that-bass', 'all-i-want-for-christmas-is-you', 'all-you-wanted',
+    'another-day-in-paradise', 'aperture', 'astronaut-in-the-ocean', 'attention', 'baby-got-back', 'babydoll',
+    'back-to-friends', 'bartender', 'beat-it', 'beautiful', 'birds-of-a-feather', 'boys-a-liar-pt-2',
+    'careless-whisper', 'coming-up', 'crank-that-soulja-boy', 'dance-monkey', 'dirt-off-your-shoulder',
+    'dont-let-me-get-me', 'dracula', 'drift-away', 'drops-of-jupiter', 'easy-on-me', 'end-of-beginning',
+    'endless-love', 'everything-i-wanted', 'faith', 'fallin', 'funkytown', 'gangnam-style',
+    'get-the-party-started', 'ghostbusters', 'golden', 'good-as-hell', 'happy', 'heat-waves', 'hello', 'hero',
+    'hey-ya', 'hit-em-up-style-oops', 'honeybee', 'hot-girl-bummer', 'i-can-do-it-with-a-broken-heart',
+    'i-dont-want-to-wait', 'i-love-you-always-forever', 'i-remember-everything', 'i-wanna-love-you',
+    'if-i-aint-got-you', 'im-n-luv-wit-a-stripper', 'im-yours', 'is-it-over-now', 'jack-and-diane',
+    'jessies-girl', 'just-a-lil-bit', 'just-like-a-pill', 'kiss-kiss', 'let-it-rock', 'lips-of-an-angel',
+    'locked-up', 'lonely-no-more', 'love-song', 'love-story', 'lovegame', 'me-and-u', 'mine', 'need-to-know',
+    'numb', 'obsession-no-es-amor', 'omg', 'our-song', 'party-all-the-time', 'perfect', 'picture',
+    'pink-pony-club', 'pink-skies', 'pumped-up-kicks', 'right-thurr', 'rockstar', 'roses', 'royals',
+    'running-up-that-hill', 'sad', 'sailor-song', 'set-fire-to-the-rain', 'so-sick', 'soak-up-the-sun',
+    'something-in-the-orange', 'south-side', 'stick-season', 'summer', 'sure-thing', 'take-me-to-church',
+    'talk', 'team', 'the-first-cut-is-the-deepest', 'the-great-divide', 'the-way-it-is', 'titi-me-pregunto',
+    'toosie-slide', 'traitor', 'unbelievable', 'underneath-the-tree', 'undressed', 'vampire',
+    'waiting-on-the-world-to-change', 'wake-me-up-before-you-go-go', 'when-doves-cry',
+    'when-you-gonna-give-it-up-to-me', 'wildflower', 'womanizer', 'you-need-to-calm-down',
+    'your-body-is-a-wonderland', 'youre-still-the-one',
+  ]);
+  // The songs rides use: the hand-made ones and the complete chart hits.
+  const ridePool = (songs) => songs.filter((s) => !s.billboard || !LEFT_OUT.has(s.id));
 
   /*
    * All songs, reordered for the given day. The first `perDay` are that day's
@@ -132,7 +165,7 @@ const Daily = (() => {
     return h > 0 ? `${h}h ${m}m` : `${m}m`;
   }
 
-  return { FIRST_DAY, BIG_POOL_DAY, dateKey, dayNumber, shiftKey, songOrder, swapOrder, averageFloor, timeUntilNext };
+  return { FIRST_DAY, BIG_POOL_DAY, ridePool, dateKey, dayNumber, shiftKey, songOrder, swapOrder, averageFloor, timeUntilNext };
 })();
 
 if (typeof module !== 'undefined' && module.exports) {

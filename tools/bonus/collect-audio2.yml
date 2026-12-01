@@ -1,0 +1,41 @@
+# Temporary: a second listening pass (AST tagging of each preview clip).
+name: collect-audio-ast
+on:
+  push:
+    branches: [tmp-data-wiki]
+    paths: ['tools/bonus/audio2.py']
+permissions:
+  contents: write
+jobs:
+  ast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - run: pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install -q transformers numpy
+      - run: python tools/bonus/audio2.py ${{ matrix.shard }} 16
+      - uses: actions/upload-artifact@v4
+        with: { name: 'ast-${{ matrix.shard }}', path: out/ }
+  commit:
+    needs: [ast]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: out, merge-multiple: true }
+      - run: |
+          git config user.name "upbeat-collector"
+          git config user.email "noreply@github.com"
+          git add out
+          git commit -m "Collected AST listening data" || echo nothing
+          git pull --rebase || true
+          git push

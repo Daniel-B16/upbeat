@@ -340,33 +340,46 @@ test('a broad genre counts: "pop" for a dance-pop song', () => {
   assert.deepEqual(guess(r, 'pop').hits, ['genre']);
 });
 
-test('broad genres cover the usual ways of saying them', () => {
-  const has = (genres, answer) => M.genreAnswers(genres).some((a) => M.isMatch(answer, a));
+test('genre words count when they are part of the genre: "pop" for dance-pop, "rock" for pop rock', () => {
+  const has = (genres, answer) => Boolean(M.matchGenre(answer, genres));
   assert.ok(has(['Contemporary R&B'], 'R&B'));
   assert.ok(has(['Contemporary R&B'], 'rnb'));
-  assert.ok(has(['Trap'], 'hip hop'));
+  assert.ok(has(['Hip hop'], 'rap'), 'rap and hip hop are the same thing');
   assert.ok(has(['Pop rap'], 'rap'));
   assert.ok(has(['Pop rap'], 'Hip-Hop'));
   assert.ok(has(['Country pop'], 'country'));
-  assert.ok(has(['Tropical house'], 'EDM'));
-  assert.ok(has(['Reggaeton'], 'latin'));
-  assert.ok(has(['Pop punk'], 'rock'));
+  assert.ok(has(['Electropop'], 'pop'));
+  assert.ok(has(['Synth-pop'], 'pop'));
+  assert.ok(has(['K-pop'], 'pop'));
+  assert.ok(has(['Pop punk'], 'punk'));
+  assert.ok(has(['Electronic dance music'], 'EDM'));
+  assert.ok(has(['Synth-pop'], 'synthpop'));
+  assert.ok(has(['Contemporary R&B'], 'contemporary r and b'));
+  assert.equal(M.matchGenre('pop', ['R&B', 'Dance-pop']), 'Dance-pop', 'it names the genre it matched');
 });
 
-test('a broad genre is dropped when it sounds like another answer', () => {
-  const s = { id: 'x', title: 'Cake', artists: [{ name: 'DNCE' }], year: 2015, genres: ['Disco-pop'], credits: [] };
-  const genre = M.buildSlots(s).find((slot) => slot.cat === 'genre');
-  assert.ok(genre.answers.includes('Pop'));
-  assert.ok(!genre.answers.includes('Dance'), '"Dance" would also match DNCE');
-});
-
-test('broad genres do not overreach', () => {
-  const has = (genres, answer) => M.genreAnswers(genres).some((a) => M.isMatch(answer, a));
+test('a genre only under a broader umbrella does not count', () => {
+  const has = (genres, answer) => Boolean(M.matchGenre(answer, genres));
+  assert.ok(!has(['Grunge'], 'rock'), 'grunge is rock music, but "rock" is not its name');
+  assert.ok(!has(['Trap'], 'hip hop'));
+  assert.ok(!has(['Tropical house'], 'EDM'));
+  assert.ok(!has(['Reggaeton'], 'latin'));
   assert.ok(!has(['Reggaeton'], 'reggae'), 'reggaeton is not reggae');
   assert.ok(!has(['Dancehall'], 'dance'), 'dancehall is not dance');
   assert.ok(!has(['R&B'], 'blues'), 'rhythm and blues is not blues');
   assert.ok(!has(['Hip hop'], 'pop'), 'hip hop is not pop');
   assert.ok(!has(['Soft rock'], 'pop'));
+  assert.ok(!has(['Trap'], 'rap'), 'trap is not a typo of rap');
+  assert.ok(!has(['Pop-punk'], 'funk'), 'funk is not a typo of punk');
+  assert.ok(!has(['Funk'], 'punk'));
+  assert.ok(!has(['House'], 'hop'), 'a piece of a word is not a genre');
+});
+
+test('a genre word does not also fill a different answer that looks like it', () => {
+  const s = { id: 'x', title: 'Cake', artists: [{ name: 'DNCE' }], year: 2015, genres: ['Disco-pop'], credits: [] };
+  const r = M.startScoring(s);
+  assert.deepEqual(M.scoreGuess('dance', r).hits, [], '"dance" is not DNCE, and the song is disco-pop');
+  assert.deepEqual(M.scoreGuess('pop', r).hits, ['genre']);
 });
 
 test('a song without an album or genres has no slot for them', () => {

@@ -1,0 +1,698 @@
+{
+ "_about": "Every sample link, checked against the song's Wikipedia article: only samples or interpolations this recording itself contains (not songs that later sampled it, remixes, covers or samples of a sample), with the sampled recording's artist so either name counts.",
+ "toxic": [
+  {
+   "name": "Tere Mere Beech Mein",
+   "aliases": [
+    "Laxmikant Pyarelal"
+   ],
+   "by": "Laxmikant–Pyarelal"
+  }
+ ],
+ "flashdance-what-a-feeling": [],
+ "when-doves-cry": [],
+ "i-feel-for-you": [
+  {
+   "name": "Fingertips",
+   "by": "Stevie Wonder",
+   "byAliases": [
+    "Little Stevie Wonder"
+   ]
+  }
+ ],
+ "gangstas-paradise": [],
+ "fantasy": [
+  {
+   "name": "Genius of Love",
+   "by": "Tom Tom Club"
+  }
+ ],
+ "macarena": [],
+ "ill-be-missing-you": [
+  {
+   "name": "Every Breath You Take",
+   "by": "the Police"
+  }
+ ],
+ "return-of-the-mack": [
+  {
+   "name": "Genius of Love",
+   "by": "Tom Tom Club"
+  }
+ ],
+ "no-scrubs": [],
+ "try-again": [
+  {
+   "name": "I Know You Got Soul",
+   "by": "Eric B."
+  }
+ ],
+ "thong-song": [
+  {
+   "name": "Livin' la Vida Loca",
+   "by": "Ricky Martin"
+  }
+ ],
+ "music": [],
+ "all-for-you": [
+  {
+   "name": "The Glow of Love",
+   "by": "Change"
+  }
+ ],
+ "thank-you": [],
+ "angel": [
+  {
+   "name": "Angel of the Morning",
+   "by": "Chip Taylor",
+   "byAliases": [
+    "Juice Newton",
+    "Merrilee Rush",
+    "Evie Sands"
+   ]
+  },
+  {
+   "name": "The Joker",
+   "by": "Steve Miller Band"
+  }
+ ],
+ "ride-wit-me": [
+  {
+   "name": "I Like It",
+   "by": "DeBarge"
+  }
+ ],
+ "someone-to-call-my-lover": [
+  {
+   "name": "Ventura Highway",
+   "by": "America"
+  }
+ ],
+ "bootylicious": [
+  {
+   "name": "Edge of Seventeen",
+   "by": "Stevie Nicks"
+  }
+ ],
+ "foolish": [
+  {
+   "name": "Stay with Me",
+   "by": "DeBarge"
+  }
+ ],
+ "u-got-it-bad": [],
+ "aint-it-funny": [
+  {
+   "name": "Flava in Ya Ear",
+   "by": "Craig Mack"
+  }
+ ],
+ "whenever-wherever-suerte": [],
+ "crazy-in-love": [],
+ "all-i-have": [
+  {
+   "name": "Very Special",
+   "by": "Debra Laws"
+  }
+ ],
+ "cry-me-a-river": [],
+ "work-it": [
+  {
+   "name": "Peter Piper",
+   "by": "Run-DMC"
+  },
+  {
+   "name": "Heart of Glass",
+   "by": "Blondie"
+  }
+ ],
+ "i-dont-wanna-know": [],
+ "tipsy": [
+  {
+   "name": "We Will Rock You",
+   "by": "Queen"
+  }
+ ],
+ "naughty-girl": [
+  {
+   "name": "Love to Love You Baby",
+   "by": "Donna Summer"
+  }
+ ],
+ "we-belong-together": [
+  {
+   "name": "If You Think You're Lonely Now",
+   "by": "Bobby Womack"
+  }
+ ],
+ "hollaback-girl": [
+  {
+   "name": "Another One Bites the Dust",
+   "by": "Queen"
+  }
+ ],
+ "gold-digger": [
+  {
+   "name": "I Got a Woman",
+   "by": "Ray Charles"
+  }
+ ],
+ "dont-phunk-with-my-heart": [
+  {
+   "name": "I Wonder If I Take You Home",
+   "by": "Lisa Lisa and Cult Jam"
+  }
+ ],
+ "lose-control": [
+  {
+   "name": "Clear",
+   "by": "Cybotron"
+  }
+ ],
+ "drop-it-like-its-hot": [],
+ "rich-girl": [
+  {
+   "name": "If I Were a Rich Man",
+   "by": "Fiddler on the Roof",
+   "byAliases": [
+    "Topol"
+   ]
+  }
+ ],
+ "my-humps": [
+  {
+   "name": "I Need a Freak",
+   "by": "Sexual Harassment"
+  }
+ ],
+ "grillz": [
+  {
+   "name": "Soldier",
+   "by": "Destiny's Child"
+  }
+ ],
+ "run-it": [
+  {
+   "name": "I Know What Boys Like",
+   "by": "Christopher Butler"
+  }
+ ],
+ "sos": [
+  {
+   "name": "Tainted Love",
+   "by": "Soft Cell",
+   "byAliases": [
+    "Ed Cobb"
+   ]
+  }
+ ],
+ "laffy-taffy": [],
+ "fergalicious": [
+  {
+   "name": "Night Train",
+   "by": "Jimmy Forrest"
+  }
+ ],
+ "stronger": [
+  {
+   "name": "Harder, Better, Faster, Stronger",
+   "by": "Daft Punk"
+  }
+ ],
+ "you": [
+  {
+   "name": "True",
+   "by": "Spandau Ballet"
+  }
+ ],
+ "love-in-this-club": [],
+ "dont-stop-the-music": [
+  {
+   "name": "Wanna Be Startin' Somethin",
+   "by": "Michael Jackson"
+  }
+ ],
+ "clumsy": [
+  {
+   "name": "The Girl Can't Help It",
+   "by": "Little Richard"
+  }
+ ],
+ "paper-planes": [
+  {
+   "name": "Straight to Hell",
+   "by": "the Clash"
+  }
+ ],
+ "american-boy": [],
+ "right-round": [
+  {
+   "name": "You Spin Me Round (Like a Record)",
+   "by": "Dead or Alive"
+  }
+ ],
+ "i-know-you-want-me-calle-ocho": [],
+ "live-your-life": [
+  {
+   "name": "Dragostea din tei",
+   "by": "O-Zone"
+  }
+ ],
+ "best-i-ever-had": [
+  {
+   "name": "Fallin' in Love",
+   "by": "Hamilton, Joe Frank & Reynolds"
+  }
+ ],
+ "whatcha-say": [
+  {
+   "name": "Hide and Seek",
+   "by": "Imogen Heap"
+  }
+ ],
+ "hotel-room-service": [
+  {
+   "name": "Push the Feeling On",
+   "by": "Nightcrawlers"
+  },
+  {
+   "name": "I Just Wanna Love U",
+   "by": "Jay-Z"
+  }
+ ],
+ "i-like-it": [
+  {
+   "name": "All Night Long (All Night)",
+   "by": "Lionel Richie"
+  }
+ ],
+ "bedrock": [
+  {
+   "name": "Are You That Somebody",
+   "by": "Aaliyah"
+  }
+ ],
+ "empire-state-of-mind": [
+  {
+   "name": "Love on a Two-Way Street",
+   "by": "the Moments"
+  }
+ ],
+ "alejandro": [
+  {
+   "name": "Csárdás",
+   "by": "Vittorio Monti"
+  }
+ ],
+ "ridin-solo": [],
+ "on-the-floor": [
+  {
+   "name": "Llorando se fue",
+   "by": "Kaoma",
+   "byAliases": [
+    "Los Kjarkas"
+   ]
+  }
+ ],
+ "s-and-m": [
+  {
+   "name": "Let's Go to Bed",
+   "by": "The Cure"
+  }
+ ],
+ "the-time-dirty-bit": [
+  {
+   "name": "(I've Had) The Time of My Life",
+   "by": "Bill Medley",
+   "byAliases": [
+    "Jennifer Warnes"
+   ]
+  }
+ ],
+ "6-foot-7-foot": [
+  {
+   "name": "Day-O (The Banana Boat Song)",
+   "by": "Harry Belafonte"
+  }
+ ],
+ "starships": [
+  {
+   "name": "Twinkle Twinkle Little Star",
+   "by": "Jane Taylor"
+  }
+ ],
+ "good-feeling": [
+  {
+   "name": "Levels",
+   "by": "Avicii"
+  }
+ ],
+ "take-care": [
+  {
+   "name": "I'll Take Care of You",
+   "by": "Gil Scott-Heron",
+   "byAliases": [
+    "Jamie xx"
+   ]
+  }
+ ],
+ "young-wild-and-free": [
+  {
+   "name": "Toot It & Boot It",
+   "by": "YG"
+  }
+ ],
+ "cant-hold-us": [
+  {
+   "name": "Bits and Pieces",
+   "by": "The Dave Clark Five"
+  }
+ ],
+ "the-way": [
+  {
+   "name": "Still Not a Player",
+   "by": "Big Pun"
+  }
+ ],
+ "feel-this-moment": [
+  {
+   "name": "Take On Me",
+   "by": "a-ha"
+  }
+ ],
+ "talk-dirty": [
+  {
+   "name": "Hermetico",
+   "by": "Balkan Beat Box"
+  }
+ ],
+ "anaconda": [
+  {
+   "name": "Baby Got Back",
+   "by": "Sir Mix-a-Lot"
+  }
+ ],
+ "one-dance": [
+  {
+   "name": "Do You Mind",
+   "by": "Kyla",
+   "byAliases": [
+    "Crazy Cousinz"
+   ]
+  }
+ ],
+ "work": [
+  {
+   "name": "If You Were Here Tonight",
+   "by": "Alexander O'Neal"
+  }
+ ],
+ "my-house": [
+  {
+   "name": "Impeach the President",
+   "by": "The Honey Drippers"
+  }
+ ],
+ "work-from-home": [
+  {
+   "name": "Gotta Get Thru This",
+   "by": "Daniel Bedingfield"
+  }
+ ],
+ "hotline-bling": [
+  {
+   "name": "Why Can't We Live Together",
+   "by": "Timmy Thomas"
+  }
+ ],
+ "shape-of-you": [
+  {
+   "name": "No Scrubs",
+   "by": "TLC"
+  }
+ ],
+ "wild-thoughts": [
+  {
+   "name": "Maria Maria",
+   "by": "Santana"
+  }
+ ],
+ "bodak-yellow": [
+  {
+   "name": "No Flockin",
+   "by": "Kodak Black"
+  }
+ ],
+ "bad-things": [
+  {
+   "name": "Out of My Head",
+   "by": "Fastball"
+  }
+ ],
+ "i-like-it-cardi-b": [
+  {
+   "name": "I Like It Like That",
+   "by": "Pete Rodriguez"
+  }
+ ],
+ "nice-for-what": [
+  {
+   "name": "Ex-Factor",
+   "by": "Lauryn Hill"
+  }
+ ],
+ "lucid-dreams": [
+  {
+   "name": "Shape of My Heart",
+   "by": "Sting"
+  }
+ ],
+ "bood-up": [],
+ "old-town-road": [
+  {
+   "name": "34 Ghosts IV",
+   "by": "Nine Inch Nails"
+  }
+ ],
+ "without-me-halsey": [
+  {
+   "name": "Cry Me a River",
+   "by": "Justin Timberlake"
+  }
+ ],
+ "7-rings": [
+  {
+   "name": "My Favorite Things",
+   "by": "Rodgers and Hammerstein",
+   "byAliases": [
+    "Julie Andrews"
+   ]
+  }
+ ],
+ "panini": [
+  {
+   "name": "In Bloom",
+   "by": "Nirvana"
+  }
+ ],
+ "a-lot": [
+  {
+   "name": "I Love You for All Seasons",
+   "by": "the Fuzz",
+   "byAliases": [
+    "East of Underground"
+   ]
+  }
+ ],
+ "break-my-heart": [
+  {
+   "name": "Need You Tonight",
+   "by": "INXS"
+  }
+ ],
+ "kiss-me-more": [
+  {
+   "name": "Physical",
+   "by": "Olivia Newton-John"
+  }
+ ],
+ "deja-vu": [],
+ "way-2-sexy": [
+  {
+   "name": "I'm Too Sexy",
+   "by": "Right Said Fred"
+  }
+ ],
+ "first-class": [
+  {
+   "name": "Glamorous",
+   "by": "Fergie"
+  }
+ ],
+ "big-energy": [
+  {
+   "name": "Genius of Love",
+   "by": "Tom Tom Club"
+  }
+ ],
+ "cold-heart-pnau-remix": [
+  {
+   "name": "Rocket Man",
+   "by": "Elton John"
+  }
+ ],
+ "wait-for-u": [
+  {
+   "name": "Higher",
+   "by": "Tems"
+  }
+ ],
+ "industry-baby": [
+  {
+   "name": "O Let's Do It",
+   "by": "Waka Flocka Flame"
+  }
+ ],
+ "break-my-soul": [
+  {
+   "name": "Show Me Love",
+   "by": "Robin S.",
+   "byAliases": [
+    "Robin S"
+   ]
+  }
+ ],
+ "creepin": [],
+ "im-good-blue": [
+  {
+   "name": "Blue (Da Ba Dee)",
+   "by": "Eiffel 65"
+  }
+ ],
+ "cuff-it": [
+  {
+   "name": "Ooo La La La",
+   "by": "Teena Marie"
+  }
+ ],
+ "barbie-world": [
+  {
+   "name": "Barbie Girl",
+   "by": "Aqua"
+  }
+ ],
+ "a-bar-song-tipsy": [
+  {
+   "name": "Tipsy",
+   "by": "J-Kwon"
+  }
+ ],
+ "like-that": [
+  {
+   "name": "Eazy-Duz-It",
+   "by": "Eazy-E"
+  }
+ ],
+ "agora-hills": [
+  {
+   "name": "All I Do Is Think of You",
+   "by": "the Jackson 5"
+  }
+ ],
+ "paint-the-town-red": [
+  {
+   "name": "Walk on By",
+   "by": "Dionne Warwick"
+  }
+ ],
+ "carnival": [],
+ "houdini": [
+  {
+   "name": "Abracadabra",
+   "by": "Steve Miller Band"
+  },
+  {
+   "name": "Without Me",
+   "by": "Eminem"
+  }
+ ],
+ "rich-baby-daddy": [
+  {
+   "name": "Dog Days Are Over",
+   "by": "Florence + the Machine"
+  }
+ ],
+ "luther": [
+  {
+   "name": "If This World Were Mine",
+   "by": "Luther Vandross",
+   "byAliases": [
+    "Cheryl Lynn"
+   ]
+  }
+ ],
+ "tv-off": [
+  {
+   "name": "MacArthur Park",
+   "by": "Monk Higgins"
+  }
+ ],
+ "taste": [],
+ "squabble-up": [
+  {
+   "name": "When I Hear Music",
+   "by": "Debbie Deb"
+  }
+ ],
+ "anxiety": [
+  {
+   "name": "Somebody That I Used to Know",
+   "by": "Gotye",
+   "byAliases": [
+    "Kimbra"
+   ]
+  }
+ ],
+ "sticky": [
+  {
+   "name": "Get Up Offa That Thing",
+   "by": "James Brown"
+  }
+ ],
+ "mystical-magical": [
+  {
+   "name": "Physical",
+   "by": "Olivia Newton-John"
+  }
+ ],
+ "boston": [
+  {
+   "name": "Stick Season",
+   "by": "Noah Kahan"
+  }
+ ],
+ "janice-stfu": [
+  {
+   "name": "I Follow Rivers",
+   "by": "Lykke Li"
+  }
+ ],
+ "make-them-pay": [
+  {
+   "name": "Free",
+   "by": "Deniece Williams"
+  }
+ ],
+ "solar-eclipse": [
+  {
+   "name": "Choosin' Texas",
+   "by": "Ella Langley"
+  }
+ ],
+ "stateside": [
+  {
+   "name": "Freak like Me",
+   "by": "Adina Howard"
+  }
+ ]
+}

@@ -1,0 +1,267 @@
+{
+  "_about": "Listening answers, checked against the exact 30-second iTunes preview the game plays (US store). Languages: Whisper (medium) transcribed the clip in overlapping 10-second windows, and each passage was read to confirm it is a full sung or spoken line in that language, not a borrowed word or a mis-hearing; the song's main language never counts. Sounds: the song's Wikipedia article names the instrument and an AudioSet sound-event model hears it in the clip (see tools/listening-candidates.js). Only verdict 'accept' entries reach the game.",
+  "i-know-you-want-me-calle-ocho": [
+    {
+      "kind": "language",
+      "name": "Spanish",
+      "verdict": "accept",
+      "evidence": "0–10 s: a full spoken Spanish line and a Spanish count (Whisper: es, p 0.93); the rest of the clip is English rap"
+    }
+  ],
+  "feel-this-moment": [
+    {
+      "kind": "language",
+      "name": "Spanish",
+      "verdict": "accept",
+      "evidence": "0–10 s: Pitbull's spoken Spanish intro, two full lines (Whisper: es, p 0.77–0.92); the verse after it is English"
+    }
+  ],
+  "bailando": [
+    {
+      "kind": "language",
+      "name": "English",
+      "verdict": "accept",
+      "evidence": "15–25 s: a full English line between the Spanish verses (the clip is mostly Spanish: Whisper es, p 0.97–0.98)"
+    }
+  ],
+  "golden": [
+    {
+      "kind": "language",
+      "name": "Korean",
+      "verdict": "accept",
+      "evidence": "0–10 s: a sung Korean line inside the English verse (Whisper: ko, p 0.88)"
+    }
+  ],
+  "cupid": [
+    {
+      "kind": "language",
+      "name": "English",
+      "verdict": "accept",
+      "evidence": "throughout: several full English lines between the Korean ones (this preview is the Korean-language version; Whisper ko, p 0.9+)"
+    }
+  ],
+  "apt": [
+    {
+      "kind": "language",
+      "name": "Korean",
+      "verdict": "accept",
+      "evidence": "0–10 s: the spoken Korean drinking-game intro, a full sentence (Whisper: ko, p 0.93); the song itself is in English"
+    }
+  ],
+  "lady-marmalade": [
+    {
+      "kind": "language",
+      "name": "French",
+      "verdict": "accept",
+      "evidence": "5–10 s: the sung French hook, a full question (Whisper heard and also translated it); the rest is English"
+    }
+  ],
+  "despacito": [
+    {
+      "kind": "language",
+      "name": "English",
+      "verdict": "accept",
+      "evidence": "the whole clip is Justin Bieber's English verse from the remix (Whisper: en, p 0.84–0.90); the song's main language is Spanish"
+    }
+  ],
+  "hips-dont-lie": [
+    {
+      "kind": "language",
+      "name": "Spanish",
+      "verdict": "reject",
+      "evidence": "only a few borrowed Spanish words and phrases in an English verse"
+    }
+  ],
+  "livin-la-vida-loca": [
+    {
+      "kind": "language",
+      "name": "Spanish",
+      "verdict": "reject",
+      "evidence": "only the borrowed title phrase"
+    }
+  ],
+  "we-dont-talk-about-bruno": [
+    {
+      "kind": "language",
+      "name": "Spanish",
+      "verdict": "reject",
+      "evidence": "only a two-word Spanish endearment"
+    }
+  ],
+  "harlem-shake": [
+    {
+      "kind": "language",
+      "name": "Spanish",
+      "verdict": "reject",
+      "evidence": "a single three-word sampled shout"
+    }
+  ],
+  "i-like-it-cardi-b": [
+    {
+      "kind": "language",
+      "name": "Spanish",
+      "verdict": "reject",
+      "evidence": "the Spanish verses aren't in this clip (Cardi B's English verse only)"
+    }
+  ],
+  "macarena": [
+    {
+      "kind": "language",
+      "name": "English",
+      "verdict": "reject",
+      "evidence": "the English section isn't in this clip (Spanish only)"
+    }
+  ],
+  "gangnam-style": [
+    {
+      "kind": "language",
+      "name": "English",
+      "verdict": "reject",
+      "evidence": "the English hook isn't in this clip (Korean only)"
+    }
+  ],
+  "dynamite": [
+    {
+      "kind": "language",
+      "name": "Korean",
+      "verdict": "reject",
+      "evidence": "all English; Whisper mislabelled the windows as Korean"
+    }
+  ],
+  "butter": [
+    {
+      "kind": "language",
+      "name": "Korean",
+      "verdict": "reject",
+      "evidence": "all English; Whisper mislabelled the windows as Korean"
+    }
+  ],
+  "all-i-want-for-christmas-is-you": [
+    {
+      "kind": "sound",
+      "name": "Sleigh bells",
+      "verdict": "accept",
+      "evidence": "article: sleigh bells among its seasonal percussion; AST hears jingle bells in all 9 windows (up to 0.75), PANNs up to 0.47"
+    }
+  ],
+  "last-christmas": [
+    {
+      "kind": "sound",
+      "name": "Sleigh bells",
+      "verdict": "accept",
+      "evidence": "article: Michael played sleigh bells on it; AST jingle bells in 8 of 9 windows (up to 0.64), PANNs up to 0.36"
+    }
+  ],
+  "underneath-the-tree": [
+    {
+      "kind": "sound",
+      "name": "Sleigh bells",
+      "verdict": "accept",
+      "evidence": "article mentions its sleigh bells; AST jingle bells up to 0.44 in two windows"
+    }
+  ],
+  "stay-with-me": [
+    {
+      "kind": "sound",
+      "name": "Choir",
+      "verdict": "accept",
+      "evidence": "article: the gospel choir on the chorus; AST choir up to 0.32 in the chorus window"
+    }
+  ],
+  "i-feel-for-you": [
+    {
+      "kind": "sound",
+      "name": "Harmonica",
+      "verdict": "accept",
+      "evidence": "article: Stevie Wonder's harmonica; AST harmonica up to 0.27"
+    }
+  ],
+  "the-lazy-song": [
+    {
+      "kind": "sound",
+      "name": "Whistling",
+      "verdict": "accept",
+      "evidence": "article: its whistled hook; AST whistling up to 0.25"
+    }
+  ],
+  "tv-off": [
+    {
+      "kind": "sound",
+      "name": "Horns",
+      "verdict": "accept",
+      "evidence": "article: a snippet of horns from John Barry's The Black Hole overture; PANNs brass instrument and orchestra up to 0.27"
+    }
+  ],
+  "talk-dirty": [
+    {
+      "kind": "sound",
+      "name": "Saxophone",
+      "verdict": "accept",
+      "evidence": "article: built around the sax riff sampled from Balkan Beat Box's Hermetico; PANNs saxophone up to 0.15 with brass 0.13"
+    }
+  ],
+  "maria-maria": [
+    {
+      "kind": "sound",
+      "name": "Violin",
+      "verdict": "reject",
+      "evidence": "only one model, one window, weak (AST 0.22, PANNs 0.06)"
+    }
+  ],
+  "endless-love": [
+    {
+      "kind": "sound",
+      "name": "Harp",
+      "verdict": "reject",
+      "evidence": "the two models disagree (PANNs 0.28, AST 0.02)"
+    }
+  ],
+  "thrift-shop": [
+    {
+      "kind": "sound",
+      "name": "Saxophone",
+      "verdict": "reject",
+      "evidence": "neither model hears the sax in this clip (AST 0.03)"
+    }
+  ],
+  "careless-whisper": [
+    {
+      "kind": "sound",
+      "name": "Saxophone",
+      "verdict": "reject",
+      "evidence": "the clip is the verse; neither model hears the sax riff in it"
+    }
+  ],
+  "whistle": [
+    {
+      "kind": "sound",
+      "name": "Whistling",
+      "verdict": "reject",
+      "evidence": "neither model hears whistling in this clip (the clip is a rap verse)"
+    }
+  ],
+  "moves-like-jagger": [
+    {
+      "kind": "sound",
+      "name": "Whistling",
+      "verdict": "reject",
+      "evidence": "neither model hears the whistle hook in this clip"
+    }
+  ],
+  "levitating": [
+    {
+      "kind": "sound",
+      "name": "Talk box",
+      "verdict": "reject",
+      "evidence": "credited talkbox, but no sound model can check for a talk box"
+    }
+  ],
+  "uptown-funk": [
+    {
+      "kind": "sound",
+      "name": "Talk box",
+      "verdict": "reject",
+      "evidence": "credited talkbox, but no sound model can check for a talk box"
+    }
+  ]
+}

@@ -119,7 +119,18 @@ test('countdown text', () => {
 // ---------- the Swap song pass ----------
 Object.assign(globalThis, { FLOORS, CONFIG });
 const M = require('../js/match.js');
-const POOL = ALL.filter((s) => !s.billboard || M.canBePerfect(s)); // what game.js passes in
+M.rememberSongs(ALL);
+const POOL = Daily.ridePool(ALL); // what game.js passes in
+
+test('the ride pool is frozen: every song in it can still give all 55 base floors', () => {
+  assert.equal(POOL.length, 914);
+  for (const song of POOL) assert.ok(M.canBePerfect(song), `${song.id} can give 55`);
+  // Rides already handed out stay exactly the same.
+  const ride = (key) => Daily.songOrder(key, POOL, CONFIG.rounds).slice(0, CONFIG.rounds).map((s) => s.id);
+  assert.deepEqual(ride('2026-11-28'), ['dani-california', 'turn-me-on-david-guetta', 'love-in-this-club', 'airplanes', 'come-and-get-it']);
+  assert.deepEqual(ride('2026-11-30'), ['closer-the-chainsmokers', 'walk-like-an-egyptian', 'my-house', 'we-are-young', 'wild-ones']);
+});
+
 const days = (from, n) => Array.from({ length: n }, (_, i) => Daily.shiftKey(from, i));
 
 test('Daily swaps: the same slot on the same day always gets the same alternate', () => {
