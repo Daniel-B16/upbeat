@@ -494,20 +494,13 @@ function exactlyMatches(guess, slot) {
 
 const decadeOf = (year) => Math.floor(year / 10) * 10;
 
-// The best a year guess can earn: 6 for the exact year; 3 for one year off
-// or for the right decade; 1 for two years off. altYears count as exact.
+// What the one year guess earns: 8 for the exact year, 3 for another year in
+// the same decade (2013 for a 2017 song), nothing otherwise. altYears count as exact.
 function yearFloors(guessYear, song) {
   const years = [song.year, ...(song.altYears || [])];
-  const off = Math.min(...years.map((y) => Math.abs(y - guessYear)));
-  if (off === 0) return FLOORS.yearExact;
-  if (off === 1 || years.some((y) => decadeOf(y) === decadeOf(guessYear))) return FLOORS.decade;
-  if (off === 2) return FLOORS.yearOff2;
+  if (years.includes(guessYear)) return FLOORS.yearExact;
+  if (years.some((y) => decadeOf(y) === decadeOf(guessYear))) return FLOORS.decade;
   return 0;
-}
-
-// Is the song from this decade (1990 for the 1990s)?
-function decadeMatches(decade, song) {
-  return [song.year, ...(song.altYears || [])].some((y) => decadeOf(y) === decade);
 }
 
 // "year 1999", "yr '99" -> 1999: a guess that says outright it's the year.
@@ -517,6 +510,7 @@ function explicitYear(guess) {
 }
 
 // "the 90s", "1990s", "'90s", "nineties" -> 1990. Anything else -> null.
+// Decades can't be guessed: this only spots one so the game can ask for a year.
 const DECADE_WORDS = {
   sixties: 1960, seventies: 1970, eighties: 1980, nineties: 1990,
   noughties: 2000, aughts: 2000, 'two thousands': 2000, 'twenty tens': 2010, 'twenty twenties': 2020,
@@ -535,18 +529,15 @@ function parseDecade(guess) {
 // Why a year guess earned what it did, in words.
 function yearReason(guessYear, song) {
   const years = [song.year, ...(song.altYears || [])];
-  const off = Math.min(...years.map((y) => Math.abs(y - guessYear)));
-  if (off === 0) return 'Exact year';
-  if (off === 1) return 'One year off';
+  if (years.includes(guessYear)) return 'Exact year';
   if (years.some((y) => decadeOf(y) === decadeOf(guessYear))) return 'Correct decade';
-  if (off === 2) return 'Two years off';
   return 'No credit';
 }
 
 /*
  * Check one guess against the current round.
  *
- *   round = { song, slots, revealed: Set of slot ids, yearUsed, decadeUsed }
+ *   round = { song, slots, revealed: Set of slot ids, yearUsed }
  *
  * Returns what happened, without changing anything:
  *   hits             – ids of newly found slots
@@ -556,8 +547,9 @@ function yearReason(guessYear, song) {
  *   year             – { guess, floors } if this was the round's one year guess
  *                      (floors = the best that guess is worth; see yearFloors)
  *   yearAlreadyUsed  – it was a year, but they already spent their year guess
- *   decade           – { guess, right } if this was the round's one decade guess
- *   decadeAlreadyUsed
+ *   futureYear       – a year that hasn't happened yet (doesn't use the guess)
+ *   decadeTyped      – they typed a decade ("the 90s"); only years can be guessed,
+ *                      so it doesn't use the guess either
  *   miss             – nothing matched ("No match yet." There's no penalty.)
  *
  * Text is checked before years, so for a song called "1999" (or the album
@@ -567,7 +559,7 @@ function yearReason(guessYear, song) {
 function evaluateGuess(guess, round) {
   const result = {
     hits: [], shown: {}, already: false, alreadySlots: [], year: null, yearAlreadyUsed: false, futureYear: null,
-    decade: null, decadeAlreadyUsed: false, miss: false,
+    decadeTyped: null, miss: false,
   };
 
   const tryText = (text) => {
@@ -603,14 +595,9 @@ function evaluateGuess(guess, round) {
   // 2. Does the whole guess match a fact (including number titles like "1999")?
   if (tryText(guess)) return result;
 
-  // 3. A decade? ("the 2010s")
+  // 3. A decade ("the 2010s")? Those can't be guessed: ask for a year instead.
   const decade = parseDecade(guess);
-  if (decade !== null) {
-    if (decade > decadeOf(currentYear())) result.futureYear = decade;
-    else if (round.decadeUsed) result.decadeAlreadyUsed = true;
-    else result.decade = { guess: decade, right: decadeMatches(decade, round.song) };
-    return result;
-  }
+  if (decade !== null) { result.decadeTyped = decade; return result; }
 
   // 4. A year?
   const year = parseYear(guess);
@@ -632,8 +619,8 @@ function evaluateGuess(guess, round) {
 function startScoring(song) {
   return {
     song, slots: buildSlots(song), revealed: new Set(),
-    yearUsed: false, yearGuess: null, decadeUsed: false, decadeGuess: null,
-    yearCredit: 0,      // floors earned for when it came out (decade 3, exact year 8)
+    yearUsed: false, yearGuess: null,
+    yearCredit: 0,      // floors earned for the year guess (same decade 3, exact year 8)
     linksPaid: 0,       // connections that earned floors (only the first two do)
     trackCredit: 0,     // best album track so far: 2 for a hit, 5 for a deeper cut
     paid: {},           // floors each found fact earned, by slot id
@@ -647,8 +634,7 @@ function startScoring(song) {
  * Returns everything evaluateGuess does, plus:
  *   found  – [{ slot, floors, shown }] for each fact found by this guess
  *   gained – floors earned by this guess
- * The year pays its best award once: the decade earns 3, a later exact
- * year adds 3 more; a near-miss year (1 off) is worth the same as the decade.
+ * There is one year guess: the exact year earns 8, another year in the same decade 3.
  */
 function scoreGuess(guess, round) {
   const result = evaluateGuess(guess, round);
@@ -671,22 +657,12 @@ function scoreGuess(guess, round) {
     found.push({ slot, floors, shown: round.shown[id] });
     gained += floors;
   }
-  const raiseYearCredit = (to) => {
-    const added = Math.max(0, to - round.yearCredit);
-    round.yearCredit = Math.max(round.yearCredit, to);
-    return added;
-  };
   if (result.year) {
     round.yearUsed = true;
     round.yearGuess = result.year.guess;
-    result.year.added = raiseYearCredit(result.year.floors);
+    round.yearCredit = result.year.floors;
+    result.year.added = result.year.floors;
     gained += result.year.added;
-  }
-  if (result.decade) {
-    round.decadeUsed = true;
-    round.decadeGuess = result.decade.guess;
-    result.decade.added = result.decade.right ? raiseYearCredit(FLOORS.decade) : 0;
-    gained += result.decade.added;
   }
   round.floors += gained;
   return { ...result, found, gained };
@@ -700,7 +676,7 @@ function roundComplete(round) {
   const linksDone = round.linksPaid >= CONFIG.paidConnections || !open('link');
   const bestTrack = Math.max(0, ...round.slots.filter((s) => s.cat === 'track').map((s) => s.floors));
   const tracksDone = round.trackCredit >= bestTrack;
-  const yearDone = round.yearUsed && (round.decadeUsed || round.yearCredit >= FLOORS.decade);
+  const yearDone = round.yearUsed;
   return baseDone && linksDone && tracksDone && yearDone;
 }
 
@@ -708,7 +684,7 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     normalize, compact, stripParens, levenshtein, currentYear, yearReason, typoDistance, allowedTypos, isMatch, matchesAny, genreAnswers, matchGenre,
     GENRE_TERMS, rememberSongs, rememberTerms,
-    COUNTRY_ALIASES, countryAnswers, shortNames, parseYear, explicitYear, parseDecade, decadeMatches,
+    COUNTRY_ALIASES, countryAnswers, shortNames, parseYear, explicitYear, parseDecade,
     splitGuess, buildSlots, maxFloors, slotMatches, matchedAnswer, exactlyMatches, yearFloors, evaluateGuess,
     startScoring, scoreGuess, roundComplete, PERFECT_FLOORS, BONUS_FLOORS, canBePerfect,
   };

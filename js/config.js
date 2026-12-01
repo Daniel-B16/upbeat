@@ -20,9 +20,8 @@ const FLOORS = {
   title: 6,       // the song's title
   genre: 3,       // its genre; broad ones like "pop" count
   country: 2,     // where the main artist is from (a band: where it formed)
-  decade: 3,      // the right decade ("the 2010s"), one try per song…
-  yearExact: 8,   // …or the exact year: 8 in all, so 5 more after the decade (one try per song)
-  yearOff2: 1,    // a year guess two off (one off, or the right decade, earns the decade's 3)
+  decade: 3,      // the one year guess lands in the right decade (2013 for a 2017 song)…
+  yearExact: 8,   // …or is the exact year (one year guess per song; decades can't be guessed)
   album: 8,       // the album; for singles and title tracks, the record label
   connection: 12, // a featured artist, writer, producer, band member who played on
                   // the recording, a sample (its title or artist), a film/TV/game

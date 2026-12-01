@@ -25,7 +25,7 @@
   // the more it pays, the higher the zone (see the th-* rules in style.css).
   const ANSWER_THEME = {
     country: 'condemned',                       // Condemned Lobby
-    genre: 'offices', decade: 'offices', yearClose: 'offices', // Walk-up Offices
+    genre: 'offices', yearClose: 'offices', // Walk-up Offices
     artist: 'grand',                            // Grand Hotel
     title: 'sky',                               // Sky Tower
     album: 'penthouse', yearExact: 'penthouse', // Penthouse Suites
@@ -50,17 +50,9 @@
   // Why a date guess earned what it did, for the live list and the recap.
   function dateLine(round) {
     const song = round.song;
-    const guesses = [];
-    if (round.decadeGuess !== null && round.decadeGuess !== undefined) guesses.push(`the ${round.decadeGuess}s`);
-    if (round.yearGuess !== null && round.yearGuess !== undefined) guesses.push(String(round.yearGuess));
-    if (!guesses.length) return null;
-    // The best award is the one that counts: say where it came from.
-    let reason = 'No credit';
-    if (round.yearCredit > 0) {
-      const fromYear = round.yearGuess != null && yearFloors(round.yearGuess, song) === round.yearCredit;
-      reason = fromYear ? yearReason(round.yearGuess, song) : 'Correct decade';
-    }
-    const parts = [`Guessed ${guesses.join(' and ')}`, `${reason}${round.yearCredit ? ` +${round.yearCredit}F` : ''}`];
+    if (round.yearGuess === null || round.yearGuess === undefined) return null;
+    const reason = yearReason(round.yearGuess, song);
+    const parts = [`Guessed ${round.yearGuess}`, `${reason}${round.yearCredit ? ` +${round.yearCredit}F` : ''}`];
     if (round.yearCredit !== FLOORS.yearExact) parts.push(`Released in ${song.year}`);
     return parts.join(' · ');
   }
@@ -496,28 +488,17 @@
     }
 
     let yearNote = '';
-    let missed = false;   // a guess that matched nothing (a wrong year or decade counts)
+    let missed = false;   // a guess that matched nothing (a wrong year counts)
     if (result.year) {
       const { guess: y, floors: worth, added } = result.year;
       if (worth === FLOORS.yearExact) {
         addDiscovery('Year', String(y), added, '', ANSWER_THEME.yearExact);
         facts.push(`Year: ${y}`);
       } else if (worth > 0) {
-        const why = yearReason(y, round.song).toLowerCase();
-        if (added) addDiscovery('Year', `${y} · ${why}`, added, 'close', ANSWER_THEME.yearClose);
-        yearNote = `Year guess used: ${y} isn’t exact, but it’s ${why === 'correct decade' ? 'the right decade' : why}${added ? ` (+${added}F)` : ' (no more than you had)'}.`;
+        addDiscovery('Year', `${y} · correct decade`, added, 'close', ANSWER_THEME.yearClose);
+        yearNote = `Year guess used: ${y} isn’t exact, but it’s the right decade (+${added}F).`;
       } else {
         yearNote = `Year guess used: it isn’t ${y}.`; // a missed year stays secret until the recap
-        missed = true;
-      }
-    }
-    if (result.decade) {
-      const label = `the ${result.decade.guess}s`;
-      if (result.decade.right) {
-        if (result.decade.added) addDiscovery('Decade', `${label} · correct decade`, result.decade.added, '', ANSWER_THEME.decade);
-        facts.push(`Decade: ${label}, correct decade${result.decade.added ? '' : ' (already credited)'}`);
-      } else {
-        yearNote = `Decade guess used: it isn’t from ${label}.`;
         missed = true;
       }
     }
@@ -537,8 +518,10 @@
       missed = true;
     } else if (result.yearAlreadyUsed) {
       setFeedback('Year guess used. Keep guessing other facts.', 'info');
-    } else if (result.decadeAlreadyUsed) {
-      setFeedback('Decade guess used. Keep guessing other facts.', 'info');
+    } else if (result.decadeTyped) {
+      setFeedback(round.yearUsed
+        ? 'Year guess used. Keep guessing other facts.'
+        : `Guess one specific year, like 1994: the exact year earns ${FLOORS.yearExact}F, a year in the right decade ${FLOORS.decade}F. That didn’t use your guess.`, 'info');
     } else if (result.already) {
       const again = round.slots.find((s) => result.alreadySlots.includes(s.id));
       const sample = again && again.cat === 'link' && again.kinds.includes('sample');
@@ -570,10 +553,10 @@
     $('foundList').prepend(item);
   }
 
-  // One decade guess and one year guess per song.
+  // One year guess per song.
   function renderYearStatus() {
-    const { yearUsed, decadeUsed } = state.round;
-    $('yearStatus').textContent = `${decadeUsed ? 'Decade guess used' : 'Decade: 1 try'} · ${yearUsed ? 'Year guess used' : 'Year: 1 try'}`;
+    const { yearUsed } = state.round;
+    $('yearStatus').textContent = yearUsed ? 'Year guess used' : 'Year: 1 try';
     $('yearStatus').classList.toggle('used', yearUsed);
   }
 
@@ -589,7 +572,7 @@
     track: (n, f, slot, open) => (open.some((s) => s.tier === 'deep')
       ? 'Name another song from the same album. A hit is worth 2F, a lesser-known album track 5F.'
       : 'Name another hit from the same album.'),
-    year: () => 'When did it come out? Try the decade (“the 2010s”) and the exact year: one try each.',
+    year: () => `What year did it come out? You get one try: the exact year earns ${FLOORS.yearExact}F, a year in the right decade ${FLOORS.decade}F.`,
   };
   // The kinds of connection this song still has, in words: only ones it really has.
   function linkIdea(open) {
@@ -610,7 +593,7 @@
     const round = state.round;
     if (!round || !state.playing) return;
     const open = CATEGORY_ORDER.filter((cat) => {
-      if (cat === 'year') return !round.yearUsed || (!round.decadeUsed && round.yearCredit < FLOORS.decade);
+      if (cat === 'year') return !round.yearUsed;
       if (cat === 'link' && round.linksPaid >= CONFIG.paidConnections) return false;
       if (cat === 'track') return round.slots.some((s) => s.cat === 'track' && !round.revealed.has(s.id) && s.floors > round.trackCredit);
       return round.slots.some((s) => s.cat === cat && !round.revealed.has(s.id));
@@ -1217,8 +1200,8 @@
       ['Genre (“pop” counts for dance-pop)', `${FLOORS.genre}F`],
       ['Artist’s country', `${FLOORS.country}F`],
       ['Album, or record label', `${FLOORS.album}F`],
-      ['Release decade', `${FLOORS.decade}F`],
-      ['Exact year', `${FLOORS.yearExact}F in all`],
+      ['Release year: a year in the right decade', `${FLOORS.decade}F`],
+      ['Release year: the exact year', `${FLOORS.yearExact}F`],
       [`Connections (your first ${CONFIG.paidConnections})`, `${FLOORS.connection}F each`],
       [`Bonus: another song from the album (a hit ${FLOORS.trackHit}F, a lesser-known album track ${FLOORS.trackDeep}F)`, `${FLOORS.trackDeep}F`],
       ['A perfect song, without and with the bonus', `${PERFECT_FLOORS}F / ${PERFECT_FLOORS + BONUS_FLOORS}F`],
@@ -1234,9 +1217,8 @@
     // The example and the dates paragraph use the same numbers.
     $('howChipArtist').textContent = `+${FLOORS.artist}F`;
     $('howChipLink').textContent = `+${FLOORS.connection}F`;
-    $('howDates').textContent = `You get one decade guess (“the 90s”) and one year guess (“1994”) per song. A right decade earns ${FLOORS.decade}F. `
-      + `The exact year earns ${FLOORS.yearExact}F in all. A year in the right decade, or one year off, earns ${FLOORS.decade}F, and two years off earns ${FLOORS.yearOff2}F. `
-      + 'Only your best date award counts, so a decade guess never costs you the year.';
+    $('howDates').textContent = `You get one year guess per song (“1994”). The exact year earns ${FLOORS.yearExact}F. `
+      + `Any other year in the same decade earns ${FLOORS.decade}F: 2013 for a 2017 song. Decades like “the 90s” can’t be guessed.`;
     $('howZones').textContent = `Your floors add up over the ride. The zones start at floor: ${zones.join(', ')}.`;
   }
 

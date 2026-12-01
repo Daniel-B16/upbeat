@@ -257,18 +257,18 @@ test('connections: Jon Levine produced Fight Song; The Middle was in Guitar Hero
   assert.ok(say(r, 'Jay-Z').already, 'either name, once');
 });
 
-test('dates: 2009 on Slow Jamz is the right decade (3F); "the 30s" is the 1930s; a future year doesn’t use the guess', () => {
+test('dates: 2009 on Slow Jamz is the right decade (3F); decades and future years don’t use the guess', () => {
   let r = round(real('slow-jamz'));
   const res = say(r, '2009');
   assert.deepEqual([res.year.floors, res.gained, M.yearReason(2009, real('slow-jamz'))], [3, 3, 'Correct decade']);
   r = round(real('slow-jamz'));
-  assert.equal(say(r, 'the 30s').decade.guess, 1930);
+  assert.equal(say(r, 'the 30s').decadeTyped, 1930);
+  assert.equal(r.yearUsed, false);
   r = round(real('slow-jamz'));
   const future = say(r, '2031');
   assert.equal(future.futureYear, 2031);
   assert.equal(r.yearUsed, false, 'the year guess is still there');
-  assert.equal(say(r, 'the 2040s').futureYear, 2040);
-  assert.equal(r.decadeUsed, false);
+  assert.ok(say(r, 'the 2040s').decadeTyped);
   assert.equal(say(r, '2003').gained, 8, 'the exact year is 8F in all');
 });
 

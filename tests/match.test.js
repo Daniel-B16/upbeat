@@ -29,7 +29,7 @@ const newRound = (id) => M.startScoring(typeof id === 'string' ? song(id) : id);
 const guess = (round, text) => M.scoreGuess(text, round);
 const cats = (res) => res.found.map((f) => f.slot.cat);
 
-// Play a song perfectly: name every fact, the decade and the year.
+// Play a song perfectly: name every fact and the exact year.
 function perfectAnswers(round) {
   const answers = [];
   for (const slot of round.slots) {
@@ -38,7 +38,7 @@ function perfectAnswers(round) {
     // (the first answer you can type: "×" is Ed Sheeran's album, "Multiply" is how you type it)
     answers.push({ text: slot.answers.find((a) => M.compact(a)) || slot.answers[0], link: slot.cat === 'link' });
   }
-  return [...answers.map((a) => a.text), `the ${Math.floor(round.song.year / 10) * 10}s`, `year ${round.song.year}`];
+  return [...answers.map((a) => a.text), `year ${round.song.year}`];
 }
 
 // ---------- text helpers ----------
@@ -95,8 +95,8 @@ test('landing exactly on a zone\'s entry floor opens that zone; one floor short 
   assert.equal(TIERS[tierForFloor(149)].name, 'Orbital Deck');
 });
 
-test('a perfect song is worth 4 + 6 + 3 + 2 + 8 + 3 + 5 + 12 + 12 = 55', () => {
-  const parts = [FLOORS.artist, FLOORS.title, FLOORS.genre, FLOORS.country, FLOORS.album, FLOORS.decade, FLOORS.yearExact - FLOORS.decade, FLOORS.connection, FLOORS.connection];
+test('a perfect song is worth 4 + 6 + 3 + 2 + 8 + 8 + 12 + 12 = 55', () => {
+  const parts = [FLOORS.artist, FLOORS.title, FLOORS.genre, FLOORS.country, FLOORS.album, FLOORS.yearExact, FLOORS.connection, FLOORS.connection];
   assert.equal(parts.reduce((a, b) => a + b, 0), 55);
 });
 
@@ -181,38 +181,28 @@ test('decades: "the 90s", "1990s", "nineties"', () => {
   assert.equal(M.parseDecade('Nineteen'), null);
 });
 
-test('the year pays its best award once: decade 3, then the exact year 5 more', () => {
+test('one year guess: the exact year is 8, the same decade 3, anything else 0', () => {
   const r = newRound('blinding-lights'); // 2019
-  const decade = guess(r, 'the 2010s');
-  assert.equal(decade.gained, FLOORS.decade);
-  assert.equal(r.yearUsed, false, 'a decade guess leaves the exact-year try');
-  assert.ok(guess(r, '2010s').decadeAlreadyUsed, 'one decade guess per song');
-  const year = guess(r, '2019');
-  assert.equal(year.gained, 5, '5 more for the exact year');
-  assert.equal(year.gained, FLOORS.yearExact - FLOORS.decade);
-  assert.equal(r.yearCredit, FLOORS.yearExact);
-  assert.equal(r.floors, 8, 'decade 3 + 5 = 8 in all');
+  assert.equal(guess(r, '2019').gained, FLOORS.yearExact);
+  assert.ok(guess(r, '2018').yearAlreadyUsed, 'only one year guess');
+  assert.equal(r.floors, 8);
+  for (const [year, floors] of [[2013, 3], [2010, 3], [2018, 3], [2020, 0], [2021, 0], [2009, 0], [1999, 0]]) {
+    const rr = newRound('blinding-lights');
+    assert.equal(guess(rr, String(year)).gained, floors, String(year));
+    assert.ok(rr.yearUsed);
+  }
 });
 
-test('the same best-award rule covers a near-miss year', () => {
-  const r = newRound('blinding-lights'); // 2019
-  assert.equal(guess(r, '2018').gained, 3, 'one year off: 3');
-  assert.equal(guess(r, 'the 2010s').gained, 0, 'the decade adds nothing on top of a near miss');
-  assert.equal(r.floors, 3);
-  const r2 = newRound('blinding-lights');
-  assert.equal(guess(r2, '2010s').gained, 3);
-  assert.equal(guess(r2, '2020').gained, 0, 'a near miss after the decade adds nothing');
-  const r3 = newRound('blinding-lights');
-  assert.equal(guess(r3, '2019').gained, 8);
-  assert.equal(guess(r3, '2010s').gained, 0, 'the decade after the exact year adds nothing');
-  const r4 = newRound('blinding-lights');
-  assert.equal(guess(r4, 'the 2000s').gained, 0, 'a wrong decade');
-  assert.ok(r4.decadeUsed);
-  assert.equal(guess(r4, '2019').gained, 8, 'still leaves the full year');
-  const r5 = newRound('blinding-lights');
-  assert.equal(guess(r5, '2017').gained, 3, 'two years off, but the right decade: 3');
-  const r6 = newRound('blinding-lights');
-  assert.equal(guess(r6, '2021').gained, 1, 'two years off in another decade: 1');
+test('decades can’t be guessed: "the 2010s" asks for a year and doesn’t use the guess', () => {
+  const r = newRound('blinding-lights');
+  for (const text of ['the 2010s', '2010s', "the 10's", 'the 90s', 'nineties']) {
+    const res = guess(r, text);
+    assert.ok(res.decadeTyped, text);
+    assert.equal(res.gained, 0, text);
+  }
+  assert.equal(r.yearUsed, false);
+  assert.equal(r.floors, 0);
+  assert.equal(guess(r, '2015').gained, FLOORS.decade, 'the year guess is still there');
 });
 
 test('connections: the first two pay 12 each, the rest are recognised for 0', () => {
@@ -309,11 +299,11 @@ test('"year 2019" and "yr \'19" are explicit year guesses', () => {
   assert.equal(guess(r, 'year 2019').gained, FLOORS.yearExact);
 });
 
-test('year scoring: exact, off by one, off by two, way off', () => {
+test('year scoring: exact, same decade, across a decade line, way off', () => {
   const s = song('blinding-lights');
   assert.equal(M.yearFloors(2019, s), FLOORS.yearExact);
-  assert.equal(M.yearFloors(2020, s), FLOORS.decade);
-  assert.equal(M.yearFloors(2021, s), FLOORS.yearOff2);
+  assert.equal(M.yearFloors(2011, s), FLOORS.decade);
+  assert.equal(M.yearFloors(2020, s), 0, 'one year off but another decade');
   assert.equal(M.yearFloors(2005, s), 0);
   assert.equal(M.yearFloors(2003, song('toxic')), FLOORS.yearExact, 'altYears count as exact');
 });
