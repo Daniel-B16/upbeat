@@ -2,15 +2,15 @@
 ✓ chromium: both sliders come back after a reload (0.3,0.2)
 ✓ chromium: one-time update: saved 0.8 + effects Off → 0.5,0
 ✓ chromium: the music plays through the Web Audio mix (so the slider works through the gain, iPhone included)
-  chromium: audio context {"state":"running","time":1.59}
-✓ chromium: fade-in rises to full (0.03 0.12 0.20 0.28 0.37 0.45 0.54 0.62 0.71 0.79 0.88 0.96 1.00 1.00)
+  chromium: audio context {"state":"running","time":1.6}
+✓ chromium: fade-in rises to full (0.03 0.12 0.19 0.28 0.37 0.45 0.53 0.62 0.71 0.79 0.88 0.96 1.00 1.00)
 ✓ chromium: the timer is already counting during the fade-in (29)
 ✓ chromium: loudness measured and nudged (-15.3 dB → -0.7 dB)
 ✓ chromium: music at 0 is silent (peak 0.116 → 0)
 ✓ chromium: effects at 0 are silent (0)
 ✓ chromium: effects at 70% are heard (peak 0.076)
-✓ chromium: Close Doors during the fade-in fades down smoothly (0.32 0.29 0.24 0.20 0.16 0.12 0.08 0.03 0.00 0.00)
-  chromium: paused at the recap [true,9471], 0.7 s later true; mixer calls ["startSong@1745","fadeOutSong@6718","startSong@8051","fadeOutSong@8450"]
+✓ chromium: Close Doors during the fade-in fades down smoothly (0.33 0.29 0.24 0.20 0.16 0.12 0.08 0.03 0.00 0.00)
+  chromium: paused at the recap [true,9515], 0.7 s later true; mixer calls ["play()@1646[silent]","ev:play@1675 paused=false","ev:playing@1676 paused=true","pause()@1676[silent]","ev:pause@1676 paused=true","play()@1731","ev:play@1744 paused=false","ev:playing@1765 paused=false","startSong@1765","ev:playing@3759 paused=false","ev:playing@5779 paused=false","fadeOutSong@6760","pause()@7560","ev:pause@7560 paused=true","play()@8086","ev:play@8090 paused=false","ev:playing@8094 paused=false","startSong@8094","fadeOutSong@8492","pause()@9292","ev:pause@9292 paused=true"]
 ✓ chromium: and the music is paused
 ✓ chromium: no Web Audio: the element fades in to the chosen volume (0.5)
 ✓ chromium: no page errors 
@@ -19,50 +19,84 @@ chromium: 14 passed, 0 failed
 ✓ firefox: both sliders come back after a reload (0.3,0.2)
 ✓ firefox: one-time update: saved 0.8 + effects Off → 0.5,0
 ✓ firefox: the music plays through the Web Audio mix (so the slider works through the gain, iPhone included)
-  firefox: audio context {"state":"suspended","time":0}
-✗ firefox: fade-in rises to full (0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.09 0.17 0.27 0.35 0.44 0.52 0.60 0.69 0.77 0.86)
+  firefox: audio context {"state":"running","time":0.47}
+✓ firefox: fade-in rises to full (0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.00 0.05 0.13 0.22 0.30 0.39 0.47 0.57 0.64 0.74 0.82 0.89 0.99 1.00)
 ✓ firefox: the timer is already counting during the fade-in (28)
-✓ firefox: loudness measured and nudged (-16.3 dB → 0.3 dB)
-✓ firefox: music at 0 is silent (peak 0.128 → 0)
+✓ firefox: loudness measured and nudged (-15.3 dB → -0.7 dB)
+✓ firefox: music at 0 is silent (peak 0.114 → 0)
 ✓ firefox: effects at 0 are silent (0)
 ✓ firefox: effects at 70% are heard (peak 0.077)
-✓ firefox: Close Doors during the fade-in fades down smoothly (0.34 0.29 0.25 0.21 0.17 0.12 0.08 0.03 0.00 0.00)
-  firefox: paused at the recap [true,11019], 0.7 s later true; mixer calls ["startSong@1986","fadeOutSong@8193","startSong@9563","fadeOutSong@9976"]
+✓ firefox: Close Doors during the fade-in fades down smoothly (0.35 0.31 0.26 0.22 0.18 0.13 0.09 0.04 0.00 0.00)
+  firefox: paused at the recap [true,10773], 0.7 s later true; mixer calls ["play()@1789[silent]","ev:play@1797 paused=false","play()@1906","ev:play@1928 paused=false","ev:playing@2000 paused=false","startSong@2000","fadeOutSong@7941","pause()@8740","ev:pause@8741 paused=true","play()@9313","ev:play@9314 paused=false","ev:playing@9323 paused=false","startSong@9323","fadeOutSong@9740","pause()@10540","ev:pause@10540 paused=true"]
 ✓ firefox: and the music is paused
 ✓ firefox: no Web Audio: the element fades in to the chosen volume (0.5)
 ✓ firefox: no page errors 
-firefox: 13 passed, 1 failed
+firefox: 14 passed, 0 failed
 ✓ webkit: defaults music 0.5, effects 0.7 (0.5,0.7)
 ✓ webkit: both sliders come back after a reload (0.3,0.2)
 ✓ webkit: one-time update: saved 0.8 + effects Off → 0.5,0
 ✓ webkit: the music plays through the Web Audio mix (so the slider works through the gain, iPhone included)
-  webkit: audio context {"state":"running","time":1.84}
-✓ webkit: fade-in rises to full (0.15 0.25 0.34 0.43 0.51 0.60 0.69 0.78 0.86 0.95 1.00 1.00 1.00 1.00)
+  webkit: audio context {"state":"running","time":1.79}
+✓ webkit: fade-in rises to full (0.02 0.11 0.20 0.28 0.30 0.30 0.30 0.30 0.30 0.30 0.30 0.98 1.00 1.00)
 ✓ webkit: the timer is already counting during the fade-in (29)
-✓ webkit: loudness measured and nudged (-17.5 dB → 1.5 dB)
-✓ webkit: music at 0 is silent (peak 0.145 → 0)
+✓ webkit: loudness measured and nudged (-16.3 dB → 0.3 dB)
+✓ webkit: music at 0 is silent (peak 0.125 → 0)
 ✓ webkit: effects at 0 are silent (0)
 ✓ webkit: effects at 70% are heard (peak 0.076)
-✓ webkit: Close Doors during the fade-in fades down smoothly (0.37 0.32 0.27 0.22 0.17 0.13 0.08 0.03 0.00 0.00)
-  webkit: paused at the recap [false,10459], 0.7 s later false; mixer calls ["startSong@1913","fadeOutSong@7239","startSong@8916","fadeOutSong@9376"]
-✗ webkit: and the music is paused
+✓ webkit: Close Doors during the fade-in fades down smoothly (0.37 0.32 0.27 0.23 0.18 0.13 0.08 0.03 0.00 0.00)
+  webkit: paused at the recap [true,10710], 0.7 s later true; mixer calls ["play()@1819[silent]","ev:play@1907 paused=false","play()@1958","ev:play@1992 paused=false","ev:playing@2073 paused=false","startSong@2073","fadeOutSong@7781","pause()@8591","ev:pause@8592 paused=true","ev:play@8595 paused=false","play()@9179","ev:play@9187 paused=false","ev:playing@9225 paused=false","startSong@9225","fadeOutSong@9667","pause()@10468","ev:pause@10474 paused=true"]
+✓ webkit: and the music is paused
 ✓ webkit: no Web Audio: the element fades in to the chosen volume (0.5000011920928955)
 ✓ webkit: no page errors 
-webkit: 13 passed, 1 failed
+webkit: 14 passed, 0 failed
 ✓ webkit (iPhone 14): defaults music 0.5, effects 0.7 (0.5,0.7)
 ✓ webkit (iPhone 14): both sliders come back after a reload (0.3,0.2)
 ✓ webkit (iPhone 14): one-time update: saved 0.8 + effects Off → 0.5,0
 ✓ webkit (iPhone 14): the music plays through the Web Audio mix (so the slider works through the gain, iPhone included)
-  webkit (iPhone 14): audio context {"state":"running","time":1.82}
-✓ webkit (iPhone 14): fade-in rises to full (0.05 0.14 0.24 0.33 0.42 0.51 0.60 0.69 0.78 0.87 0.96 1.00 1.00 1.00)
+  webkit (iPhone 14): audio context {"state":"running","time":1.73}
+✓ webkit (iPhone 14): fade-in rises to full (0.04 0.13 0.22 0.31 0.40 0.49 0.58 0.67 0.75 0.84 0.92 1.00 1.00 1.00)
 ✓ webkit (iPhone 14): the timer is already counting during the fade-in (29)
-✓ webkit (iPhone 14): loudness measured and nudged (-16.5 dB → 0.5 dB)
-✓ webkit (iPhone 14): music at 0 is silent (peak 0.129 → 0)
+✓ webkit (iPhone 14): loudness measured and nudged (-16.8 dB → 0.8 dB)
+✓ webkit (iPhone 14): music at 0 is silent (peak 0.133 → 0)
 ✓ webkit (iPhone 14): effects at 0 are silent (0)
 ✓ webkit (iPhone 14): effects at 70% are heard (peak 0.075)
-✓ webkit (iPhone 14): Close Doors during the fade-in fades down smoothly (0.39 0.34 0.29 0.24 0.18 0.13 0.08 0.03 0.00 0.00)
-  webkit (iPhone 14): paused at the recap [true,10325], 0.7 s later true; mixer calls ["startSong@2007","fadeOutSong@7283","startSong@8763","fadeOutSong@9243"]
-✓ webkit (iPhone 14): and the music is paused
+✓ webkit (iPhone 14): Close Doors during the fade-in fades down smoothly (0.39 0.34 0.28 0.23 0.18 0.13 0.07 0.02 0.00 0.00)
+  webkit (iPhone 14): paused at the recap [false,10345], 0.7 s later false; mixer calls ["play()@1792[silent]","ev:play@1872 paused=false","play()@1903","ev:play@1919 paused=false","ev:playing@2007 paused=false","startSong@2008","fadeOutSong@7286","pause()@8089","ev:pause@8090 paused=true","play()@8711","ev:play@8724 paused=false","ev:playing@8768 paused=false","startSong@8768","fadeOutSong@9247","pause()@10059","ev:pause@10059 paused=true","ev:play@10122 paused=false"]
+✗ webkit (iPhone 14): and the music is paused
 ✓ webkit (iPhone 14): no Web Audio: the element fades in to the chosen volume (0.5000011920928955)
 ✓ webkit (iPhone 14): no page errors 
-webkit (iPhone 14): 14 passed, 0 failed
+webkit (iPhone 14): 13 passed, 1 failed
+✓ webkit: defaults music 0.5, effects 0.7 (0.5,0.7)
+✓ webkit: both sliders come back after a reload (0.3,0.2)
+✓ webkit: one-time update: saved 0.8 + effects Off → 0.5,0
+✓ webkit: the music plays through the Web Audio mix (so the slider works through the gain, iPhone included)
+  webkit: audio context {"state":"running","time":1.71}
+✓ webkit: fade-in rises to full (0.02 0.10 0.19 0.29 0.38 0.47 0.55 0.64 0.73 0.81 0.90 0.99 1.00 1.00)
+✓ webkit: the timer is already counting during the fade-in (29)
+✓ webkit: loudness measured and nudged (-16.6 dB → 0.6 dB)
+✓ webkit: music at 0 is silent (peak 0.130 → 0)
+✓ webkit: effects at 0 are silent (0)
+✓ webkit: effects at 70% are heard (peak 0.075)
+✓ webkit: Close Doors during the fade-in fades down smoothly (0.39 0.34 0.29 0.23 0.18 0.13 0.08 0.03 0.00 0.00)
+  webkit: paused at the recap [false,10193], 0.7 s later false; mixer calls ["play()@1792[silent]","ev:play@1864 paused=false","play()@1913","ev:play@1927 paused=false","ev:playing@2016 paused=false","startSong@2016","fadeOutSong@7209","pause()@8010","ev:pause@8011 paused=true","play()@8603","ev:play@8609 paused=false","ev:playing@8658 paused=false","startSong@8658","fadeOutSong@9131","pause()@9934","ev:pause@9934 paused=true","ev:play@9936 paused=false"]
+✗ webkit: and the music is paused
+✓ webkit: no Web Audio: the element fades in to the chosen volume (0.5000011920928955)
+✓ webkit: no page errors 
+webkit: 13 passed, 1 failed
+✓ webkit: defaults music 0.5, effects 0.7 (0.5,0.7)
+✓ webkit: both sliders come back after a reload (0.3,0.2)
+✓ webkit: one-time update: saved 0.8 + effects Off → 0.5,0
+✓ webkit: the music plays through the Web Audio mix (so the slider works through the gain, iPhone included)
+  webkit: audio context {"state":"running","time":1.74}
+✓ webkit: fade-in rises to full (0.02 0.11 0.20 0.28 0.37 0.45 0.54 0.63 0.72 0.80 0.89 0.98 1.00 1.00)
+✓ webkit: the timer is already counting during the fade-in (29)
+✓ webkit: loudness measured and nudged (-17.2 dB → 1.2 dB)
+✓ webkit: music at 0 is silent (peak 0.138 → 0)
+✓ webkit: effects at 0 are silent (0)
+✓ webkit: effects at 70% are heard (peak 0.075)
+✓ webkit: Close Doors during the fade-in fades down smoothly (0.35 0.30 0.25 0.21 0.16 0.12 0.07 0.03 0.00 0.00)
+  webkit: paused at the recap [true,10160], 0.7 s later true; mixer calls ["play()@1770[silent]","ev:play@1847 paused=false","play()@1928","ev:play@1951 paused=false","ev:playing@2033 paused=false","startSong@2033","fadeOutSong@7208","pause()@8010","ev:pause@8010 paused=true","ev:play@8011 paused=false","play()@8638","ev:play@8639 paused=false","ev:playing@8677 paused=false","startSong@8677","fadeOutSong@9100","pause()@9908","ev:pause@9908 paused=true"]
+✓ webkit: and the music is paused
+✓ webkit: no Web Audio: the element fades in to the chosen volume (0.5000011920928955)
+✓ webkit: no page errors 
+webkit: 14 passed, 0 failed
