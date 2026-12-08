@@ -219,59 +219,41 @@
 
   // ---------- music ----------
   /*
-   * The music volume. Phones (iPhone Safari above all) ignore an audio
-   * element's own volume, so the music plays through a Web Audio gain node
-   * and the slider sets that. Apple's preview server allows this (it sends
-   * Access-Control-Allow-Origin: *), which is why the element asks for the
-   * preview with crossOrigin = 'anonymous'. Without Web Audio, the element's
-   * volume is the fallback.
+   * The music plays through the game's one mix (js/mixer.js): Phones (iPhone
+   * Safari above all) ignore an audio element's own volume, so the music goes
+   * through Web Audio and the slider sets a gain there. Apple's preview server
+   * allows this (it sends Access-Control-Allow-Origin: *), which is why the
+   * element asks for the preview with crossOrigin = 'anonymous'. Without Web
+   * Audio, the mixer falls back to the element's own volume.
    */
-  const musicOut = { ctx: null, gain: null };
-  const chosenVolume = () => Number($('volume').value);
-  function setMusicLevel(level) {
-    if (musicOut.gain) {
-      musicOut.gain.gain.setValueAtTime(level, musicOut.ctx.currentTime);
-      music.volume = 1;
-    } else {
-      music.volume = level;
-    }
-  }
   // Called from a tap (browsers only start audio then).
   function routeMusic() {
-    const Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!musicOut.ctx && Ctx) {
-      try {
-        // Keep playing with the ringer switch on silent (iPhone, Safari 17+).
-        if (navigator.audioSession) navigator.audioSession.type = 'playback';
-        const ctx = new Ctx();
-        const gain = ctx.createGain();
-        ctx.createMediaElementSource(music).connect(gain);
-        gain.connect(ctx.destination);
-        musicOut.ctx = ctx;
-        musicOut.gain = gain;
-      } catch (err) {
-        musicOut.ctx = null; // fall back to the element's own volume
-      }
-    }
-    if (musicOut.ctx && musicOut.ctx.state === 'suspended') musicOut.ctx.resume().catch(() => {});
-    setMusicLevel(chosenVolume());
+    Mixer.unlock();
+    Mixer.attachMusic(music);
   }
+
+  // Does the game want the preview playing right now? Some browsers (seen in
+  // WebKit, Safari's engine) can start a paused <audio> again on their own a
+  // moment after pause(); when the game doesn't want music, it pauses it again.
+  let musicWanted = false;
+  function startMusic() { musicWanted = true; return music.play(); }
+  function stopMusic() { musicWanted = false; music.pause(); }
 
   function unlockAudio() {
     routeMusic();
     music.src = SILENT_WAV;
-    const attempt = music.play();
-    if (attempt) attempt.then(() => { if (music.src === SILENT_WAV) music.pause(); }).catch(() => {});
+    const attempt = startMusic();
+    if (attempt) attempt.then(() => { if (music.src === SILENT_WAV) stopMusic(); }).catch(() => {});
   }
 
   function playMusic() {
     music.loop = true;
     routeMusic(); // the volume carries from song to song
-    setMusicLevel(chosenVolume());
-    const attempt = music.play();
-    if (!attempt) { beginTimer(); return; }
+    const attempt = startMusic();
+    if (!attempt) { Mixer.startSong(); beginTimer(); return; }
     attempt.then(() => {
       $('tapToPlay').hidden = true;
+      Mixer.startSong();   // fades in from silence and evens out its loudness; the timer starts as before
       beginTimer();
     }).catch((err) => {
       if (err && err.name === 'NotAllowedError') {
@@ -297,18 +279,10 @@
     }
   }
 
+  // A smooth fade, then pause. If the next song starts first, it isn't paused.
   function fadeOutMusic() {
-    const start = chosenVolume();
-    let step = 0;
-    const fade = setInterval(() => {
-      step++;
-      setMusicLevel(Math.max(0, start * (1 - step / 10)));
-      if (step >= 10) {
-        clearInterval(fade);
-        music.pause();
-        setMusicLevel(chosenVolume()); // back to the chosen volume for the next song
-      }
-    }, 80);
+    musicWanted = false;   // it's ending: don't let it restart while it fades
+    Mixer.fadeOutSong(() => stopMusic());
   }
 
   // ---------- starting a ride ----------
@@ -678,7 +652,7 @@
     state.swapping = true;
     state.playing = false;
     clearInterval(state.timer);
-    music.pause();
+    stopMusic();
     $('guessInput').disabled = true;
     $('tapToPlay').hidden = true;
     updateSwapButton();
@@ -692,7 +666,7 @@
       setFeedback('Couldn’t load another song, so this one stays. Keep guessing!', 'bad');
       updateSwapButton();
       if (wasPlaying) {
-        music.play().catch(() => {});
+        startMusic().catch(() => {});
         beginTimer(timeLeft);
       } else {
         playMusic();
@@ -1156,11 +1130,11 @@
     });
   }
 
-  // In the lobby the music volume and sound-effects switch live behind the
+  // In the lobby the music and sound-effects volume sliders live behind the
   // Settings button; during a ride they're back in the footer.
   function moveSoundControls(toSettings) {
     const into = $(toSettings ? 'settingsAudio' : 'footerAudio');
-    if ($('musicCtl').parentNode !== into) into.append($('musicCtl'), $('sfxBtn'));
+    if ($('musicCtl').parentNode !== into) into.append($('musicCtl'), $('sfxCtl'));
   }
 
   // ---------- clicking things in the lobby ----------
@@ -1286,7 +1260,7 @@
     state.inRide = false;
     state.playing = false;
     clearInterval(state.timer);
-    music.pause();
+    stopMusic();
     elevator.setMusic(false);
     if (state.mode === 'daily') {
       const saved = store.get(`daily.${state.dayKey}`, null);
@@ -1318,27 +1292,33 @@
 
   // ---------- settings ----------
   function setupSettings() {
-    const volume = $('volume');
-    volume.value = store.get('volume', 0.8);
-    volume.addEventListener('input', () => {
-      setMusicLevel(Number(volume.value));
-      store.set('volume', Number(volume.value));
-    });
+    upgradeSettings();
+    // Two volume sliders: music and sound effects (0 = off). Both save as you slide.
+    for (const [id, key, fallback, apply] of [
+      ['volume', 'volume', CONFIG.musicVolume, (v) => Mixer.setMusicVolume(v)],
+      ['sfxVolume', 'sfxVolume', CONFIG.effectsVolume, (v) => Mixer.setEffectsVolume(v)],
+    ]) {
+      const slider = $(id);
+      slider.value = store.get(key, fallback);
+      apply(Number(slider.value));
+      slider.addEventListener('input', () => {
+        Sfx.init();
+        apply(Number(slider.value));
+        store.set(key, Number(slider.value));
+      });
+    }
+  }
 
-    const sfxButton = $('sfxBtn');
-    const updateSfx = () => {
-      const muted = Sfx.isMuted();
-      $('sfxState').textContent = muted ? 'Off' : 'On';
-      sfxButton.setAttribute('aria-pressed', String(muted));
-    };
-    Sfx.setMuted(store.get('sfxMuted', false));
-    updateSfx();
-    sfxButton.addEventListener('click', () => {
-      Sfx.init();
-      Sfx.setMuted(!Sfx.isMuted());
-      store.set('sfxMuted', Sfx.isMuted());
-      updateSfx();
-    });
+  // A one-time update to saved sound settings when the mix changed (settings
+  // version 2): players still on the old 80% music default get the new default,
+  // and anyone who had effects switched Off gets the effects slider at 0.
+  // Everything else they chose stays. It runs once: the version is saved.
+  const SETTINGS_VERSION = 2;
+  function upgradeSettings() {
+    if (store.get('settingsVersion', 1) >= SETTINGS_VERSION) return;
+    if (store.get('volume', null) === 0.8) store.set('volume', CONFIG.musicVolume);
+    if (store.get('sfxMuted', false) === true) store.set('sfxVolume', 0);
+    store.set('settingsVersion', SETTINGS_VERSION);
   }
 
   // ---------- sizing the building to fill its box ----------
@@ -1462,6 +1442,7 @@
     // The elevator's speakers send out notes while a song is playing.
     music.addEventListener('playing', () => elevator.setMusic(music.src !== SILENT_WAV && state.inRide));
     music.addEventListener('pause', () => elevator.setMusic(false));
+    music.addEventListener('play', () => { if (!musicWanted) music.pause(); });   // see startMusic()
   }
 
   init();

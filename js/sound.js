@@ -3,11 +3,17 @@
  * No sound files needed: each effect is a few beeps from a "square wave",
  * the same kind of tone old game consoles made, plus a little "noise"
  * (random hiss, shaped by a filter) for whooshes, pops and fizz.
+ *
+ * Every sound goes into the mix's effects channel (js/mixer.js), which has
+ * its own volume slider and shares the master volume and limiter with the
+ * music. The levels below are set so effects sit under the music at the
+ * default volumes; the frequent ones (floor blips, the countdown tick) are
+ * the softest.
  */
 const Sfx = (() => {
   let ctx = null;
-  let muted = false;
   let lastBlip = 0;
+  let blipRun = 0;      // how many blips in a row (a big climb), so they can soften
   let noiseBuffer = null;
   // Sounds can belong to a group (the lobby's sounds do), so a whole group
   // can be stopped at once: leaving the lobby cuts off the piano mid-tune.
@@ -17,10 +23,10 @@ const Sfx = (() => {
   // Browsers only allow sound after the player clicks something,
   // so the game calls init() on the first click or key press.
   function init() {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!ctx && AudioCtx) ctx = new AudioCtx();
-    if (ctx && ctx.state === 'suspended') ctx.resume();
+    ctx = Mixer.unlock();
   }
+  // Silent (and nothing built) when the effects slider is at 0 or there's no Web Audio.
+  const off = () => !ctx || Mixer.effectsVolume() <= 0;
 
   function remember(node) {
     if (!currentGroup) return;
@@ -30,23 +36,30 @@ const Sfx = (() => {
   }
 
   // One note. `to` slides the pitch (a "boop" that bends up or down);
-  // `attack` fades the note in instead of starting it with a click.
-  function tone(freq, start, duration, type = 'square', volume = 0.06, { to, attack = 0 } = {}) {
-    if (!ctx || muted) return;
+  // `attack` fades the note in instead of starting it with a click;
+  // `soften` passes it through a low-pass filter at that frequency, taking
+  // the buzzy edge off a square wave while keeping its chiptune character.
+  function tone(freq, start, duration, type = 'square', volume = 0.06, { to, attack = 0, soften } = {}) {
+    if (off()) return;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     const t0 = ctx.currentTime + start;
     osc.type = type;
     osc.frequency.setValueAtTime(freq, t0);
     if (to) osc.frequency.exponentialRampToValueAtTime(to, t0 + duration);
-    if (attack) {
-      gain.gain.setValueAtTime(0.0001, t0);
-      gain.gain.exponentialRampToValueAtTime(volume, t0 + attack);
-    } else {
-      gain.gain.setValueAtTime(volume, t0);
-    }
+    // Always a tiny ramp in (3 ms at least), so no note starts with a click.
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.exponentialRampToValueAtTime(volume, t0 + Math.max(attack, 0.003));
     gain.gain.exponentialRampToValueAtTime(0.0001, t0 + Math.max(duration, attack + 0.01));
-    osc.connect(gain).connect(ctx.destination);
+    let out = osc;
+    if (soften) {
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = soften;
+      lp.Q.value = 0.5;
+      out = osc.connect(lp);
+    }
+    out.connect(gain).connect(Mixer.effectsInput());
     osc.start(t0);
     osc.stop(t0 + duration + 0.05);
     remember(osc);
@@ -55,7 +68,7 @@ const Sfx = (() => {
   // A burst of hiss through a filter. A low filter gives a rumble or thump,
   // a high one gives fizz; sliding the filter (`to`) makes a whoosh.
   function noise(start, duration, volume, { freq = 1000, to, q = 1, filter = 'bandpass', attack = 0.005 } = {}) {
-    if (!ctx || muted) return;
+    if (off()) return;
     if (!noiseBuffer) {
       noiseBuffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
       const data = noiseBuffer.getChannelData(0);
@@ -74,7 +87,7 @@ const Sfx = (() => {
     gain.gain.setValueAtTime(0.0001, t0);
     gain.gain.exponentialRampToValueAtTime(volume, t0 + attack);
     gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
-    src.connect(shape).connect(gain).connect(ctx.destination);
+    src.connect(shape).connect(gain).connect(Mixer.effectsInput());
     src.start(t0, Math.random() * 0.5);
     src.stop(t0 + duration + 0.05);
     remember(src);
@@ -90,12 +103,12 @@ const Sfx = (() => {
       noise(0, 0.75, 0.05, { freq: 350, to: 1400, q: 0.8, attack: 0.15 });
       tone(70, 0, 0.7, 'triangle', 0.05, { to: 90, attack: 0.1 });
     },
-    // ...and close again, ending in a gentle thud.
+    // ...and close again, ending in a gentle thud (a soft bump, not a slam).
     doorClose() {
       noise(0, 0.7, 0.05, { freq: 1400, to: 350, q: 0.8, attack: 0.1 });
       tone(90, 0, 0.65, 'triangle', 0.05, { to: 70, attack: 0.1 });
-      tone(110, 0.68, 0.18, 'sine', 0.12, { to: 45 });
-      noise(0.68, 0.08, 0.06, { freq: 300, filter: 'lowpass' });
+      tone(110, 0.68, 0.18, 'sine', 0.04, { to: 45, attack: 0.012 });
+      noise(0.68, 0.08, 0.02, { freq: 220, filter: 'lowpass', attack: 0.01 });
     },
 
     // Condemned Lobby: a rat scurries across the floor, squeaking.
@@ -153,8 +166,8 @@ const Sfx = (() => {
 
     // Penthouse Suites: a bottle of champagne pops, fizzes, and two glasses clink.
     champagne() {
-      noise(0.6, 0.05, 0.12, { freq: 2500, filter: 'highpass' });
-      tone(900, 0.6, 0.08, 'sine', 0.08, { to: 250 });
+      noise(0.6, 0.05, 0.05, { freq: 2500, filter: 'highpass' });
+      tone(900, 0.6, 0.08, 'sine', 0.06, { to: 250 });
       noise(0.65, 1.6, 0.025, { freq: 6000, q: 0.7, attack: 0.05 });
       tone(2637, 2.3, 0.9, 'triangle', 0.035);
       tone(3136, 2.32, 0.8, 'sine', 0.025);
@@ -186,18 +199,18 @@ const Sfx = (() => {
 
   return {
     init,
-    setMuted(value) { muted = value; },
-    isMuted() { return muted; },
+    // Effects are off when their volume slider is at 0 (see Mixer.setEffectsVolume).
+    isMuted() { return Mixer.effectsVolume() <= 0; },
 
     // The elevator "ding". It sounds richer in the fancier parts of the building.
     ding(tier = 0) {
       if (tier === 0) {
-        tone(1175, 0, 0.18, 'square', 0.05);
-        tone(988, 0.1, 0.35, 'square', 0.04); // a slightly sour old bell
+        tone(1175, 0, 0.18, 'square', 0.045, { soften: 3000 });
+        tone(988, 0.1, 0.35, 'square', 0.035, { soften: 3000 }); // a slightly sour old bell
         return;
       }
-      tone(1319, 0, 0.25);
-      tone(1047, 0.12, 0.5);
+      tone(1319, 0, 0.25, 'square', 0.05, { soften: 3500 });
+      tone(1047, 0.12, 0.5, 'square', 0.05, { soften: 3500 });
       if (tier >= 3) tone(1568, 0.12, 0.5, 'triangle', 0.04);
       if (tier >= 5) tone(2093, 0.24, 0.6, 'triangle', 0.03);
       if (tier >= 6) { tone(2637, 0.36, 0.9, 'sine', 0.03); tone(3136, 0.5, 1.1, 'sine', 0.02); } // a heavenly shimmer
@@ -225,23 +238,29 @@ const Sfx = (() => {
       if (groups[group]) groups[group].clear();
     },
 
+    // A wrong guess: still a buzz, with the rasp filtered down.
     buzz() {
-      tone(110, 0, 0.3, 'sawtooth', 0.06);
-      tone(117, 0, 0.3, 'square', 0.03);
+      tone(110, 0, 0.3, 'sawtooth', 0.05, { soften: 1400 });
+      tone(117, 0, 0.3, 'square', 0.025, { soften: 1400 });
     },
 
-    tick() { tone(880, 0, 0.05, 'square', 0.035); },
+    // The countdown tick: a filtered square, so it clicks without stabbing.
+    tick() { tone(880, 0, 0.05, 'square', 0.045, { soften: 1800 }); },
 
-    // A tiny blip for each floor the elevator passes.
+    // A tiny blip for each floor the elevator passes: a triangle wave (the soft
+    // chiptune voice). On a big climb they come thick and fast, so each one in a
+    // row is a little quieter than the last, down to half: they can't pile up.
     blip(floor) {
       const now = performance.now();
       if (now - lastBlip < 45) return; // don't machine-gun on big jumps
+      blipRun = now - lastBlip < 250 ? blipRun + 1 : 0;
       lastBlip = now;
-      tone(330 + (floor % 12) * 40, 0, 0.04, 'square', 0.025);
+      const ease = Math.max(0.5, 1 - blipRun * 0.03);
+      tone(330 + (floor % 12) * 40, 0, 0.04, 'triangle', 0.04 * ease);
     },
 
     fanfare() {
-      [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.09, 0.22));
+      [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.09, 0.22, 'square', 0.05, { soften: 4000 }));
       tone(1047, 0.36, 0.5, 'triangle', 0.05);
     },
   };

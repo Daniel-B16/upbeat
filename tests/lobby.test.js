@@ -113,9 +113,12 @@ test('Settings is a dialog holding Change rider, Music volume and Sound effects;
   assert.equal(idOf('settingsClose'), 'Close');
   // the sound controls are one set (moved into Settings in the lobby): long labels for Settings, short ones in a ride
   assert.equal(html.split('id="volume"').length - 1, 1);
-  assert.equal(html.split('id="sfxBtn"').length - 1, 1);
+  assert.equal(html.split('id="sfxVolume"').length - 1, 1);
+  assert.equal(html.split('id="sfxBtn"').length - 1, 0, 'the old On/Off button is gone');
   assert.equal(idOf('musicCtl'), 'Music Music volume');
-  assert.equal(idOf('sfxBtn'), 'SFX Sound effects : On');
+  assert.match(idOf('sfxCtl'), /^Effects Sound effects/);
+  assert.match(html, /id="volume" min="0" max="1" step="0.05" value="0.5"/, 'music slider defaults to 50%');
+  assert.match(html, /id="sfxVolume" min="0" max="1" step="0.05" value="0.7"/, 'effects slider defaults to 70%');
   assert.match(html, /<p class="small muted credit-line">Song previews provided courtesy of iTunes\.<\/p>/);
 });
 

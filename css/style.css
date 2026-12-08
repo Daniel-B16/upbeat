@@ -339,7 +339,7 @@ body[data-tier="0"] .indicator .num { animation: flicker 3s steps(1) infinite; }
 .footer { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: auto; font-size: 9px; }
 .footer-audio { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; }
 .ctl { display: flex; align-items: center; gap: 8px; }
-.ctl input { accent-color: var(--accent); }
+.ctl input { accent-color: var(--accent); width: 110px; }
 .credit-line { margin: 0 0 0 auto; }
 .lbl-long { display: none; }          /* ("Music volume", "Sound effects": only in the Settings panel) */
 .btn-settings { display: none; }       /* the Settings button is only for the lobby */
@@ -687,7 +687,7 @@ body.in-lobby .btn-settings:focus-visible { outline: 4px solid var(--gold-hi); o
 }
 .settings-box .how-head { padding: 4px 10px 4px 18px; }
 .settings-body { padding: 0 18px 4px; }
-.set-row, .settings-audio .ctl, .settings-audio .btn {
+.set-row, .settings-audio .ctl {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -704,20 +704,10 @@ body.in-lobby .btn-settings:focus-visible { outline: 4px solid var(--gold-hi); o
 .settings-audio .lbl-long { display: inline; }
 .settings-audio .lbl-short, .settings-audio .colon { display: none; }
 .settings-audio .ctl { font-size: 12px; text-transform: uppercase; color: var(--lob-cream); }
-.settings-audio .ctl input { flex: 1 1 auto; max-width: 240px; min-height: 44px; accent-color: var(--gold); }
-/* the Sound effects switch is a whole row: label on the left, On/Off on the right */
-.settings-audio .btn {
-  font-size: 12px;
-  text-align: left;
-  color: var(--lob-cream);
-  background: transparent;
-  box-shadow: none;
-  padding: 2px 0;
-}
-.settings-audio .btn #sfxState { margin-left: auto; padding: 8px 16px; color: #1a1006; background: var(--gold); border: 3px solid var(--ink); }
-.settings-audio .btn[aria-pressed="true"] #sfxState { color: var(--lob-cream); background: #3a3126; }
-.settings-audio .btn:last-child { border-bottom: 0; }
-.settings-audio .btn:focus-visible, .settings-box .btn:focus-visible { outline: 4px solid var(--gold-hi); outline-offset: 3px; }
+.settings-audio .ctl { white-space: nowrap; }
+.settings-audio .ctl input { flex: 0 0 140px; width: 140px; min-height: 44px; accent-color: var(--gold); }   /* both sliders the same length, lined up on the right */
+.settings-audio .ctl:last-child { border-bottom: 0; }
+.settings-audio .ctl input:focus-visible, .settings-box .btn:focus-visible { outline: 4px solid var(--gold-hi); outline-offset: 3px; }
 
 /* ---- How to Play ---- */
 .how-box {

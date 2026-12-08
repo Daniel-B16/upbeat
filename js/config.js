@@ -7,6 +7,8 @@
 
 const CONFIG = {
   rounds: 5,          // songs per ride
+  musicVolume: 0.5,   // default music volume (the slider, 0–1)
+  effectsVolume: 0.7, // default sound-effects volume (0 = off); the mix itself is in mixer.js
   readPause: 700,   // ms to read "Time's up!" (or cleared, or perfect) before the doors close; Close Doors closes at once
   shutPause: 500,   // ms the shut doors wait before the recap when a song banked nothing
   roundSeconds: 30,   // timer per song (iTunes previews are about 30 seconds long)

@@ -53,7 +53,7 @@ Click the **UPBEAT** logo any time to return to the lobby (mid-ride, it asks fir
 
 ## Your lobby
 
-The title screen is a hotel lobby. A compact lit **UPBEAT** sign, framed in gold and centred above the elevator, is the first thing you see. Straight under it, over the scene, is one line: "Listen to five songs. Type what you know to climb higher." The elevator stands open below with your rider and the zone's plaque and floor display. On the carpet in front of it are the controls, with no panel behind them: one big gold **Play Daily Ride #N** button, and under it two quieter buttons, **Unlimited Ride** and **How to Play**. A strip of clear floor (about one button height on a desktop, less on a short screen) separates the elevator from the Play button, and the carpet darkens behind the buttons so they read in every zone. Once you've finished today's daily, the big button becomes **View today's result** and opens your saved result. **How to Play** opens three short paragraphs and a **Got it** button that fit a phone screen without scrolling. Under them, **Floor rewards** starts collapsed; opening it shows the floor table, the zones and how to upgrade your lobby, all built from `config.js` so they always match the game. There is no stats line on the lobby: your streak is on the Daily result screen and your best Unlimited ride is on the Unlimited result screen. One small **Settings** button in the footer opens a panel with **Change rider**, **Music volume** and **Sound effects** (all remembered), so the rider and the elevator stay in view with no sign floating beside them. Settings and How to Play both close back to the same lobby (Close or Got it, Esc or a click outside) without starting a ride. The iTunes credit stays in the footer, next to Settings. During a ride the same music and sound-effects controls sit in the footer instead. The lobby fits one screen with no scrolling from a desktop down to a small phone: the lobby shrinks its pixels to give the elevator room, and drops the zone's plaque only when the room is really tight (`chooseLobbyFit` in `js/lobby.js`).
+The title screen is a hotel lobby. A compact lit **UPBEAT** sign, framed in gold and centred above the elevator, is the first thing you see. Straight under it, over the scene, is one line: "Listen to five songs. Type what you know to climb higher." The elevator stands open below with your rider and the zone's plaque and floor display. On the carpet in front of it are the controls, with no panel behind them: one big gold **Play Daily Ride #N** button, and under it two quieter buttons, **Unlimited Ride** and **How to Play**. A strip of clear floor (about one button height on a desktop, less on a short screen) separates the elevator from the Play button, and the carpet darkens behind the buttons so they read in every zone. Once you've finished today's daily, the big button becomes **View today's result** and opens your saved result. **How to Play** opens three short paragraphs and a **Got it** button that fit a phone screen without scrolling. Under them, **Floor rewards** starts collapsed; opening it shows the floor table, the zones and how to upgrade your lobby, all built from `config.js` so they always match the game. There is no stats line on the lobby: your streak is on the Daily result screen and your best Unlimited ride is on the Unlimited result screen. One small **Settings** button in the footer opens a panel with **Change rider** and two volume sliders, **Music volume** (default 50%) and **Sound effects** (default 70%; all the way left turns effects off), all remembered, so the rider and the elevator stay in view with no sign floating beside them. Settings and How to Play both close back to the same lobby (Close or Got it, Esc or a click outside) without starting a ride. The iTunes credit stays in the footer, next to Settings. During a ride the same two sliders sit in the footer instead. The lobby fits one screen with no scrolling from a desktop down to a small phone: the lobby shrinks its pixels to give the elevator room, and drops the zone's plaque only when the room is really tight (`chooseLobbyFit` in `js/lobby.js`).
 
 The lobby has seven looks, one for each zone of the building, from a condemned lobby with a rusty cage elevator, through an orbital space station, up to the Spirit Realm. Which one you get depends on how high your most recent daily ride climbed, so a great daily earns you a renovation.
 
@@ -81,7 +81,8 @@ Plain HTML, CSS and JavaScript. No frameworks and no build step, so every line y
 | `js/daily.js` | Picks the same five songs for everyone each day (and today's placeholder average), with no server |
 | `js/match.js` | Decides if a guess is right (typos, "the", accents, years, lists of names) |
 | `js/itunes.js` | Finds each song's 30-second preview with Apple's free iTunes Search API |
-| `js/sound.js` | Chiptune sound effects made in code, with no audio files (dings, doors, the lobby piano…) |
+| `js/mixer.js` | The one sound mix: music and effects channels, master volume and a gentle limiter; each song fades in, and its loudness is measured and evened out (see **Sound** below) |
+| `js/sound.js` | Chiptune sound effects made in code, with no audio files (dings, doors, the lobby piano…); they play through the mix's effects channel |
 | `js/elevator.js` | Draws the building and the elevator on a tiny 144×192 canvas |
 | `js/avatar.js` | Your rider (male or female, in the shared Record Shop Regular outfit): steps out of the lobby elevator and leans on the wall, then vibes in the car while a song plays |
 | `js/lobby.js` | Draws the hotel lobby behind the title screen, in seven styles, with the arriving elevator and each lobby's surprise; also works out how big to draw it for the room the page leaves |
@@ -92,6 +93,7 @@ Plain HTML, CSS and JavaScript. No frameworks and no build step, so every line y
 | `tests/bonus.test.js` | Automatic checks for the album tracks, band members and samples, the stricter autocorrect and the bonus data |
 | `tests/daily.test.js` | Automatic checks for the daily song picker |
 | `tests/avatar.test.js` | Automatic checks that your rider fits in the car and stands on the floor |
+| `tests/mixer.test.js` | Automatic checks of the loudness nudge limits and the no-Web-Audio fallback (fades on the element's volume) |
 | `tests/elevator.test.js` | Automatic checks that the ride elevator's doors close and open where the car stands, stay shut while held, and still close for a ride up |
 | `tests/fire.test.js` | Automatic checks that the streak flame climbs the zones and grows |
 | `tests/lobby.test.js` | Automatic checks for how the lobby is sized to the screen and that the opening copy, the Settings dialog and the controls are in place |
@@ -104,6 +106,22 @@ Plain HTML, CSS and JavaScript. No frameworks and no build step, so every line y
 3. Each time you press Enter → `onGuess()` → `scoreGuess()` in `match.js` decides what you found and what it's worth (the year's best award, the two paid connections). Titles and albums are checked before years, so "1999" can score a song called 1999 without using up your year guess.
 4. Right answers call `award()`, which banks the floors (you'll see the total next to the song number). While the song plays, the elevator waits with its doors open and its speakers sending out music notes.
 5. Time runs out, you press Close Doors, or you find everything → `endRound()`: the doors close (`elevator.closeDoors()`, with the door sound), at once for Close Doors and after a short pause (`CONFIG.readPause`) otherwise, so "Time's up!" can be read. Close Doors is then disabled for that song. Once they're shut, `rideUp()`: with floors banked, the elevator `goTo()`s the new floor and the doors open on arrival; with nothing banked, it stays put with the doors shut and the recap follows after `CONFIG.shutPause`. The next song opens the doors (`elevator.openDoors()`) as its music starts. As it passes each floor, `onFloorPass()` checks whether you've reached a new zone and re-themes the page. Then `showSummary()`.
+
+### Sound
+
+Music and sound effects share one Web Audio mix (`js/mixer.js`):
+
+```
+<audio> preview → analyser → level → fade → music volume ─┐
+sound effects ───────────────────────────→ effects volume ─┴→ master → limiter → speakers
+```
+
+- **Two sliders.** Music (default 50%) and Sound effects (default 70%; 0 is off). Both save. A one-time update (settings version 2) moved players still on the old 80% music default to 50% and turned the old effects Off switch into the slider at 0; anything else they'd chosen stayed.
+- **Fades.** Each song fades in from silence over 1.2 s (the timer starts as before) and fades out over 0.8 s with smooth gain ramps.
+- **Evening out loudness.** iTunes previews are mastered at very different levels (about 9 dB apart). The analyser measures each preview's average level in its first 1.5 s and nudges it toward −16 dB, by no more than −6 dB down or +3 dB up, glided in so it can't be heard; it resets for each song. The analyser sits before every gain, so it hears the preview as mastered: `Mixer.musicAnalyser()` is there for anything else that wants to follow the music (say, a building that reacts to the beat).
+- **Limiter.** A gentle DynamicsCompressor on the master catches peaks, so music and effects can't stack up into something harsh.
+- **Effects levels** are set to sit under the music at the default volumes. The frequent ones are the softest: floor blips are triangle waves that get quieter over a long climb (down to half), and the countdown tick is a filtered square wave.
+- **Without Web Audio** (or if a preview can't be routed), the `<audio>` element's own volume is used, with the same fades in small steps. iPhones ignore that volume, which is why the mix normally goes through Web Audio (Apple's preview server allows it with CORS).
 
 ## Good first changes to try
 
@@ -124,6 +142,7 @@ node tests/avatar.test.js
 node tests/lobby.test.js
 node tests/fire.test.js
 node tests/elevator.test.js
+node tests/mixer.test.js
 ```
 
 They check the guess logic, that no song's answers accidentally match each other (for example, a nickname that's also an album title), and that the daily picker gives everyone the same songs without repeats.

@@ -149,8 +149,8 @@
     <footer class="footer">
       <!-- In a ride these stay here; in the lobby game.js moves them into the Settings panel -->
       <div class="footer-audio" id="footerAudio">
-        <label class="ctl" id="musicCtl"><span class="lbl-short">Music</span><span class="lbl-long">Music volume</span> <input type="range" id="volume" min="0" max="1" step="0.05" value="0.8"></label>
-        <button class="btn btn-small btn-ghost" id="sfxBtn" type="button" aria-pressed="false"><span class="lbl-short">SFX</span><span class="lbl-long">Sound effects</span><span class="colon">: </span><span id="sfxState">On</span></button>
+        <label class="ctl" id="musicCtl"><span class="lbl-short">Music</span><span class="lbl-long">Music volume</span> <input type="range" id="volume" min="0" max="1" step="0.05" value="0.5"></label>
+        <label class="ctl" id="sfxCtl"><span class="lbl-short">Effects</span><span class="lbl-long">Sound effects</span> <input type="range" id="sfxVolume" min="0" max="1" step="0.05" value="0.7" aria-describedby="sfxHint"><span class="sr-only" id="sfxHint">All the way left turns sound effects off.</span></label>
       </div>
       <button class="btn btn-small btn-settings" id="settingsBtn" type="button" aria-haspopup="dialog">Settings</button>
       <p class="small muted credit-line">Song previews provided courtesy of iTunes.</p>
@@ -222,6 +222,7 @@
   <script src="js/daily.js"></script>
   <script src="js/match.js"></script>
   <script src="js/itunes.js"></script>
+  <script src="js/mixer.js"></script>
   <script src="js/sound.js"></script>
   <script src="js/avatar.js"></script>
   <script src="js/elevator.js"></script>
