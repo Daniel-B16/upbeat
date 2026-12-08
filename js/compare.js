@@ -19,9 +19,12 @@
  */
 function createCompare(canvas) {
   const ctx = canvas.getContext('2d');
-  const W = canvas.width;   // 200
-  const H = canvas.height;  // 150
-  const MID = W / 2;
+  // The canvas can be any size (game.js fits it to the scene box and calls
+  // resize()). Everything is laid out from W and H, so a wider canvas shows
+  // more sky and more buildings instead of stretching them.
+  let W = canvas.width;
+  let H = canvas.height;
+  let MID = W / 2;
   const ZOOMED_IN = 32;     // pixels per floor at the start
   const TOP = 24;           // room kept above the higher car for it and its tag
   const BOTTOM = 10;        // room kept below the lower car
@@ -40,29 +43,52 @@ function createCompare(canvas) {
     [42, 22, 80],    // 6 Spirit Realm: violet
   ];
 
-  // ---------- scenery, generated once (positions in floors and "world" pixels) ----------
-  const rand = seededRandom(2026);
-  const neighbours = []; // office blocks and skyscrapers beside the tower
-  for (const side of [-1, 1]) {
-    let offset = 5;
-    while (offset < 170) {
-      const width = 14 + Math.floor(rand() * 16);
-      const height = offset < 45 ? Math.round(28 + rand() * 30) : Math.round(6 + rand() * 30); // in floors
-      const colors = ['#3c4a5c', '#465265', '#343f4e', '#525d6d', '#5b5048'];
-      neighbours.push({ side, offset, width, height, color: colors[Math.floor(rand() * colors.length)], seed: Math.floor(rand() * 1e6) });
-      offset += width + 3 + Math.floor(rand() * 6);
-    }
-  }
+  // ---------- scenery (positions in floors, "world" pixels or fractions of the width) ----------
+  // layout() makes it all from one seed for the current canvas size, and runs
+  // again whenever the canvas is resized. Stars and clouds keep their positions
+  // as fractions of the width, so they always reach both edges.
   const Z = (zone) => TIERS[zone].from;   // the scenery follows the zones' floors (config.js)
-  const clouds = Array.from({ length: 30 }, () => ({
-    floor: Z(3) + 1 + rand() * (Z(4) - Z(3) - 2), x: rand() * 2 - 1, size: 7 + rand() * 12, speed: 0.4 + rand(),
-  }));
-  const stars = Array.from({ length: 220 }, () => {
-    const z = rand();
-    const floor = z < 0.15 ? Z(4) + 6 + rand() * (Z(5) - Z(4) - 6) : z < 0.7 ? Z(5) + rand() * (Z(6) - Z(5)) : Z(6) + rand() * 160;
-    return { floor, x: rand() * W, phase: rand() * 6 };
-  });
-  const auroras = [[Z(6) + 12, '#3fcf9f', 0.7], [Z(6) + 28, '#7affd4', -0.5], [Z(6) + 48, '#e07ac8', 0.4], [Z(6) + 75, '#3fcf9f', -0.6]];
+  const CLOUD_FAR_MARGIN = 26;   // how far past each edge a cloud goes before it wraps round
+  const CLOUD_NEAR_MARGIN = 44;
+  let neighbours = []; // office blocks and skyscrapers beside the tower
+  let farClouds = [];  // small, pale and slow, behind the tower
+  let nearClouds = []; // bigger and faster, drifting in front of the tower
+  let stars = [];
+  let islands = [];
+  let auroras = [];
+  function layout() {
+    const rand = seededRandom(2026);
+    const wide = Math.max(0.8, W / 200);   // 1 at the original 200 pixels wide
+    neighbours = [];
+    for (const side of [-1, 1]) {
+      let offset = 5;
+      // keep going until the zoomed-out view (half size) is filled out to the edge
+      while (offset < W + 60) {
+        const width = 14 + Math.floor(rand() * 16);
+        const height = offset < 45 ? Math.round(28 + rand() * 30) : Math.round(6 + rand() * 30); // in floors
+        const colors = ['#3c4a5c', '#465265', '#343f4e', '#525d6d', '#5b5048'];
+        neighbours.push({ side, offset, width, height, color: colors[Math.floor(rand() * colors.length)], seed: Math.floor(rand() * 1e6) });
+        offset += width + 3 + Math.floor(rand() * 6);
+      }
+    }
+    const cloudFloor = () => Z(3) + 1 + rand() * (Z(4) - Z(3) - 2); // always in the Sky Tower's sky
+    farClouds = Array.from({ length: Math.round(26 * wide) }, () => ({
+      floor: cloudFloor(), x: rand(), size: 5 + rand() * 8, speed: 0.25 + rand() * 0.5,
+    }));
+    nearClouds = Array.from({ length: Math.max(6, Math.round(12 * wide)) }, () => ({
+      floor: cloudFloor(), x: rand(), size: 15 + rand() * 9, speed: 1.3 + rand() * 0.9,
+    }));
+    stars = Array.from({ length: Math.round(220 * W / 200) }, () => {
+      const z = rand();
+      const floor = z < 0.15 ? Z(4) + 6 + rand() * (Z(5) - Z(4) - 6) : z < 0.7 ? Z(5) + rand() * (Z(6) - Z(5)) : Z(6) + rand() * 160;
+      return { floor, x: rand(), phase: rand() * 6 };
+    });
+    auroras = [[Z(6) + 12, '#3fcf9f', 0.7], [Z(6) + 28, '#7affd4', -0.5], [Z(6) + 48, '#e07ac8', 0.4], [Z(6) + 75, '#3fcf9f', -0.6]];
+    const count = clamp(Math.round(W / 70), 3, 6); // a few more floating islands on a wide canvas
+    islands = Array.from({ length: count }, (_, k) => ({
+      floor: Z(6) + 18 + k * (50 / (count - 1)), side: k % 2 ? 1 : -1, out: 0.62 + rand() * 0.3,
+    }));
+  }
 
   // ---------- helpers ----------
   function rect(x, y, w, h, color) {
@@ -95,6 +121,28 @@ function createCompare(canvas) {
   const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
   const rgb = (c) => `rgb(${c[0]},${c[1]},${c[2]})`;
 
+  // ---------- clouds ----------
+  // A cloud's place across the picture never depends on the zoom: it drifts
+  // sideways over the full width plus a margin on each side, wraps off one
+  // edge and comes back in at the other. Zooming out only makes it smaller.
+  const CLOUD_FAR = ['#f2f9fe', '#e6f1fa', '#d6e7f4'];   // palest: top, right puff, underside
+  const CLOUD_NEAR = ['#ffffff', '#f0f8ff', '#dfeef8'];
+  function drawClouds(list, cam, time, yOf, visible, margin, alpha, colors) {
+    const span = W + margin * 2;
+    ctx.globalAlpha = alpha;
+    for (const c of list) {
+      const y = yOf(c.floor);
+      if (!visible(y)) continue;
+      const x = ((c.x * span + time * c.speed * 4) % span) - margin;
+      const s = Math.max(3, Math.round(c.size * Math.max(0.6, cam.spread) / 2));
+      disc(x, y, s, colors[0]);
+      disc(x - s, y + 1, Math.max(2, s - 2), colors[0]);
+      disc(x + s, y + 1, Math.max(2, s - 1), colors[1]);
+      rect(x - s * 2, y + s - 1, s * 4, 2, colors[2]);
+    }
+    ctx.globalAlpha = 1;
+  }
+
   // ---------- one frame ----------
   // cam = { center, floorH, spread }; avg/you = floor each car is at; time in seconds
   function draw(cam, avg, you, showGap, time) {
@@ -120,28 +168,34 @@ function createCompare(canvas) {
       if (!visible(y, 0)) continue;
       const on = Math.sin(time * 2.5 + s.phase) > -0.3;
       const dim = s.floor < Z(5);
-      if (on) rect(s.x, y, 1, 1, dim ? '#9fb0e0' : s.floor >= Z(6) ? '#e8d8ff' : '#ffffff');
+      if (on) rect(Math.floor(s.x * W), y, 1, 1, dim ? '#9fb0e0' : s.floor >= Z(6) ? '#e8d8ff' : '#ffffff');
     }
 
     // 3. The sun among the skyscraper tops, the moon above the clouds
+    // They sit a set share of the way to the edge, wherever the camera is,
+    // but never on the tower itself.
+    const half = W / 2;
+    const outside = (share, clear) => Math.max(share * half, towerHalf + clear);
+    const sunX = MID + outside(0.78, 14);
     const sunY = yOf((Z(2) + Z(3)) / 2);
     if (visible(sunY)) {
-      disc(MID + 78 * spread, sunY, 8, '#ffe9a0');
-      disc(MID + 78 * spread, sunY, 6, '#fff6c8');
+      disc(sunX, sunY, 8, '#ffe9a0');
+      disc(sunX, sunY, 6, '#fff6c8');
     }
+    const moonX = MID - outside(0.76, 12);
     const moonY = yOf(Z(4) + 0.55 * (Z(5) - Z(4)));
     if (visible(moonY)) {
-      disc(MID - 76 * spread, moonY, 6, '#f4f0d8');
-      rect(MID - 78 * spread, moonY - 2, 2, 2, '#d8d2b8');
-      rect(MID - 74 * spread, moonY + 1, 2, 1, '#d8d2b8');
+      disc(moonX, moonY, 6, '#f4f0d8');
+      rect(moonX - 2, moonY - 2, 2, 2, '#d8d2b8');
+      rect(moonX + 2, moonY + 1, 2, 1, '#d8d2b8');
     }
 
     // 4. Earth's curved horizon where space begins
     const earthY = yOf(Z(5));
     if (visible(earthY, 40)) {
       for (let x = 0; x < W; x++) {
-        const dx = (x - MID) / W;
-        const yArc = earthY + 3 + dx * dx * 50;
+        const dx = x - MID;
+        const yArc = earthY + 3 + dx * dx / 800; // the same curve whatever the width
         rect(x, yArc, 1, 2, '#5fb0ff');
         rect(x, yArc - 1, 1, 1, '#c8ecff');
       }
@@ -155,28 +209,20 @@ function createCompare(canvas) {
       for (let x = 0; x < W; x++) rect(x, base + 4 * Math.sin(x * 0.05 + time * speed) + 2 * Math.sin(x * 0.13 - time), 1, 2, color);
     }
     ctx.globalAlpha = 1;
-    for (const [floor, side] of [[Z(6) + 18, -1], [Z(6) + 42, 1], [Z(6) + 68, -1]]) {
+    for (const { floor, side, out } of islands) {
       const y = yOf(floor) + Math.round(Math.sin(time + floor));
       if (!visible(y)) continue;
-      const x = MID + side * 80 * spread;
+      const x = MID + side * outside(out, 16);
       rect(x - 8, y, 16, 3, '#7ad08a');
       rect(x - 6, y + 3, 12, 2, '#6a4a7a');
       rect(x - 3, y + 5, 6, 2, '#4a3460');
       disc(x + 2, y - 4, 2, '#ff9ad8');
     }
 
-    // 6. Clouds drifting past the Sky Tower, then the sea of clouds below the penthouses
-    for (const c of clouds) {
-      const y = yOf(c.floor);
-      if (!visible(y)) continue;
-      const drift = ((time * c.speed * 4 + (c.x + 1) * 120) % 260) - 130;
-      const x = MID + drift * spread;
-      const s = Math.max(3, Math.round(c.size * Math.max(0.6, spread) / 2));
-      disc(x, y, s, '#ffffff');
-      disc(x - s, y + 1, Math.max(2, s - 2), '#ffffff');
-      disc(x + s, y + 1, Math.max(2, s - 1), '#f0f8ff');
-      rect(x - s * 2, y + s - 1, s * 4, 2, '#dfeef8');
-    }
+    // 6. Clouds drifting past the Sky Tower: the far layer, behind the tower
+    //    (the near layer is drawn in front of it, further down)
+    drawClouds(farClouds, cam, time, yOf, visible, CLOUD_FAR_MARGIN, 0.7, CLOUD_FAR);
+    // ...and the sea of clouds below the penthouses
     const seaY = yOf(Z(4));
     if (visible(seaY, 30)) {
       for (let x = -6; x < W + 6; x += 9) {
@@ -251,6 +297,10 @@ function createCompare(canvas) {
       rect(sx - shaftW / 2 + 1, 0, 1, towerBottom, '#2a2a3a');
       rect(sx + shaftW / 2 - 2, 0, 1, towerBottom, '#2a2a3a');
     }
+
+    // 10b. The near clouds, in front of the tower and its shafts but behind the
+    //      gap line, the cars and their tags, so those are never hidden
+    drawClouds(nearClouds, cam, time, yOf, visible, CLOUD_NEAR_MARGIN, 0.92, CLOUD_NEAR);
 
     // 11. How far apart the two cars are: a dotted line between the shafts
     if (showGap && Math.abs(you - avg) >= 0.5) {
@@ -355,8 +405,23 @@ function createCompare(canvas) {
     requestAnimationFrame(frame);
   }
 
+  // Change the canvas size (in game pixels) and lay the scenery out again.
+  // Safe in the middle of an animation: the next frame draws at the new size.
+  function resize(width, height) {
+    if (width === canvas.width && height === canvas.height) return;
+    canvas.width = width;   // (this clears the canvas; the running loop repaints next frame)
+    canvas.height = height;
+    W = width;
+    H = height;
+    MID = W / 2;
+    layout();
+  }
+
+  layout();
   return {
     play,
+    resize,
+    drawFrame: draw, // one still frame from a camera { center, floorH, spread } (used by the tests)
     stop() { runId++; },
   };
 }

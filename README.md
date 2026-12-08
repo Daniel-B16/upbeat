@@ -49,7 +49,7 @@ Misses cost nothing: keep guessing until the time runs out, or press **Close Doo
 - **Daily ride**: the same five songs for everyone, one try per day (leaving halfway still counts). It builds a streak, shown on the result screen with a flickering 8-bit flame that grows and takes a higher zone's colours as the streak gets longer (1 day Condemned Lobby, 2 Walk-up Offices, 3 Grand Hotel, 5 Sky Tower, 7 Penthouse Suites, 14 Orbital Deck, 30 Spirit Realm; `js/streak-fire.js`). It has its own share text, so friends can compare floors. A new ride unlocks at midnight in your own time zone.
 - **Unlimited ride**: five random songs, as many times as you like. It never uses today's daily songs, so it can't spoil them.
 
-After a daily ride, two elevators side by side show how you did against **today's average rider**: both start on the ground floor and race up, the camera zooming out as the gap opens, past scenery that changes with altitude (city, clouds, space…). *(For now the average is a placeholder: a made-up floor between 30 and 60, the same for everyone each day, until Upbeat collects real scores. See `Daily.averageFloor` in `js/daily.js`.)*
+After a daily ride, two elevators side by side show how you did against **today's average rider**: both start on the ground floor and race up, the camera zooming out as the gap opens, past scenery that changes with altitude (city, clouds, space…). The picture takes the building's place in the big scene area while that screen is up (the headline and the Skip / See your results button stay in the panel; on phones the scene box gets taller meanwhile). Like the building, it is drawn in whole-number pixel scales and fills its box, and it is laid out for whatever size that box is, so a wider window shows more sky and more buildings, not a stretched picture. Clouds drift across the full width at every zoom (zooming only makes them smaller): a pale, slow far layer behind the tower and a bigger, faster near layer in front of it, always behind the cars and their tags. *(For now the average is a placeholder: a made-up floor between 30 and 60, the same for everyone each day, until Upbeat collects real scores. See `Daily.averageFloor` in `js/daily.js`.)*
 
 Click the **UPBEAT** logo any time to return to the lobby (mid-ride, it asks first). In the lobby, the big sign opens and closes the elevator doors.
 
@@ -89,7 +89,7 @@ Plain HTML, CSS and JavaScript. No frameworks and no build step, so every line y
 | `js/elevator.js` | Draws the building and the elevator on a tiny 144×192 canvas |
 | `js/avatar.js` | Your rider (male or female, in the shared Record Shop Regular outfit): steps out of the lobby elevator and leans on the wall, then vibes in the car while a song plays |
 | `js/lobby.js` | Draws the hotel lobby behind the title screen, in seven styles, with the arriving elevator and each lobby's surprise; also works out how big to draw it for the room the page leaves |
-| `js/compare.js` | The two-elevator "you vs. today's average" animation after a daily ride |
+| `js/compare.js` | The two-elevator "you vs. today's average" animation after a daily ride (any canvas size; `resize()` lays the scenery out again) |
 | `js/streak-fire.js` | The Daily streak's animated flame, sized and coloured by streak length |
 | `js/game.js` | Runs the game: rounds, the timer, your discoveries, the recap board, and the screens |
 | `tests/match.test.js` | Automatic checks for the guess logic and the song data |

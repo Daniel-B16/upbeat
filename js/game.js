@@ -113,6 +113,11 @@
     if (name === 'title') enterLobby();
     else leaveLobby();
     if (name !== 'compare') compare.stop();
+    // While the comparison is up, its picture takes the building's place (see style.css)
+    const was = document.body.classList.contains('in-compare');
+    document.body.classList.toggle('in-compare', name === 'compare');
+    if (name === 'compare') sizeCompare();
+    else if (was) sizeScene(); // the box may have been taller; refit the building to it
   }
 
   function setFeedback(message, tone) {
@@ -1339,6 +1344,25 @@
     canvas.style.height = `${height * scale}px`;
   }
 
+  // The comparison fills the same box the building does, with the same whole-number
+  // pixel scale. Its canvas has a 4px border, so the picture inside is a whole
+  // number of pixels too (no blurry in-between sizes).
+  function sizeCompare() {
+    if (!document.body.classList.contains('in-compare')) return;
+    const box = $('sceneBox').getBoundingClientRect();
+    if (!box.width || !box.height) return;
+    const BORDER = 8;
+    // About 150 game pixels tall, like the building, but never so big that fewer
+    // than 120 game pixels fit across (the tower needs the room).
+    const scale = Math.max(1, Math.min(Math.floor(box.height / 150), Math.floor((box.width - BORDER) / 120)));
+    const width = Math.max(100, Math.floor((box.width - BORDER) / scale));
+    const height = Math.max(100, Math.floor((box.height - BORDER) / scale));
+    compare.resize(width, height);
+    const canvas = $('compareCanvas');
+    canvas.style.width = `${width * scale}px`;   // (content-box: the border is added around this)
+    canvas.style.height = `${height * scale}px`;
+  }
+
   // ---------- the logo's triangle ----------
   // The triangle replaces the "A" in UPBEAT. To match the letters exactly in
   // whatever font and size is showing, measure a real "A" and copy its size,
@@ -1401,10 +1425,10 @@
     let resizeTimer = null;
     window.addEventListener('resize', () => {
       clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(() => { sizeScene(); layoutLobby(); }, 120);
+      resizeTimer = setTimeout(() => { sizeScene(); sizeCompare(); layoutLobby(); }, 120);
     });
     if (document.fonts && document.fonts.ready) {
-      document.fonts.ready.then(() => { alignLogoArrow(); sizeScene(); layoutLobby(); });
+      document.fonts.ready.then(() => { alignLogoArrow(); sizeScene(); sizeCompare(); layoutLobby(); });
     }
     alignLogoArrow();
     window.addEventListener('resize', alignLogoArrow);

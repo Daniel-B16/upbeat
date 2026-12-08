@@ -39,6 +39,9 @@
       <section class="scene-wrap" aria-label="The elevator">
         <div class="scene-box" id="sceneBox">
           <canvas id="scene" width="144" height="192"></canvas>
+          <!-- The "you vs. average" picture (js/compare.js) stands in the building's place while that screen is up -->
+          <canvas class="compare-canvas" id="compareCanvas" width="200" height="150"
+                  aria-label="Two elevators: today's average rider and you"></canvas>
           <div class="scene-fx" id="sceneFx" aria-hidden="true"></div>
         </div>
         <div class="tier-name" id="tierName">Condemned Lobby</div>
@@ -120,8 +123,6 @@
         <div class="screen" id="screen-compare" hidden>
           <p class="compare-title" id="compareTitle" role="status" aria-live="polite"></p>
           <p class="small muted" id="compareSub"></p>
-          <canvas class="compare-canvas" id="compareCanvas" width="200" height="150"
-                  aria-label="Two elevators: today's average rider and you"></canvas>
           <button class="btn btn-big" id="compareNext" type="button">See your results ▶</button>
         </div>
 
