@@ -10,7 +10,7 @@ const KB = require('./kbsim.js');
 const ROOT = require('path').resolve(process.argv[2] || '/home/claude/upbeat');
 const ENGINE = process.argv[3] || 'chromium';
 const OUT = process.argv[4] || '/home/claude/qa/lobby2/kb';
-const local = ENGINE === 'chromium' && require('fs').existsSync('/usr/bin/google-chrome');
+const local = ENGINE === 'chromium' && !process.env.CI && require('fs').existsSync('/usr/bin/google-chrome');
 
 const EXTRA = ({ vibrate, share, blockPlay }) => `(() => {
   window.__vib = []; window.__shares = [];
@@ -123,10 +123,12 @@ const nowPlaying = (p) => p.evaluate(() => {
         assert.ok(facts >= 1 && vib.length === facts && vib.every((ms) => ms === 15), `vibrations ${JSON.stringify(vib)} for ${facts} facts`);
         ok(`${device}: a 15 ms vibration for each of the ${facts} right answers (${vib.length}), none for the miss`);
       } else assert.deepEqual(vib, []);
+      await p.keyboard.type('Taylor Sw'); // half typed: shows the 16px text in the box
       await p.waitForTimeout(500);
-      await p.screenshot({ path: `${OUT}/after-${tag}-song-kb.png`, clip: { x: 0, y: 0, width: pw.devices[device].viewport.width, height: s.vvH } });
+      await p.screenshot({ path: `${OUT}/${ENGINE}-${tag}-song-kb.png`, clip: { x: 0, y: 0, width: pw.devices[device].viewport.width, height: s.vvH } });
       ok(`${device}: with the keyboard up, the strip (car centred), song line, banked floors, timer, guess box, Go, message, latest fact and Close Doors are all above it (${s.vvH}px visible)`);
       // iPhone sometimes slides the visible area down: the page follows
+      await p.fill('#guessInput', '');
       await p.evaluate(() => { __kb.offsetTop = 37; visualViewport.dispatchEvent(new Event('scroll')); });
       await p.waitForTimeout(100);
       s = await look(p); keyOk(s, `${device} with the visible area slid down`);
@@ -139,7 +141,7 @@ const nowPlaying = (p) => p.evaluate(() => {
       assert.ok(!s.kb && !/\bkb\b/.test(s.body), `${device}: keyboard closed at the recap`);
       const normal = await p.evaluate(() => { const c = document.getElementById('scene'); return [c.style.top, c.style.left, getComputedStyle(c).position, document.querySelector('.topbar').offsetHeight > 0, document.querySelector('.footer').offsetHeight > 0]; });
       assert.deepEqual(normal, ['', '', 'static', true, true]);
-      await p.screenshot({ path: `${OUT}/after-${tag}-recap.png` });
+      await p.screenshot({ path: `${OUT}/${ENGINE}-${tag}-recap.png` });
       ok(`${device}: Close Doors closes the keyboard; the recap is the normal phone layout (building, header and footer back)`);
       // Next song: keyboard opens on that tap
       for (let r = 1; r < 5; r++) {
@@ -152,7 +154,7 @@ const nowPlaying = (p) => p.evaluate(() => {
       await p.waitForSelector('#screen-compare:not([hidden])'); await p.tap('#compareNext');
       await p.waitForSelector('#screen-final:not([hidden])'); await p.waitForTimeout(300);
       s = await look(p); assert.ok(!s.kb && !/\bkb\b/.test(s.body));
-      await p.screenshot({ path: `${OUT}/after-${tag}-final.png` });
+      await p.screenshot({ path: `${OUT}/${ENGINE}-${tag}-final.png` });
       await p.tap('#shareBtn'); await p.waitForTimeout(200);
       let shares = await p.evaluate(() => window.__shares);
       assert.equal(shares.length, 1); assert.ok(/^UPBEAT Daily #\d+/.test(shares[0].text) && /\nfile:|https?:|⬆/.test(shares[0].text), JSON.stringify(shares[0]));
@@ -186,7 +188,7 @@ const nowPlaying = (p) => p.evaluate(() => {
       assert.ok(s.kb && /kb-side/.test(s.body), `${device} landscape: ${s.body}`);
       for (const k of ['strip', 'timer', 'guess', 'go', 'banked', 'closeDoors']) assert.ok(s.visible[k], `${device} landscape: ${k} visible ${JSON.stringify(s.visible)}`);
       assert.ok(Math.abs(s.carOff) <= 3 && !s.sideScroll);
-      await p.screenshot({ path: `${OUT}/after-${tag}-landscape-kb.png`, clip: { x: 0, y: 0, width: d.viewport.height, height: s.vvH } });
+      await p.screenshot({ path: `${OUT}/${ENGINE}-${tag}-landscape-kb.png`, clip: { x: 0, y: 0, width: d.viewport.height, height: s.vvH } });
       const sideH = s.vvH;
       await p.setViewportSize(d.viewport); await p.waitForTimeout(500);
       s = await look(p); keyOk(s, `${device} turned back`);
@@ -228,7 +230,7 @@ const nowPlaying = (p) => p.evaluate(() => {
       const row = await p.evaluate(() => ({ hidden: document.getElementById('vibeRow').hidden, text: document.getElementById('vibeBtn').textContent }));
       if (android) {
         assert.deepEqual(row, { hidden: false, text: 'On' });
-        await p.screenshot({ path: `${OUT}/after-${tag}-settings.png` });
+        await p.screenshot({ path: `${OUT}/${ENGINE}-${tag}-settings.png` });
         await p.tap('#vibeBtn');
         assert.equal(await p.textContent('#vibeBtn'), 'Off');
         await p.reload(); await p.waitForTimeout(1200);
