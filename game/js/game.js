@@ -232,17 +232,24 @@
     Mixer.attachMusic(music);
   }
 
+  // Does the game want the preview playing right now? Some browsers (seen in
+  // WebKit, Safari's engine) can start a paused <audio> again on their own a
+  // moment after pause(); when the game doesn't want music, it pauses it again.
+  let musicWanted = false;
+  function startMusic() { musicWanted = true; return music.play(); }
+  function stopMusic() { musicWanted = false; music.pause(); }
+
   function unlockAudio() {
     routeMusic();
     music.src = SILENT_WAV;
-    const attempt = music.play();
-    if (attempt) attempt.then(() => { if (music.src === SILENT_WAV) music.pause(); }).catch(() => {});
+    const attempt = startMusic();
+    if (attempt) attempt.then(() => { if (music.src === SILENT_WAV) stopMusic(); }).catch(() => {});
   }
 
   function playMusic() {
     music.loop = true;
     routeMusic(); // the volume carries from song to song
-    const attempt = music.play();
+    const attempt = startMusic();
     if (!attempt) { Mixer.startSong(); beginTimer(); return; }
     attempt.then(() => {
       $('tapToPlay').hidden = true;
@@ -274,7 +281,8 @@
 
   // A smooth fade, then pause. If the next song starts first, it isn't paused.
   function fadeOutMusic() {
-    Mixer.fadeOutSong(() => music.pause());
+    musicWanted = false;   // it's ending: don't let it restart while it fades
+    Mixer.fadeOutSong(() => stopMusic());
   }
 
   // ---------- starting a ride ----------
@@ -644,7 +652,7 @@
     state.swapping = true;
     state.playing = false;
     clearInterval(state.timer);
-    music.pause();
+    stopMusic();
     $('guessInput').disabled = true;
     $('tapToPlay').hidden = true;
     updateSwapButton();
@@ -658,7 +666,7 @@
       setFeedback('Couldn’t load another song, so this one stays. Keep guessing!', 'bad');
       updateSwapButton();
       if (wasPlaying) {
-        music.play().catch(() => {});
+        startMusic().catch(() => {});
         beginTimer(timeLeft);
       } else {
         playMusic();
@@ -1252,7 +1260,7 @@
     state.inRide = false;
     state.playing = false;
     clearInterval(state.timer);
-    music.pause();
+    stopMusic();
     elevator.setMusic(false);
     if (state.mode === 'daily') {
       const saved = store.get(`daily.${state.dayKey}`, null);
@@ -1434,6 +1442,7 @@
     // The elevator's speakers send out notes while a song is playing.
     music.addEventListener('playing', () => elevator.setMusic(music.src !== SILENT_WAV && state.inRide));
     music.addEventListener('pause', () => elevator.setMusic(false));
+    music.addEventListener('play', () => { if (!musicWanted) music.pause(); });   // see startMusic()
   }
 
   init();
