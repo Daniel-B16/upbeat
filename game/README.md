@@ -1,0 +1,172 @@
+# Upbeat 🛗
+
+**Guess the song. Ride the elevator.**
+
+A hit song plays for 30 seconds. Type anything you know about it (the artist, the title, where they're from, a film it was in), one guess at a time. You don't say which kind of fact it is: Upbeat works that out. Every right answer banks floors, and when the song ends the elevator rides up with all of them. You start in a condemned lobby with flickering bulbs; know enough and you'll ride past the Orbital Deck into the Spirit Realm.
+
+| Fact | Floors per song |
+|---|---|
+| Main artist | 4 |
+| Song title | 6 |
+| Genre: one of the song's genres (its listed ones, plus those in its current Wikipedia infobox and Apple's genre for the track), or a genre word that is part of one ("pop" or "pop music" for dance-pop, but not "rock" for grunge) | 3 |
+| Main artist's country (where a band formed; where a solo act comes from) | 2 |
+| Release year (one try per song: "2019", or "year 1999" if it could be mistaken for a title) | 8 for the exact year, 3 for another year in the same decade |
+| Album or record label (either counts, one shared reward; only the label when the album shares the song's or artist's name, or was a soundtrack) | 8 |
+| Connections: a writer, producer, featured artist, a band member who played on the recording, a sample (the sampled song or its artist), a film/TV/game placement, or the original singer of a cover | 12 each for the first two |
+| Bonus, another song from the same album: a hit, or a deeper cut | 2 for a hit, 5 for a deeper cut; only your best one counts |
+
+There is one year guess per song: the exact year earns 8, any other year in the same decade earns 3 (2013 for a 2017 song), and anything else earns nothing, even one year off across a decade line (2009 for 2010). Decades ("the 90s") can't be guessed: typing one asks for a specific year and doesn't use up the guess. Neither does a year that hasn't happened yet ("2031"), which is taken as a slip; "'35" means 1935. The recap says what you guessed and why it paid: "Guessed 2009 · Correct decade +3F · Released in 2003". Someone who wrote *and* produced the song is one connection, and so is a film series ("Twilight" and "Breaking Dawn" are the same connection on *It Will Rain*). A third connection is recognised but earns nothing. A sample is one connection whether you name the sampled song or its artist, and a band member who also wrote the song is one connection too. A perfect song is worth 55 floors, five of them 275, and every song in a ride can give all 55.
+
+**Bonus answer**: on songs where it's been checked, another song from the same album adds up to 5 more, so a fully eligible song is worth 60. Album tracks pay your best: a hit (2) and then a lesser-known album track earns 3 more; a lesser-known one first earns all 5. Each song's own maximum comes from the answers it actually has (`maxFloors` in `match.js`), and Need an idea? only suggests answers that song accepts. The data is in `js/songs-bonus.js`, built by `tools/build-bonus.js`:
+
+- **Album tracks** come from each album's standard track listing on Wikipedia (not deluxe editions, greatest-hits collections, live or remix albums, or various-artists soundtracks). A track is a **hit** if it spent at least 10 weeks on the Billboard Hot 100 and reached its top 40 (the chart history from [utdata/rwd-billboard-data](https://github.com/utdata/rwd-billboard-data)); anything else is a deeper cut. The song itself, versions of it ("… (Remix)", "… (Reprise)"), "Intro"/"Interlude" tracks and titles that would fill another answer are left out.
+- **Band members** count when they were in the band when the song came out, by the dates on Wikidata or in the band's Wikipedia article, or when the song's Personnel section lists them.
+
+Coverage today: another album track on 913 of the 1,030 songs, band members on 209, and 102 samples with their artists. Songs without the data simply don't offer that answer. `tools/bonus-report.json` lists what was left out and why, and `tools/README.md` explains how it was collected.
+
+**Autocorrect** forgives obvious typos in longer names (one typo from 5 letters, two from 8, three from 13; two swapped letters are one typo), but not on short words, not in the first letter of a short name, and never when what you typed is itself a real answer word: a genre, country, instrument, language or a name from the song list. So "funk" won't count for punk, "jazz" isn't Jay-Z, and "soul" isn't the album *Sour*.
+
+**Artist names** can be what people actually call them. A shared list, `js/artist-names.js`, holds nicknames keyed by artist name ("Gaga", "Kendrick", "Hov", "RiRi", "Posty"), so they work on every song by that artist and for the same person as a featured artist, writer or producer; a found artist still shows their full name. Nicknames shorter than 7 letters must be typed exactly ("Post" isn't "Posty"). A person (not a band) can also be named by surname alone, the same rule writers and producers use: spelled exactly, 5+ letters, and not a genre or country word ("Swift", "Bieber", but not "Dragons" for Imagine Dragons, "Mars" for Bruno Mars, or "Stallion" for Megan Thee Stallion). The same file sorts multi-word artists into bands, people, and people whose last word is a stage-name word; a test lists any new artist that isn't sorted yet. A nickname spelled exactly like the song's title or album names that instead ("Whitney" on a song from the album *Whitney*), and an exact surname beats a typo-close album ("McCartney" isn't *McCartney II*).
+
+Your rider is male or female, both dressed as **The Record Shop Regular** (a faded walnut chore jacket worn open over a cream tee, dark washed jeans, light-soled sneakers, and headphones resting round the neck; hair and silhouette tell them apart): open **Settings** in the lobby footer and press **Change rider** to swap (it's remembered, and you see the change in the lobby behind the panel). When you arrive, the elevator doors open and they step out, turn to the left and walk (in side view, with a proper stride and swinging arms) to the elevator's frame, then slowly turn back round to face you and settle against it, standing tall; during a ride they're in the car with you, dancing whenever a song plays (more ways to customise them are planned).
+
+A guess that matches nothing gives the answer box a light shake. Each kind of answer also has its own colour theme, borrowed from a zone of the building, with a small effect when it lands: country is Condemned Lobby (a flickering bulb), genre and a same-decade year are Walk-up Offices (a fluorescent tube stuttering on), the artist is Grand Hotel (a brass glint), the song title is Sky Tower (a drifting cloud), the album and exact year are Penthouse Suites (rising bubbles) and connections are Orbital Deck (a starry night-sky background, a neon scan line, a burst of sparkles and a shake of the answer box). Penthouse answers also get art-deco gilding and a twinkle. Album tracks follow the same idea by points: a hit (2) is Condemned Lobby and a lesser-known album track (5) is Grand Hotel. The recap uses the same colours. See the `th-*` rules in `css/style.css` and `ANSWER_THEME` in `js/game.js`.
+
+Misses cost nothing: keep guessing until the time runs out, or press **Close Doors** when you're done. Don't know a song at all? Each ride has one **Swap song** pass, usable while the song hasn't earned a floor: another song takes its place with a fresh 30 seconds and a fresh year guess, and everything else in the ride stays as it was. In the Daily ride, everyone who swaps the same song gets the same replacement (`Daily.swapOrder`); in Unlimited it's a random song you haven't had this ride. Stuck? **Need an idea?** points you at a kind of fact you haven't found. After each song, the recap shows your floors and one interesting fact you missed, then the main button (**Next song**, or **See where you landed** after the fifth). Under it, **See all possible answers** starts collapsed for every song and opens downward, so the button never moves. Five songs per ride, drawn from songs that can each give all 55 base floors (the list is frozen in `daily.js`, so new data never reshuffles a Daily Ride): 30 written by hand, plus the biggest hits from Billboard's year-end charts, mostly from 2000 to today, with only the most famous from the '80s and '90s.
+
+| Zone | Starts at floor |
+|---|---|
+| Condemned Lobby | 0 |
+| Walk-up Offices | 10 |
+| Grand Hotel | 25 |
+| Sky Tower | 45 |
+| Penthouse Suites | 70 |
+| Orbital Deck | 100 |
+| Spirit Realm | 150 |
+
+## Two ways to ride
+
+- **Daily ride**: the same five songs for everyone, one try per day (leaving halfway still counts). It builds a streak, shown on the result screen with a flickering 8-bit flame that grows and takes a higher zone's colours as the streak gets longer (1 day Condemned Lobby, 2 Walk-up Offices, 3 Grand Hotel, 5 Sky Tower, 7 Penthouse Suites, 14 Orbital Deck, 30 Spirit Realm; `js/streak-fire.js`). It has its own share text, so friends can compare floors. A new ride unlocks at midnight in your own time zone.
+- **Unlimited ride**: five random songs, as many times as you like. It never uses today's daily songs, so it can't spoil them.
+
+After a daily ride, two elevators side by side show how you did against **today's average rider**: both start on the ground floor and race up, the camera zooming out as the gap opens, past scenery that changes with altitude (city, clouds, space…). The picture takes the building's place in the big scene area while that screen is up (the headline and the Skip / See your results button stay in the panel; on phones the scene box gets taller meanwhile). Like the building, it is drawn in whole-number pixel scales and fills its box, and it is laid out for whatever size that box is, so a wider window shows more sky and more buildings, not a stretched picture. Clouds drift across the full width at every zoom (zooming only makes them smaller): a pale, slow far layer behind the tower and a bigger, faster near layer in front of it, always behind the cars and their tags. *(For now the average is a placeholder: a made-up floor between 30 and 60, the same for everyone each day, until Upbeat collects real scores. See `Daily.averageFloor` in `js/daily.js`.)*
+
+Click the **UPBEAT** logo any time to return to the lobby (mid-ride, it asks first). In the lobby, the big sign opens and closes the elevator doors.
+
+## Your lobby
+
+The title screen is a hotel lobby. A compact lit **UPBEAT** sign, framed in gold and centred above the elevator, is the first thing you see. Straight under it, over the scene, is one line: "Listen to five songs. Type what you know to climb higher." The elevator stands open below with your rider and the zone's plaque and floor display. On the carpet in front of it are the controls, with no panel behind them: one big gold **Play Daily Ride #N** button, and under it two quieter buttons, **Unlimited Ride** and **How to Play**. A strip of clear floor (about one button height on a desktop, less on a short screen) separates the elevator from the Play button, and the carpet darkens behind the buttons so they read in every zone. Once you've finished today's daily, the big button becomes **View today's result** and opens your saved result. **How to Play** opens three short paragraphs and a **Got it** button that fit a phone screen without scrolling. Under them, **Floor rewards** starts collapsed; opening it shows the floor table, the zones and how to upgrade your lobby, all built from `config.js` so they always match the game. There is no stats line on the lobby: your streak is on the Daily result screen and your best Unlimited ride is on the Unlimited result screen. One small **Settings** button in the footer opens a panel with **Change rider** and two volume sliders, **Music volume** (default 50%) and **Sound effects** (default 70%; all the way left turns effects off), all remembered, so the rider and the elevator stay in view with no sign floating beside them. Settings and How to Play both close back to the same lobby (Close or Got it, Esc or a click outside) without starting a ride. The iTunes credit stays in the footer, next to Settings. During a ride the same two sliders sit in the footer instead. The lobby fits one screen with no scrolling from a desktop down to a small phone: the lobby shrinks its pixels to give the elevator room, and drops the zone's plaque only when the room is really tight (`chooseLobbyFit` in `js/lobby.js`).
+
+The lobby has seven looks, one for each zone of the building, from a condemned lobby with a rusty cage elevator, through an orbital space station, up to the Spirit Realm. Which one you get depends on how high your most recent daily ride climbed, so a great daily earns you a renovation.
+
+Each time you walk in, the elevator dings and its doors slide open to greet you, and they stay open. Click the button beside the elevator, or the **UPBEAT** logo, to close them; click again to open them. Hang around and each lobby has its own surprise: a rat scurries through the condemned lobby, the office phone rings (nobody answers), the Grand Hotel's piano plays a waltz by itself, a helicopter flies past the Sky Tower's windows, champagne pops in the Penthouse, the Orbital Deck's robot receptionist chirps hello, and a harp sends sparkles drifting up through the Spirit Realm. Don't want to wait? Click them: the crates (where the rat hides), the phone, the piano, a Sky Tower window, the champagne, or the receptionist. (Browsers stay silent until you click or press a key, so the very first ding after opening the page may be quiet.)
+
+## Play it on your computer
+
+1. Download this folder (on GitHub: the green **Code** button, then **Download ZIP**, then unzip it).
+2. Double-click `index.html`. It opens in your browser. No installing anything.
+
+You need an internet connection, because the song previews stream from iTunes.
+
+## How the code is organised
+
+Plain HTML, CSS and JavaScript. No frameworks and no build step, so every line you read is a line the browser runs.
+
+| File | What it does |
+|---|---|
+| `index.html` | The page: every screen (title, round, summary, final) and the order the scripts load in |
+| `css/style.css` | The 8-bit look, plus seven colour themes that switch as you climb |
+| `js/config.js` | **Start here.** Rounds, timer, point values, and the building's zones |
+| `js/songs.js` | The 30 hand-made songs, and what each guessable fact means |
+| `js/songs-charts.js` | The 1,000 chart hits, generated from Wikipedia (don't edit by hand) |
+| `js/songs-bonus.js` | Bonus answers for each song (album tracks, band members, samples), generated by `tools/build-bonus.js` |
+| `js/daily.js` | Picks the same five songs for everyone each day (and today's placeholder average), with no server |
+| `js/match.js` | Decides if a guess is right (typos, "the", accents, years, lists of names) |
+| `js/artist-names.js` | The names players call artists: nicknames, and which artists are people (whose surname counts) or bands |
+| `js/itunes.js` | Finds each song's 30-second preview with Apple's free iTunes Search API |
+| `js/mixer.js` | The one sound mix: music and effects channels, master volume and a gentle limiter; each song fades in, and its loudness is measured and evened out (see **Sound** below) |
+| `js/sound.js` | Chiptune sound effects made in code, with no audio files (dings, doors, the lobby piano…); they play through the mix's effects channel |
+| `js/elevator.js` | Draws the building and the elevator on a tiny 144×192 canvas |
+| `js/avatar.js` | Your rider (male or female, in the shared Record Shop Regular outfit): steps out of the lobby elevator and leans on the wall, then vibes in the car while a song plays |
+| `js/lobby.js` | Draws the hotel lobby behind the title screen, in seven styles, with the arriving elevator and each lobby's surprise; also works out how big to draw it for the room the page leaves |
+| `js/compare.js` | The two-elevator "you vs. today's average" animation after a daily ride (any canvas size; `resize()` lays the scenery out again) |
+| `js/streak-fire.js` | The Daily streak's animated flame, sized and coloured by streak length |
+| `js/game.js` | Runs the game: rounds, the timer, your discoveries, the recap board, and the screens |
+| `tests/match.test.js` | Automatic checks for the guess logic and the song data |
+| `tests/bonus.test.js` | Automatic checks for the album tracks, band members and samples, the stricter autocorrect and the bonus data |
+| `tests/daily.test.js` | Automatic checks for the daily song picker |
+| `tests/avatar.test.js` | Automatic checks that your rider fits in the car and stands on the floor |
+| `tests/mixer.test.js` | Automatic checks of the loudness nudge limits and the no-Web-Audio fallback (fades on the element's volume) |
+| `tests/elevator.test.js` | Automatic checks that the ride elevator's doors close and open where the car stands, stay shut while held, and still close for a ride up |
+| `tests/fire.test.js` | Automatic checks that the streak flame climbs the zones and grows |
+| `tests/lobby.test.js` | Automatic checks for how the lobby is sized to the screen and that the opening copy, the Settings dialog and the controls are in place |
+| `tools/` | The scripts that collected the chart hits (see `tools/README.md`) |
+
+### Follow one round through the code
+
+1. **Daily ride** or **Unlimited ride** is clicked → `startGame()` in `game.js`. For a daily ride, `Daily.songOrder()` in `daily.js` turns today's date into the same song list everyone gets; then `pickSongs()` asks `itunes.js` for previews.
+2. `startRound()` turns the song into hidden "slots" (the facts to find) with `buildSlots()` from `match.js`, then plays the music.
+3. Each time you press Enter → `onGuess()` → `scoreGuess()` in `match.js` decides what you found and what it's worth (the year's best award, the two paid connections). Titles and albums are checked before years, so "1999" can score a song called 1999 without using up your year guess.
+4. Right answers call `award()`, which banks the floors (you'll see the total next to the song number). While the song plays, the elevator waits with its doors open and its speakers sending out music notes.
+5. Time runs out, you press Close Doors, or you find everything → `endRound()`: the doors close (`elevator.closeDoors()`, with the door sound), at once for Close Doors and after a short pause (`CONFIG.readPause`) otherwise, so "Time's up!" can be read. Close Doors is then disabled for that song. Once they're shut, `rideUp()`: with floors banked, the elevator `goTo()`s the new floor and the doors open on arrival; with nothing banked, it stays put with the doors shut and the recap follows after `CONFIG.shutPause`. The next song opens the doors (`elevator.openDoors()`) as its music starts. As it passes each floor, `onFloorPass()` checks whether you've reached a new zone and re-themes the page. Then `showSummary()`.
+
+### Sound
+
+Music and sound effects share one Web Audio mix (`js/mixer.js`):
+
+```
+<audio> preview → analyser → level → fade → music volume ─┐
+sound effects ───────────────────────────→ effects volume ─┴→ master → limiter → speakers
+```
+
+- **Two sliders.** Music (default 50%) and Sound effects (default 70%; 0 is off). Both save. A one-time update (settings version 2) moved players still on the old 80% music default to 50% and turned the old effects Off switch into the slider at 0; anything else they'd chosen stayed.
+- **Fades.** Each song fades in from silence over 1.2 s (the timer starts as before) and fades out over 0.8 s with smooth gain ramps.
+- **Evening out loudness.** iTunes previews are mastered at very different levels (about 9 dB apart). The analyser measures each preview's average level in its first 1.5 s and nudges it toward −16 dB, by no more than −6 dB down or +3 dB up, glided in so it can't be heard; it resets for each song. The analyser sits before every gain, so it hears the preview as mastered: `Mixer.musicAnalyser()` is there for anything else that wants to follow the music (say, a building that reacts to the beat).
+- **Limiter.** A gentle DynamicsCompressor on the master catches peaks, so music and effects can't stack up into something harsh.
+- **Effects levels** are set to sit under the music at the default volumes. The frequent ones are the softest: floor blips are triangle waves that get quieter over a long climb (down to half), and the countdown tick is a filtered square wave.
+- **Without Web Audio** (or if a preview can't be routed), the `<audio>` element's own volume is used, with the same fades in small steps. iPhones ignore that volume, which is why the mix normally goes through Web Audio (Apple's preview server allows it with CORS).
+
+## Good first changes to try
+
+- Make rounds shorter: in `js/config.js`, change `roundSeconds: 30` to `20`.
+- Make connections worth more: change `connection: 12` in `FLOORS` (and the 55 in the tests).
+- Add a song: copy one of the entries in `js/songs.js`, change the facts, then run the tests (below) to catch mistakes.
+- Restyle a zone: find `body[data-tier="2"]` in `css/style.css` and change its colours.
+
+## Run the tests
+
+If you have [Node.js](https://nodejs.org) installed:
+
+```
+node tests/match.test.js
+node tests/bonus.test.js
+node tests/daily.test.js
+node tests/avatar.test.js
+node tests/lobby.test.js
+node tests/fire.test.js
+node tests/elevator.test.js
+node tests/mixer.test.js
+```
+
+They check the guess logic, that no song's answers accidentally match each other (for example, a nickname that's also an album title), and that the daily picker gives everyone the same songs without repeats.
+
+## Put it online (free)
+
+This repo can be hosted on **GitHub Pages**: on GitHub, open **Settings → Pages**, set **Source** to *Deploy from a branch*, pick `main` and `/ (root)`, and save. After a minute it's live at `https://<your-username>.github.io/upbeat/`.
+
+## ⚠️ Before Upbeat goes fully public: music rights
+
+The 30-second previews come from Apple's iTunes Search API. That's fine for building and testing, but Apple's terms say previews are meant to promote music sales, not to power entertainment. Before a real public launch, Upbeat needs a properly licensed music source. This is the biggest non-code task on the road to launch.
+
+The song facts come from Wikipedia (the 30 hand-made songs were checked against it too), which is usually right but not always.
+
+## Ideas for later
+
+- A building for each genre (hip-hop, rock, country…)
+- Hints that cost floors
+- A leaderboard (this needs a small server)
+- Doors that slide open between songs
+
+## Credits
+
+Song previews provided courtesy of iTunes. Chart hits and song facts from [Wikipedia](https://en.wikipedia.org) (CC BY-SA) and [Wikidata](https://www.wikidata.org). Pixel font: [Press Start 2P](https://fonts.google.com/specimen/Press+Start+2P) by CodeMan38 (SIL Open Font License). 

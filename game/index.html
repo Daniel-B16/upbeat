@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Upbeat · the song-guessing elevator</title>
+  <!-- The tab icon: the logo's up-arrow on an elevator floor display -->
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="icon" type="image/png" sizes="44x44" href="favicon.png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <meta name="description" content="Hear a hit song, name what you know about it, and ride the elevator higher.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-tier="0">
+  <!-- The pixel-art hotel lobby behind the title screen (drawn by js/lobby.js) -->
+  <div class="lobby-bg" id="lobbyBg" aria-hidden="true"><canvas id="lobbyCanvas"></canvas></div>
+
+  <!-- Phones: a hidden stand-in that takes focus during the tap that starts a song, so the
+       keyboard opens then; focus moves to the guess box when the music starts (game.js) -->
+  <input class="keyboard-keeper" id="keyboardKeeper" type="text" tabindex="-1" aria-hidden="true"
+         autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
+  <div class="app">
+    <header class="topbar">
+      <h1 class="logo">
+        <a class="logo-link" id="logoLink" href="./" aria-label="Upbeat: back to the lobby">
+          <span>U</span><span>P</span><span>B</span><span>E</span><svg class="logo-arrow flicker" viewBox="0 0 7 7" preserveAspectRatio="none" aria-hidden="true" shape-rendering="crispEdges"><rect x="3" y="0" width="1" height="2"/><rect x="2" y="2" width="3" height="2"/><rect x="1" y="4" width="5" height="2"/><rect x="0" y="6" width="7" height="1"/></svg><span>T</span>
+        </a>
+      </h1>
+      <div class="indicator" id="indicator" role="img" aria-label="Current floor">
+        <span class="arrow" aria-hidden="true">▲</span>
+        <span class="num" id="floorNum">G</span>
+      </div>
+    </header>
+
+    <!-- Shown only in the lobby: one line over the scene, just under the sign -->
+    <p class="lobby-pitch" id="lobbyPitch">Listen to five songs. Type what you know to climb higher.</p>
+
+    <main class="layout">
+      <!-- The 8-bit building (drawn by js/elevator.js) -->
+      <section class="scene-wrap" aria-label="The elevator">
+        <div class="scene-box" id="sceneBox">
+          <canvas id="scene" width="144" height="192"></canvas>
+          <!-- The "you vs. average" picture (js/compare.js) stands in the building's place while that screen is up -->
+          <canvas class="compare-canvas" id="compareCanvas" width="200" height="150"
+                  aria-label="Two elevators: today's average rider and you"></canvas>
+          <div class="scene-fx" id="sceneFx" aria-hidden="true"></div>
+        </div>
+        <div class="tier-name" id="tierName">Condemned Lobby</div>
+      </section>
+
+      <section class="panel box">
+        <!-- TITLE: the lobby. The sign above the elevator is the header; the elevator
+             itself is drawn behind the page (js/lobby.js) where the stage is. -->
+        <div class="screen" id="screen-title">
+          <div class="lobby-stage" id="lobbyStage"></div>
+          <div class="lobby-menu" id="lobbyMenu">
+            <button class="btn btn-daily" id="dailyBtn" type="button">
+              <svg class="btn-arrow" id="dailyArrow" viewBox="0 0 7 7" aria-hidden="true" shape-rendering="crispEdges"><rect x="3" y="0" width="1" height="2"/><rect x="2" y="2" width="3" height="2"/><rect x="1" y="4" width="5" height="2"/><rect x="0" y="6" width="7" height="1"/></svg>
+              <span id="dailyLabel">Play Daily Ride</span>
+            </button>
+            <div class="menu-row">
+              <button class="btn btn-sec" id="unlimitedBtn" type="button">Unlimited Ride</button>
+              <button class="btn btn-sec" id="howBtn" type="button" aria-haspopup="dialog">How to Play</button>
+            </div>
+            <p class="error-line" id="titleError" role="alert"></p>
+          </div>
+        </div>
+
+        <!-- LOADING -->
+        <div class="screen" id="screen-loading" hidden>
+          <p class="blink">Calling the elevator…</p>
+          <p class="small muted" id="loadingDetail"></p>
+        </div>
+
+        <!-- ROUND -->
+        <div class="screen" id="screen-round" hidden>
+          <div class="round-head">
+            <span id="roundLabel">Song 1/5</span>
+            <span class="banked" id="banked" title="Floors banked this song: the elevator rides up when the song ends">+0F</span>
+            <span class="year-status" id="yearStatus">Year: 1 try</span>
+          </div>
+          <div class="timer-row">
+            <div class="timer" id="timer"><div class="timer-fill" id="timerFill"></div></div>
+            <span class="timer-text" id="timerText">30</span>
+          </div>
+          <form class="guess-form" id="guessForm" autocomplete="off">
+            <label class="ask" for="guessInput">What do you know about this track?</label>
+            <input class="guess-input" id="guessInput" type="text" maxlength="60" disabled enterkeyhint="go"
+                   placeholder="Artist, title, album, year, writer…"
+                   autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+            <button class="btn" type="submit">Go</button>
+          </form>
+          <p class="feedback" id="feedback" role="status" aria-live="polite"></p>
+          <ul class="found-list" id="foundList" aria-label="What you've found so far"></ul>
+          <div class="round-actions">
+            <button class="btn btn-small" id="tapToPlay" type="button" hidden>▶ Play music</button>
+            <button class="btn btn-small btn-ghost" id="hintBtn" type="button">Need an idea?</button>
+            <button class="btn btn-small btn-ghost" id="swapBtn" type="button">Swap song (1 pass)</button>
+            <button class="btn btn-small btn-ghost" id="closeDoorsBtn" type="button">Close Doors</button>
+          </div>
+        </div>
+
+        <!-- SUMMARY (after each song) -->
+        <div class="screen" id="screen-summary" hidden>
+          <div class="summary-head">
+            <img id="sumArt" class="sum-art" alt="" width="96" height="96">
+            <div>
+              <p class="sum-title" id="sumTitle"></p>
+              <p class="sum-artist" id="sumArtist"></p>
+              <p class="sum-floors" id="sumFloors"></p>
+            </div>
+          </div>
+          <p class="sum-missed" id="sumMissed"></p>
+          <!-- The main button comes first; every answer is one tap away underneath, collapsed for each song -->
+          <button class="btn btn-big" id="nextBtn" type="button">Next song ▶</button>
+          <details class="sum-answers" id="sumAnswers">
+            <summary>See all possible answers</summary>
+            <div class="board" id="sumBoard"></div>
+          </details>
+          <p class="small sum-link"><a id="sumLink" class="apple-link" target="_blank" rel="noopener">Listen on Apple Music ↗</a></p>
+        </div>
+
+        <!-- YOU VS. TODAY'S AVERAGE (daily rides, drawn by js/compare.js) -->
+        <div class="screen" id="screen-compare" hidden>
+          <p class="compare-title" id="compareTitle" role="status" aria-live="polite"></p>
+          <p class="small muted" id="compareSub"></p>
+          <button class="btn btn-big" id="compareNext" type="button">See your results ▶</button>
+        </div>
+
+        <!-- FINAL -->
+        <div class="screen" id="screen-final" hidden>
+          <p class="final-mode" id="finalMode"></p>
+          <p class="small muted">The doors open on…</p>
+          <p class="final-floor" id="finalFloor"></p>
+          <p class="final-tier" id="finalTier"></p>
+          <p id="finalBlurb"></p>
+          <ol class="final-rounds" id="finalRounds"></ol>
+          <p class="small final-best" id="finalBest"></p>
+          <p class="small muted" id="finalNext"></p>
+          <div class="final-actions">
+            <button class="btn" id="shareBtn" type="button">Share</button>
+            <button class="btn btn-big" id="againBtn" type="button">Ride again ▶</button>
+            <button class="btn btn-small btn-ghost" id="compareAgainBtn" type="button" hidden>vs. average</button>
+            <button class="btn btn-small btn-ghost" id="homeBtn" type="button">Lobby</button>
+          </div>
+          <textarea class="share-text" id="shareText" rows="3" readonly hidden></textarea>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <!-- In a ride these stay here; in the lobby game.js moves them into the Settings panel -->
+      <div class="footer-audio" id="footerAudio">
+        <label class="ctl" id="musicCtl"><span class="lbl-short">Music</span><span class="lbl-long">Music volume</span> <input type="range" id="volume" min="0" max="1" step="0.05" value="0.5"></label>
+        <label class="ctl" id="sfxCtl"><span class="lbl-short">Effects</span><span class="lbl-long">Sound effects</span> <input type="range" id="sfxVolume" min="0" max="1" step="0.05" value="0.7" aria-describedby="sfxHint"><span class="sr-only" id="sfxHint">All the way left turns sound effects off.</span></label>
+      </div>
+      <button class="btn btn-small btn-settings" id="settingsBtn" type="button" aria-haspopup="dialog">Settings</button>
+      <p class="small muted credit-line">Song previews provided courtesy of iTunes.</p>
+    </footer>
+  </div>
+
+  <!-- Shown when you click the logo in the middle of a ride -->
+  <div class="modal" id="leaveModal" role="dialog" aria-modal="true" aria-labelledby="leaveText" hidden>
+    <div class="box modal-box">
+      <p id="leaveText"></p>
+      <div class="final-actions">
+        <button class="btn" id="leaveStay" type="button">Keep riding</button>
+        <button class="btn btn-ghost" id="leaveGo" type="button">Back to the lobby</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings: rider, music volume and sound effects. Opened from the lobby footer, closed with the button, Esc or a click outside -->
+  <div class="modal modal-sheet" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" hidden>
+    <div class="box settings-box" id="settingsBox">
+      <div class="how-head">
+        <h2 id="settingsTitle">Settings</h2>
+        <button class="btn btn-small" id="settingsClose" type="button">Close</button>
+      </div>
+      <div class="settings-body">
+        <div class="set-row">
+          <p class="set-name">Rider: <span id="riderName">Male</span></p>
+          <button class="btn btn-small" id="riderBtn" type="button">Change rider</button>
+          <span class="sr-only" id="riderNow" role="status" aria-live="polite"></span>
+        </div>
+        <!-- Only on phones that can vibrate (game.js shows it) -->
+        <div class="set-row" id="vibeRow" hidden>
+          <p class="set-name">Vibration</p>
+          <button class="btn btn-small" id="vibeBtn" type="button" aria-pressed="true">On</button>
+        </div>
+        <div class="settings-audio" id="settingsAudio"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- How to Play: opened from the lobby, closed with the button, Esc or a click outside -->
+  <div class="modal" id="howModal" role="dialog" aria-modal="true" aria-labelledby="howTitle" hidden>
+    <div class="box how-box" id="howBox">
+      <div class="how-head">
+        <h2 id="howTitle">How to play</h2>
+      </div>
+      <div class="how-body" id="howBody" tabindex="0" role="region" aria-label="Instructions">
+        <div class="how-quick">
+          <p>Listen to five songs. You have 30 seconds per song to type what you know and climb floors.</p>
+          <p>Know the artist? Type their name and submit. Then try another fact about the same song, like its title, genre, or even a movie it appeared in.</p>
+          <p id="howDates">You get one year guess per song.</p>
+          <button class="btn btn-big how-got" id="howGotIt" type="button">Got it</button>
+        </div>
+
+        <details class="how-more" id="howMore">
+          <summary>Floor rewards</summary>
+          <dl class="how-floors" id="howFloors"></dl>
+          <p class="how-note" id="howZones"></p>
+          <p class="how-note" id="lobbyLine"></p>
+        </details>
+      </div>
+    </div>
+  </div>
+
+  <!-- crossorigin: the music plays through a Web Audio volume control (see game.js) -->
+  <audio id="music" preload="auto" crossorigin="anonymous"></audio>
+  <noscript><p>Upbeat needs JavaScript turned on.</p></noscript>
+
+  <!-- Order matters: each file uses things defined in the ones above it. -->
+  <script src="js/config.js"></script>
+  <script src="js/songs.js"></script>
+  <script src="js/songs-charts.js"></script>
+  <script src="js/songs-bonus.js"></script>
+  <script src="js/daily.js"></script>
+  <script src="js/artist-names.js"></script>
+  <script src="js/match.js"></script>
+  <script src="js/itunes.js"></script>
+  <script src="js/mixer.js"></script>
+  <script src="js/sound.js"></script>
+  <script src="js/avatar.js"></script>
+  <script src="js/elevator.js"></script>
+  <script src="js/lobby.js"></script>
+  <script src="js/compare.js"></script>
+  <script src="js/streak-fire.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>

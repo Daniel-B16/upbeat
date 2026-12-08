@@ -1,0 +1,27 @@
+# Temporary: phones during a song, as iPhone 13 (WebKit) and iPhone 13 / Pixel 7 (Chromium).
+name: phone-qa
+on:
+  push:
+    branches: [tmp-phone]
+    paths: ['game/**', 'qa/**', '.github/workflows/phoneqa.yml']
+permissions:
+  contents: write
+jobs:
+  qa:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - run: npm i --no-save playwright@1
+      - run: npx playwright install --with-deps chromium webkit
+      - run: mkdir -p out && rm -f out/*.png out/results.txt
+      - run: (node qa/phoneqa.js game webkit out 2>&1 | tee -a out/results.txt) || true
+      - run: (node qa/phoneqa.js game chromium out 2>&1 | tee -a out/results.txt) || true
+      - run: |
+          git config user.name "upbeat-collector"
+          git config user.email "noreply@github.com"
+          git add out
+          git commit -m "Phone QA results" || echo nothing
+          git pull --rebase || true
+          git push

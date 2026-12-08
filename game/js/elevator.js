@@ -1,0 +1,878 @@
+/*
+ * elevator.js — draws the 8-bit building and moves the elevator car.
+ *
+ * The canvas is small, a couple of hundred "game pixels" across, and CSS
+ * stretches it with `image-rendering: pixelated` for the chunky 8-bit look.
+ * game.js picks its size to fill the screen (see resize() below); wider
+ * screens simply show wider rooms with more furniture.
+ * Everything is drawn with plain rectangles: no image files.
+ *
+ * How to use it (game.js does this):
+ *   const elevator = createElevator(canvas, { onPass(floor) {}, onArrive(floor) {}, onDoors(opening) {} });
+ *   elevator.goTo(12);   // close the doors, glide up to floor 12, open them again
+ *   elevator.onceSettled(fn); // call fn when it has stopped and the doors are open
+ *   elevator.closeDoors(fn);  // shut the doors where it stands and hold them shut; fn runs once they're shut
+ *   elevator.openDoors(fn);   // let them open again (fn runs once they're open); a move still closes them first
+ *   elevator.doorsShut();     // true once they're fully shut
+ *   elevator.setMusic(true);  // the car's speakers send out music notes
+ *   elevator.reset();    // back to the ground floor
+ *
+ * While the car is standing still its doors are open, so you can see inside:
+ * a lit cabin with a speaker on each side, unless closeDoors() is holding them shut.
+ */
+
+// One colour palette per zone of the building (see TIERS in config.js).
+const PALETTES = [
+  { // 0 Condemned Lobby — grimy, rusty
+    wall: '#4a4036', wallDark: '#3b322a', trim: '#5e5142', floor: '#2a221c', floorTop: '#5a4a3a',
+    shaft: '#16120f', rail: '#3a2f26', light: '#d8c070', car: '#7a4b2a', carDark: '#4d2d17',
+    carHi: '#9a6a3f', cable: '#5b4a3a', digit: '#d08a2a' },
+  { // 1 Walk-up Offices — beige and fluorescent
+    wall: '#cbbd94', wallDark: '#b0a27a', trim: '#8a7b5c', floor: '#6a6a66', floorTop: '#8c8c86',
+    shaft: '#24211c', rail: '#4a4438', light: '#f4f4e8', car: '#8a6038', carDark: '#5c3d22',
+    carHi: '#b0845a', cable: '#6a6a6a', digit: '#ffb43a' },
+  { // 2 Grand Hotel — burgundy and brass
+    wall: '#7a1f2c', wallDark: '#651824', trim: '#d6a83c', floor: '#9e1c2b', floorTop: '#d6a83c',
+    shaft: '#1c0a0d', rail: '#5a3a1c', light: '#ffd98a', car: '#c99a36', carDark: '#8a6420',
+    carHi: '#f0cf6a', cable: '#8a8a8a', digit: '#ffe08a' },
+  { // 3 Sky Tower — glass and chrome
+    wall: '#2f4c6c', wallDark: '#263f5a', trim: '#c4ccd4', floor: '#3a404a', floorTop: '#9aa4b0',
+    shaft: '#0c141c', rail: '#56606c', light: '#e8f6ff', car: '#aeb9c2', carDark: '#6d7a86',
+    carHi: '#e2eaf0', cable: '#9aa4b0', digit: '#5fd0ff' },
+  { // 4 Penthouse Suites — purple and gold
+    wall: '#2b1b3d', wallDark: '#22152f', trim: '#f0c040', floor: '#1b1025', floorTop: '#f0c040',
+    shaft: '#08040c', rail: '#4a3a1a', light: '#fff2c0', car: '#e6b42c', carDark: '#a07818',
+    carHi: '#fff0a0', cable: '#c0a050', digit: '#ffd34d' },
+  { // 5 Orbital Deck — space and neon
+    wall: '#05050f', wallDark: '#0a0a1c', trim: '#00f0ff', floor: '#101024', floorTop: '#ff3ad0',
+    shaft: '#000000', rail: '#1a1a40', light: '#00f0ff', car: '#e8eef8', carDark: '#7a88a8',
+    carHi: '#ffffff', cable: '#00f0ff', digit: '#ff3ad0' },
+  { // 6 Spirit Realm — violet sky, aurora and clouds
+    wall: '#241540', wallDark: '#1c1033', trim: '#b8fff0', floor: '#cfc8f0', floorTop: '#ffffff',
+    shaft: '#120a24', rail: '#3a2a60', light: '#c8fff4', car: '#efeaff', carDark: '#9a88d0',
+    carHi: '#ffffff', cable: '#b8fff0', digit: '#b8fff0' },
+];
+
+// A tiny 3×5 pixel font for floor numbers.
+const GLYPHS = {
+  0: ['111', '101', '101', '101', '111'], 1: ['010', '110', '010', '010', '111'],
+  2: ['111', '001', '111', '100', '111'], 3: ['111', '001', '111', '001', '111'],
+  4: ['101', '101', '111', '001', '001'], 5: ['111', '100', '111', '001', '111'],
+  6: ['111', '100', '111', '101', '111'], 7: ['111', '001', '010', '010', '010'],
+  8: ['111', '101', '111', '101', '111'], 9: ['111', '101', '111', '001', '111'],
+  G: ['111', '100', '101', '101', '111'],
+};
+
+// Little pixel-art sprites. Each letter is a colour; "." is see-through.
+const SPRITES = {
+  plant: {
+    rows: ['..g..g..', '.gGg.Gg.', 'gG.gGg.g', '.g.GG.g.', '..gGGg..', '...GG...',
+      '..pppp..', '..PPPP..', '..pppp..', '..pppp..', '...pp...'],
+    colors: { g: '#2f7a3a', G: '#5cc15e', p: '#9a5523', P: '#c97a3a' },
+  },
+  whitePlant: {
+    rows: ['..g..g..', '.gGg.Gg.', 'gG.gGg.g', '.g.GG.g.', '..gGGg..', '...GG...',
+      '..pppp..', '..PPPP..', '..pppp..', '..pppp..', '...pp...'],
+    colors: { g: '#2f7a3a', G: '#5cc15e', p: '#c4ccd4', P: '#ffffff' },
+  },
+  palm: {
+    rows: ['GG......GG', '.GGg..gGG.', '...GggG...', '..gG..Gg..', '.g..tt..g.', '....tt....',
+      '....tt....', '....tt....', '....tt....', '....tt....', '....tt....', '..pppppp..',
+      '..PPPPPP..', '...pppp...', '...pppp...', '...pppp...'],
+    colors: { g: '#2f7a3a', G: '#5cc15e', t: '#7a5a2a', p: '#b8892a', P: '#e2b448' },
+  },
+  rat: {
+    rows: ['....rr', 'trrrre', '..r..r'],
+    colors: { r: '#6c6c6c', t: '#c08080', e: '#ff4040' },
+  },
+  robot: {
+    rows: ['...a...', '..www..', '.wcccw.', '.wwwww.', '..www..', 'wwwwwww', 'w.www.w',
+      '..w.w..', '..w.w..', '.ww.ww.'],
+    colors: { a: '#ff3ad0', w: '#e8eef8', c: '#00f0ff' },
+  },
+  trophy: {
+    rows: ['y.....y', 'yyyyyyy', '.yYYYy.', '..yYy..', '...y...', '...y...', '..yyy..',
+      '.kkkkk.', '.kkkkk.'],
+    colors: { y: '#f0c040', Y: '#fff0a0', k: '#3a2a10' },
+  },
+  ghost: {
+    rows: ['..www..', '.wwwww.', 'wkwwwkw', 'wkwwwkw', 'wwwpwww', 'wwwwwww', 'wwwwwww', 'w.w.w.w'],
+    colors: { w: '#f4f0ff', k: '#3a2a60', p: '#ffb0d8' },
+  },
+  crystal: {
+    rows: ['...c...', '..cC..c', '..cCc.C', '.ccCccC', '.cCCcCc', 'ccCCccC', 'cCCCcCc', '.ccccc.'],
+    colors: { c: '#7a5ad0', C: '#b8fff0' },
+  },
+  lantern: {
+    rows: ['..y..', '.ooo.', 'oOOOo', 'oOOOo', 'oOOOo', '.ooo.', '..y..'],
+    colors: { o: '#ff8ad0', O: '#ffd8f0', y: '#b8fff0' },
+  },
+  note: {
+    rows: ['..cccc', '..c..c', '..c..c', '..c..c', 'ccc.cc', 'ccc.cc'],
+    colors: { c: '#00f0ff' },
+  },
+};
+
+// A random number generator that always gives the same numbers for the same
+// seed, so each floor keeps its furniture as you scroll past it.
+function seededRandom(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function reduceMotionQuery() {
+  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+// Small music notes for the car's speakers: ♪ and ♫
+const NOTE_GLYPHS = [
+  ['.cc', '.c.', 'cc.', 'cc.'],
+  ['.cccc', '.c..c', 'cc.cc', 'cc.cc'],
+  ['..cccc', '..c..c', '..c..c', '..c..c', 'ccc.cc', 'ccc.cc'],
+];
+
+// A colour, darkened: shade('#c99a36', 0.5) is half as bright.
+function shade(hex, amount) {
+  const n = parseInt(hex.slice(1), 16);
+  const ch = (v) => Math.round(v * amount).toString(16).padStart(2, '0');
+  return `#${ch(n >> 16)}${ch((n >> 8) & 255)}${ch(n & 255)}`;
+}
+
+function createElevator(canvas, hooks = {}) {
+  const ctx = canvas.getContext('2d');
+  const FLOOR_H = 32;                  // height of one floor
+  const SHAFT_W = 40;
+  const CAR_W = 30;
+  const CAR_H = 25;
+  const SLOT_W = 40;                   // each piece of furniture gets this much room
+
+  // These depend on the canvas size, so layout() sets them (and resize() changes them).
+  let W;        // canvas width in game pixels
+  let H;        // canvas height in game pixels
+  let BASE_Y;   // screen row where the car's floor sits
+  let SHAFT_X;  // left edge of the shaft (always centred)
+  let ROOM_R;   // where the right-hand room starts
+  let CAR_X;
+  let ROOMS;    // [[x0, x1], [x0, x1]]: the rooms left and right of the shaft
+  function layout(width, height) {
+    W = width;
+    H = height;
+    BASE_Y = Math.round(H * 0.76);
+    SHAFT_X = Math.round(W / 2 - SHAFT_W / 2);
+    ROOM_R = SHAFT_X + SHAFT_W;
+    CAR_X = SHAFT_X + (SHAFT_W - CAR_W) / 2;
+    ROOMS = [[0, SHAFT_X], [ROOM_R, W]];
+  }
+  layout(canvas.width, canvas.height);
+
+  const reduceMotion = reduceMotionQuery();
+
+  let shown = 0;       // the floor the car is drawn at (fractional while moving)
+  let target = 0;      // the floor it's heading to
+  let lastWhole = 0;   // last whole floor we told the game about
+  let time = 0;        // seconds since start, for flicker and twinkle
+  let arriveGlow = 0;
+  let topSpeed = 18;   // floors per second; faster when replaying a saved ride
+  let lastFrame = performance.now();
+  let doors = 1;       // 0 = shut, 1 = wide open
+  const DOOR_TIME = reduceMotionQuery() ? 0.1 : 0.45; // seconds to open or close
+  let settled = [];    // callbacks waiting for the car to stop with its doors open
+  let held = false;    // closeDoors() is holding the doors shut while the car stands still
+  let shutWaiting = [];// callbacks waiting for the doors to be fully shut
+  let doorMotion = 0;  // -1 closing, 1 opening, 0 still: the door sound plays once per movement
+  let music = false;   // is a song playing? Then the speakers send out notes
+  let notes = [];      // music notes floating out of the car: { x, y, vx, vy, age, glyph, color }
+  let nextNote = 0;
+  let rider = 'male';  // who's riding (see AVATAR_LOOKS in avatar.js)
+
+  // ---------- drawing helpers ----------
+  function rect(x, y, w, h, color) {
+    ctx.fillStyle = color;
+    ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+  }
+
+  function sprite(name, x, y) {
+    const { rows, colors } = SPRITES[name];
+    for (let r = 0; r < rows.length; r++) {
+      for (let c = 0; c < rows[r].length; c++) {
+        const ch = rows[r][c];
+        if (ch !== '.') rect(x + c, y + r, 1, 1, colors[ch]);
+      }
+    }
+  }
+
+  // Draw a sprite standing on the floor at height `floorY`.
+  function spriteOnFloor(name, x, floorY) {
+    sprite(name, x, floorY - SPRITES[name].rows.length);
+  }
+
+  function disc(cx, cy, r, color) {
+    for (let dy = -r; dy <= r; dy++) {
+      const half = Math.floor(Math.sqrt(r * r - dy * dy));
+      rect(cx - half, cy + dy, half * 2 + 1, 1, color);
+    }
+  }
+
+  function text(str, x, y, color) {
+    ctx.fillStyle = color;
+    let cx = Math.round(x);
+    for (const ch of str) {
+      const glyph = GLYPHS[ch];
+      if (glyph) {
+        for (let r = 0; r < 5; r++) {
+          for (let c = 0; c < 3; c++) {
+            if (glyph[r][c] === '1') ctx.fillRect(cx + c, Math.round(y) + r, 1, 1);
+          }
+        }
+      }
+      cx += 4;
+    }
+  }
+  const textWidth = (str) => str.length * 4 - 1;
+
+  // ---------- wall patterns: the "wallpaper" of each zone ----------
+  function wallPattern(tier, P, top, floorY, rnd) {
+    for (const [x0, x1] of ROOMS) {
+      const w = x1 - x0;
+      if (tier === 0) {
+        for (let i = 0; i < Math.max(2, Math.round(w / 25)); i++) { // water stains
+          rect(x0 + rnd() * (w - 10), top + 4 + rnd() * 14, 4 + rnd() * 6, 3 + rnd() * 4, P.wallDark);
+        }
+        let cx = x0 + 4 + rnd() * (w - 8); // a crack
+        for (let y = top + 1; y < top + 9; y++) {
+          rect(cx, y, 1, 1, '#2a221b');
+          cx += rnd() < 0.5 ? -1 : 1;
+        }
+        for (let x = x0; x < x1; x += 6) { // broken skirting board
+          if (rnd() > 0.3) rect(x, floorY - 2, 5, 2, P.trim);
+        }
+      } else if (tier === 1) {
+        rect(x0, top, w, 1, P.trim);
+        rect(x0, floorY - 9, w, 9, P.wallDark);
+        rect(x0, floorY - 10, w, 1, P.trim);
+      } else if (tier === 2) {
+        for (let x = x0; x < x1; x += 4) rect(x, top + 2, 2, FLOOR_H - 5, P.wallDark);
+        rect(x0, top, w, 2, P.trim);
+        rect(x0, floorY - 8, w, 8, '#5a1520');
+        rect(x0, floorY - 9, w, 1, P.trim);
+      } else if (tier === 3) {
+        const wy = top + 3;
+        const wh = FLOOR_H - 12;
+        rect(x0 + 2, wy, w - 4, wh, '#6fbfe8');
+        rect(x0 + 2, wy + wh - 6, w - 4, 6, '#a9d8f2');
+        for (let bx = x0 + 3; bx < x1 - 8; bx += 12) { // distant skyline
+          const bh = 2 + Math.floor(rnd() * 5);
+          rect(bx + rnd() * 4, wy + wh - bh, 5, bh, '#8fb0c8');
+        }
+        const cloudX = x0 + 2 + ((time * 3 + rnd() * 60) % (w - 10)); // drifting cloud
+        rect(cloudX, wy + 4, 7, 2, '#ffffff');
+        rect(cloudX + 2, wy + 3, 3, 1, '#ffffff');
+        for (let x = x0 + 2; x < x1 - 2; x += 12) rect(x, wy, 1, wh, P.trim);
+        rect(x0 + 2, wy + wh, w - 4, 1, P.trim);
+      } else if (tier === 4) {
+        for (let x = x0 + 2; x < x1; x += 6) {
+          for (let y = top + 3; y < floorY - 2; y += 6) rect(x, y, 1, 1, '#3a2650');
+        }
+        rect(x0, top, w, 1, P.trim);
+        rect(x0, floorY - 1, w, 1, P.trim);
+      } else if (tier === 5) {
+        for (let i = 0; i < 10; i++) { // twinkling stars
+          const sx = x0 + rnd() * w;
+          const sy = top + 2 + rnd() * (FLOOR_H - 7);
+          const on = Math.sin(time * 3 + i * 1.7 + sx) > -0.3;
+          rect(sx, sy, 1, 1, on ? (i % 3 ? '#ffffff' : '#00f0ff') : '#333355');
+        }
+        rect(x0, top, w, 1, P.trim);
+      } else { // Spirit Realm: drifting aurora ribbons and sparkles
+        ctx.globalAlpha = 0.55;
+        for (let x = x0; x < x1; x++) {
+          rect(x, top + 6 + Math.round(3 * Math.sin(x * 0.18 + time * 0.9)), 1, 2, '#3fcf9f');
+          rect(x, top + 13 + Math.round(3 * Math.sin(x * 0.13 - time * 0.7 + 2)), 1, 1, '#e07ac8');
+        }
+        ctx.globalAlpha = 1;
+        for (let i = 0; i < 6; i++) {
+          const on = Math.sin(time * 2.5 + i * 2.1) > 0.2;
+          if (on) rect(x0 + rnd() * w, top + 2 + rnd() * (FLOOR_H - 8), 1, 1, '#ffffff');
+          else rnd(), rnd();
+        }
+      }
+    }
+  }
+
+  // ---------- ceiling lights ----------
+  function lights(tier, P, n, top) {
+    const spots = [];
+    for (const [x0, x1] of ROOMS) {
+      const count = Math.max(1, Math.round((x1 - x0) / 48));
+      for (let i = 0; i < count; i++) spots.push([x0, x1, Math.round(x0 + ((i + 0.5) * (x1 - x0)) / count)]);
+    }
+    for (const [x0, x1, cx] of spots) {
+      if (tier === 0) {
+        const flicker = seededRandom(n * 31 + Math.floor(time * 8))() < 0.15;
+        rect(cx, top, 1, 4, '#222222');
+        rect(cx - 1, top + 4, 3, 2, flicker ? '#5a5030' : P.light);
+      } else if (tier === 1) {
+        rect(cx - 8, top + 1, 16, 1, '#8a8a80');
+        rect(cx - 7, top + 2, 14, 1, P.light);
+      } else if (tier === 2) {
+        for (const sx of [Math.max(x0 + 2, cx - 16), Math.min(x1 - 4, cx + 14)]) {
+          rect(sx, top + 9, 2, 3, P.trim);
+          rect(sx, top + 7, 2, 2, P.light);
+        }
+      } else if (tier === 3) {
+        rect(cx - 10, top + 1, 20, 1, P.light);
+      } else if (tier === 4) {
+        const sparkle = Math.sin(time * 5 + n) > 0.4 ? '#ffffff' : P.light;
+        rect(cx, top + 1, 1, 3, P.trim);
+        rect(cx - 5, top + 4, 11, 1, P.trim);
+        for (const dx of [-5, -2, 2, 5]) rect(cx + dx, top + 2, 1, 2, P.light);
+        rect(cx - 3, top + 5, 1, 1, sparkle);
+        rect(cx + 3, top + 5, 1, 1, sparkle);
+        rect(cx, top + 6, 1, 1, '#ffffff');
+      } else if (tier === 5) {
+        const pulse = Math.sin(time * 4 + n) > 0 ? P.trim : '#ff3ad0';
+        rect(x0 + 2, top + 2, x1 - x0 - 4, 1, pulse);
+      } else { // floating will-o'-the-wisps
+        for (const [dx, phase] of [[-10, 0], [9, 2]]) {
+          const wy = top + 4 + Math.round(2 * Math.sin(time * 1.6 + phase + n));
+          ctx.globalAlpha = 0.35;
+          rect(cx + dx - 1, wy - 1, 4, 4, P.light);
+          ctx.globalAlpha = 1;
+          rect(cx + dx, wy, 2, 2, '#ffffff');
+        }
+      }
+    }
+  }
+
+  // ---------- furniture: a few options per zone, picked at random per floor ----------
+  const DECOR = [
+    [ // 0 Condemned Lobby
+      function boardedWindow(x, fy) {
+        const wx = x + 2;
+        const wy = fy - 23;
+        rect(wx - 1, wy - 1, 18, 14, '#2a221b');
+        rect(wx, wy, 16, 12, '#14141c');
+        for (let i = 0; i < 16; i++) {
+          rect(wx + i, wy + 2 + Math.floor(i * 0.45), 1, 2, '#7a5a34');
+          rect(wx + i, wy + 9 - Math.floor(i * 0.45), 1, 2, '#6a4c2a');
+        }
+      },
+      function crates(x, fy) {
+        const crate = (cx, cy, w, h) => {
+          rect(cx, cy, w, h, '#3a2814');
+          rect(cx + 1, cy + 1, w - 2, h - 2, '#6e4a26');
+          for (let i = 1; i < w - 1; i++) rect(cx + i, cy + 1 + Math.floor((i - 1) * (h - 3) / (w - 3)), 1, 1, '#4a3018');
+        };
+        crate(x + 2, fy - 10, 12, 10);
+        crate(x + 15, fy - 8, 10, 8);
+        crate(x + 5, fy - 18, 9, 8);
+      },
+      function puddleAndRat(x, fy) {
+        rect(x + 4, fy - 1, 14, 1, '#3c4652');
+        rect(x + 6, fy - 2, 9, 1, '#46525e');
+        spriteOnFloor('rat', x + 20, fy);
+      },
+    ],
+    [ // 1 Walk-up Offices
+      function blindsWindow(x, fy) {
+        const wx = x + 3;
+        const wy = fy - 25;
+        rect(wx - 1, wy - 1, 20, 15, '#8a7b5c');
+        rect(wx, wy, 18, 13, '#9fd3f0');
+        for (let y = wy; y < wy + 9; y += 2) rect(wx, y, 18, 1, '#efe7cf');
+        rect(wx + 15, wy, 1, 11, '#6a5f48');
+      },
+      function filingCabinet(x, fy) {
+        rect(x + 6, fy - 15, 10, 15, '#5f6469');
+        rect(x + 7, fy - 14, 8, 14, '#8a8f94');
+        for (let i = 0; i < 3; i++) {
+          rect(x + 7, fy - 14 + i * 5 + 4, 8, 1, '#5f6469');
+          rect(x + 10, fy - 13 + i * 5, 2, 1, '#c8ccd0');
+        }
+      },
+      function plantAndCooler(x, fy) {
+        spriteOnFloor('plant', x + 2, fy);
+        rect(x + 16, fy - 10, 7, 10, '#e4e4e0');
+        rect(x + 17, fy - 7, 1, 1, '#3d6d99');
+        rect(x + 17, fy - 15, 5, 5, '#7fc4f0');
+      },
+    ],
+    [ // 2 Grand Hotel
+      function painting(x, fy) {
+        const px = x + 3;
+        const py = fy - 25;
+        rect(px, py, 20, 13, '#d6a83c');
+        rect(px + 2, py + 2, 16, 9, '#8ec5e8');
+        rect(px + 2, py + 7, 16, 4, '#4a8a3a');
+        rect(px + 13, py + 3, 2, 2, '#fff0a0');
+      },
+      function palm(x, fy) { spriteOnFloor('palm', x + 8, fy); },
+      function roomDoor(x, fy, P, rnd, n) {
+        const dx = x + 8;
+        rect(dx - 1, fy - 21, 14, 21, P.trim);
+        rect(dx, fy - 20, 12, 20, '#4a2010');
+        rect(dx + 2, fy - 18, 8, 7, '#5a2a18');
+        rect(dx + 2, fy - 9, 8, 7, '#5a2a18');
+        rect(dx + 9, fy - 10, 2, 2, '#ffe08a');
+        rect(dx + 3, fy - 24, 6, 2, P.trim);
+      },
+    ],
+    [ // 3 Sky Tower
+      function desk(x, fy) {
+        rect(x + 2, fy - 9, 24, 2, '#d0d6dc');
+        rect(x + 3, fy - 7, 1, 7, '#9aa4b0');
+        rect(x + 24, fy - 7, 1, 7, '#9aa4b0');
+        rect(x + 8, fy - 18, 11, 8, '#1a1f26');
+        rect(x + 9, fy - 17, 9, 6, Math.sin(time * 2) > 0 ? '#5fd0ff' : '#4fc0ef');
+        rect(x + 13, fy - 10, 2, 1, '#1a1f26');
+      },
+      function plant(x, fy) { spriteOnFloor('whitePlant', x + 10, fy); },
+      function lounge(x, fy) {
+        rect(x + 4, fy - 7, 10, 3, '#e86a4a');
+        rect(x + 4, fy - 12, 3, 5, '#e86a4a');
+        rect(x + 5, fy - 4, 1, 4, '#c4ccd4');
+        rect(x + 12, fy - 4, 1, 4, '#c4ccd4');
+        rect(x + 18, fy - 6, 6, 1, '#c4ccd4');
+        rect(x + 20, fy - 5, 2, 5, '#9aa4b0');
+      },
+    ],
+    [ // 4 Penthouse Suites
+      function nightWindow(x, fy, P, rnd) {
+        const wx = x + 2;
+        const wy = fy - 25;
+        rect(wx - 1, wy - 1, 28, 18, P.trim);
+        rect(wx, wy, 26, 16, '#141a3a');
+        rect(wx + 20, wy + 2, 2, 2, '#fff6d0');
+        let bx = wx;
+        while (bx < wx + 26) {
+          const bw = 3 + Math.floor(rnd() * 4);
+          const bh = 5 + Math.floor(rnd() * 9);
+          const w = Math.min(bw, wx + 26 - bx);
+          rect(bx, wy + 16 - bh, w, bh, '#0a0c1e');
+          for (let i = 0; i < 3; i++) {
+            if (rnd() < 0.6) rect(bx + Math.floor(rnd() * w), wy + 16 - bh + 1 + Math.floor(rnd() * (bh - 2)), 1, 1, '#ffd34d');
+          }
+          bx += bw + 1;
+        }
+      },
+      function sofa(x, fy) {
+        rect(x + 3, fy - 10, 24, 5, '#1f6f6f');
+        rect(x + 3, fy - 5, 24, 3, '#2a8a8a');
+        rect(x + 1, fy - 8, 3, 6, '#1f6f6f');
+        rect(x + 26, fy - 8, 3, 6, '#1f6f6f');
+        rect(x + 4, fy - 2, 1, 2, '#f0c040');
+        rect(x + 25, fy - 2, 1, 2, '#f0c040');
+      },
+      function trophy(x, fy) {
+        rect(x + 9, fy - 6, 11, 6, '#3a2650');
+        rect(x + 9, fy - 6, 11, 1, '#f0c040');
+        spriteOnFloor('trophy', x + 11, fy - 6);
+      },
+    ],
+    [ // 5 Orbital Deck
+      function porthole(x, fy) {
+        const cx = x + 15;
+        const cy = fy - 15;
+        disc(cx, cy, 10, '#00f0ff');
+        disc(cx, cy, 9, '#000010');
+        disc(cx, cy, 5, '#3a7ad8');
+        rect(cx - 3, cy - 2, 3, 2, '#3ac87a');
+        rect(cx + 1, cy + 1, 2, 2, '#3ac87a');
+        rect(cx - 8, cy, 17, 1, '#ff3ad0');
+      },
+      function robot(x, fy) { spriteOnFloor('robot', x + 12, fy); },
+      function hologram(x, fy) {
+        rect(x + 8, fy - 2, 12, 2, '#333366');
+        ctx.globalAlpha = 0.25 + 0.15 * Math.sin(time * 8);
+        for (let i = 0; i < 12; i++) rect(x + 14 - Math.floor(i / 2), fy - 3 - i, 1 + Math.floor(i / 2) * 2, 1, '#00f0ff');
+        ctx.globalAlpha = 1;
+        sprite('note', x + 11, fy - 13 + Math.round(Math.sin(time * 2)));
+      },
+    ],
+    [ // 6 Spirit Realm
+      function ghost(x, fy, P, rnd, n) {
+        ctx.globalAlpha = 0.85;
+        sprite('ghost', x + 12, fy - 13 + Math.round(2 * Math.sin(time * 2 + n)));
+        ctx.globalAlpha = 1;
+        rect(x + 12, fy - 1, 7, 1, '#1c1033'); // its shadow
+      },
+      function crystals(x, fy) {
+        spriteOnFloor('crystal', x + 6, fy);
+        spriteOnFloor('crystal', x + 15, fy);
+        const glint = Math.sin(time * 3) > 0.6;
+        if (glint) rect(x + 18, fy - 6, 1, 1, '#ffffff');
+      },
+      function lanterns(x, fy, P, rnd, n) {
+        sprite('lantern', x + 6, fy - 22 + Math.round(Math.sin(time * 1.5 + n)));
+        sprite('lantern', x + 18, fy - 15 + Math.round(Math.sin(time * 1.5 + n + 2)));
+      },
+    ],
+  ];
+
+  // The street entrance, only on the ground floor.
+  function lobbyDoor(x, fy) {
+    rect(x + 4, fy - 22, 24, 22, '#2a221b');
+    rect(x + 5, fy - 21, 10, 21, '#1c2228');
+    rect(x + 17, fy - 21, 10, 21, '#1c2228');
+    rect(x + 6, fy - 20, 3, 6, '#2c3640');
+    rect(x + 5, fy - 11, 10, 1, '#6a6a6a');
+    rect(x + 17, fy - 11, 10, 1, '#6a6a6a');
+  }
+
+  // ---------- one floor of the building ----------
+  function drawFloor(n, bottom) {
+    const top = bottom - FLOOR_H;
+    const floorY = bottom - 3;
+    if (bottom < 0 || top > H) return;
+
+    if (n < 0) { // underground: dirt and the bottom of the shaft
+      const rnd = seededRandom(1000 + n);
+      rect(0, top, W, FLOOR_H, '#3b2a1c');
+      for (let i = 0; i < 30; i++) rect(rnd() * W, top + rnd() * FLOOR_H, 1 + rnd() * 2, 1, rnd() < 0.5 ? '#2b1e14' : '#4f3a26');
+      for (let i = 0; i < 3; i++) rect(rnd() * W, top + rnd() * FLOOR_H, 3, 2, '#5a5550');
+      rect(SHAFT_X, top, SHAFT_W, FLOOR_H, '#0d0a08');
+      if (n === -1) {
+        for (let y = top + 6; y < top + 16; y += 2) rect(SHAFT_X + 17, y, 6, 1, '#555555');
+        rect(SHAFT_X + 15, top + 16, 10, 2, '#444444');
+      }
+      return;
+    }
+
+    const tier = tierForFloor(n);
+    const P = PALETTES[tier];
+    const rnd = seededRandom(n * 9973 + 17);
+
+    // Rooms either side of the shaft
+    for (const [x0, x1] of ROOMS) rect(x0, top, x1 - x0, FLOOR_H, P.wall);
+    wallPattern(tier, P, top, floorY, rnd);
+    lights(tier, P, n, top);
+
+    // Furniture: a row of "slots" in each room, each with a random piece
+    // (never the same piece twice in a row). Wider screens get more slots.
+    const options = DECOR[tier];
+    const slots = [];
+    for (let x = SHAFT_X - 8 - SLOT_W + 4; x >= 2; x -= SLOT_W) slots.push(x);          // left room
+    for (let x = ROOM_R + 6; x + SLOT_W - 6 <= W; x += SLOT_W) slots.push(x);           // right room
+    const streetDoor = Math.min(...slots);
+    let previous = -1;
+    for (const x of slots) {
+      let pick = Math.floor(rnd() * options.length);
+      if (pick === previous) pick = (pick + 1) % options.length;
+      previous = pick;
+      if (n === 0 && x === streetDoor) lobbyDoor(x, floorY); // the way in from the street
+      else options[pick](x, floorY, P, rnd, n);
+    }
+
+    // Floor slabs
+    for (const [x0, x1] of ROOMS) {
+      rect(x0, floorY, x1 - x0, 3, P.floor);
+      rect(x0, floorY, x1 - x0, 1, P.floorTop);
+      if (tier === 6) { // the floor is a cloud: puffy bumps along the top
+        for (let x = x0 + (n * 3) % 7; x < x1 - 4; x += 7) {
+          rect(x, floorY - 1, 5, 1, P.floorTop);
+          rect(x + 1, floorY - 2, 3, 1, P.floorTop);
+        }
+      }
+    }
+
+    // The shaft: dark column with guide rails and a closed landing door
+    rect(SHAFT_X, top, SHAFT_W, FLOOR_H, P.shaft);
+    rect(SHAFT_X + 2, top, 1, FLOOR_H, P.rail);
+    rect(SHAFT_X + SHAFT_W - 3, top, 1, FLOOR_H, P.rail);
+    rect(CAR_X, floorY - CAR_H + 1, CAR_W, CAR_H - 1, P.wallDark);
+    rect(CAR_X + CAR_W / 2, floorY - CAR_H + 1, 1, CAR_H - 1, P.shaft);
+    rect(CAR_X - 2, floorY, CAR_W + 4, 1, P.floorTop);
+
+    // Floor number plate next to the shaft
+    const label = floorLabel(n);
+    const plateW = textWidth(label) + 4;
+    rect(SHAFT_X - plateW - 2, top + 3, plateW, 9, '#000000');
+    text(label, SHAFT_X - plateW, top + 5, P.digit);
+  }
+
+  // ---------- the elevator car (it gets fancier too) ----------
+  // The doors, shut. Each zone has its own pattern.
+  function doorFace(tier, x, doorY, doorH) {
+    const P = PALETTES[tier];
+    rect(x + 3, doorY, 24, doorH, P.carHi);
+    rect(x + 15, doorY, 1, doorH, P.carDark);
+    if (tier === 0) { // rusty cage gate
+      for (let i = 0; i < 8; i++) if (i !== 5) rect(x + 4 + i * 3, doorY, 1, doorH, P.carDark);
+      rect(x + 3, doorY + 6, 24, 1, P.carDark);
+      rect(x + 22, doorY + 3, 3, 2, '#4a2a12');
+      rect(x + 5, doorY + 9, 2, 2, '#4a2a12');
+    } else if (tier === 1) { // wood panels
+      rect(x + 5, doorY + 2, 8, doorH - 4, P.car);
+      rect(x + 18, doorY + 2, 8, doorH - 4, P.car);
+    } else if (tier === 2) { // brass with diamonds
+      for (const dx of [9, 21]) {
+        rect(x + dx, doorY + 4, 1, 1, P.carDark);
+        rect(x + dx - 1, doorY + 5, 3, 1, P.carDark);
+        rect(x + dx, doorY + 6, 1, 1, P.carDark);
+      }
+    } else if (tier === 3) { // chrome with glass windows
+      rect(x + 5, doorY + 2, 8, 6, '#7ec8f0');
+      rect(x + 18, doorY + 2, 8, 6, '#7ec8f0');
+      rect(x + 6, doorY + 3, 1, 2, '#ffffff');
+      rect(x + 19, doorY + 3, 1, 2, '#ffffff');
+    } else if (tier === 4) { // gold with sparkles
+      for (let i = 0; i < 4; i++) {
+        const on = Math.sin(time * 6 + i * 2) > 0.5;
+        rect(x + 5 + i * 6, doorY + 3 + (i % 2) * 6, 1, 1, on ? '#ffffff' : P.car);
+      }
+    } else if (tier === 5) { // neon stripe
+      rect(x + 5, doorY + 2, 20, 1, '#ff3ad0');
+    }
+  }
+
+  // The speakers pump in time with the music (well, at about 120 beats a minute).
+  const beat = () => music && (time * 2) % 1 < 0.3;
+
+  // Inside the car: a lit cabin with a handrail and a speaker on each side.
+  function cabin(tier, x, doorY, doorH) {
+    const P = PALETTES[tier];
+    const base = tier === 6 ? '#c8b8ff' : P.car;
+    rect(x + 3, doorY, 24, doorH, shade(base, 0.45));
+    rect(x + 3, doorY + doorH - 2, 24, 2, shade(base, 0.65));       // the floor
+    rect(x + 3, doorY + 8, 24, 1, P.trim);                         // handrail
+    rect(x + 6, doorY, 18, 1, '#ffffff');                          // ceiling light
+    ctx.globalAlpha = 0.18;
+    rect(x + 4, doorY + 1, 22, doorH - 3, P.light);
+    ctx.globalAlpha = 1;
+    const pump = beat();
+    for (const sx of [x + 4, x + 22]) {
+      rect(sx, doorY + 2, 4, 5, '#141414');
+      rect(sx + 1, doorY + 3, 2, 2, pump ? '#d8d8d8' : '#6a6a6a'); // the cone moves
+      if (pump) { rect(sx, doorY + 2, 4, 1, P.digit); rect(sx, doorY + 6, 4, 1, P.digit); }
+      rect(sx + 1, doorY + 6, 2, 1, '#3a3a3a');
+    }
+    // Your rider, between the speakers: vibing while the music plays.
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x + 3, doorY, 24, doorH);
+    ctx.clip();
+    drawAvatar(rect, {
+      kind: rider, x: x + 15, foot: doorY + doorH - 2, h: 11, t: time,
+      pose: music ? 'vibe' : 'stand', beat: (time * 2) % 1, bar: Math.floor(time * 2),
+    });
+    ctx.restore();
+  }
+
+  function drawCar(tier, jitter) {
+    const P = PALETTES[tier];
+    const x = CAR_X + jitter;
+    const y = BASE_Y - CAR_H;
+
+    if (tier === 6) { // no cables in the Spirit Realm: just shimmering threads of light
+      for (let cy = Math.floor(time * 12) % 3; cy < y - 2; cy += 3) {
+        rect(x + 9, cy, 1, 1, P.cable);
+        rect(x + CAR_W - 10, cy, 1, 1, P.cable);
+      }
+      ctx.globalAlpha = 0.35; // a soft glow
+      rect(x - 2, y - 1, CAR_W + 4, CAR_H + 2, P.trim);
+      ctx.globalAlpha = 1;
+    } else {
+      rect(x + 9, 0, 1, y - 2, P.cable);
+      rect(x + CAR_W - 10, 0, 1, y - 2, P.cable);
+    }
+    rect(x + 7, y - 2, CAR_W - 14, 2, P.carDark);
+
+    rect(x, y, CAR_W, CAR_H, P.carDark);
+    rect(x + 1, y + 1, CAR_W - 2, CAR_H - 2, P.car);
+    if (tier !== 6) rect(x + 1, y + 1, CAR_W - 2, 1, P.carHi);
+
+    // Floor display inside the car
+    rect(x + 7, y + 2, CAR_W - 14, 7, tier === 6 ? '#120a24' : '#000000');
+    const label = floorLabel(Math.round(shown));
+    text(label, x + CAR_W / 2 - textWidth(label) / 2, y + 3, P.digit);
+    if (tier !== 6) rect(x + 3, y + 3, 3, 3, arriveGlow > 0 ? '#7fff7f' : '#224422');
+
+    // Doors: shut while moving, open while standing still. Each half slides sideways.
+    const doorY = y + 10;
+    const doorH = CAR_H - 11;
+    if (doors <= 0) {
+      doorFace(tier, x, doorY, doorH);
+    } else {
+      cabin(tier, x, doorY, doorH);
+      const shift = Math.round(doors * 12);
+      for (const dir of [-1, 1]) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x + 3, doorY, 24, doorH);
+        ctx.clip();
+        ctx.translate(dir * shift, 0);
+        ctx.beginPath();
+        ctx.rect(dir < 0 ? x + 3 : x + 15, doorY, 12, doorH);
+        ctx.clip();
+        doorFace(tier, x, doorY, doorH);
+        ctx.restore();
+      }
+    }
+
+    if (tier === 2) { // brass lamps on top
+      rect(x + 4, y - 4, 2, 2, P.carHi);
+      rect(x + CAR_W - 6, y - 4, 2, 2, P.carHi);
+    } else if (tier === 5) { // space elevator: neon outline and thrusters
+      rect(x - 1, y, 1, CAR_H, P.trim);
+      rect(x + CAR_W, y, 1, CAR_H, P.trim);
+      rect(x, y - 1, CAR_W, 1, P.trim);
+      const flame = Math.sin(time * 30) > 0 ? '#ff3ad0' : '#ffb43a';
+      rect(x + 6, BASE_Y, 3, 2, flame);
+      rect(x + CAR_W - 9, BASE_Y, 3, 2, flame);
+    } else if (tier === 6) { // the halo and sparkles
+      const hy = y - 8 + Math.round(Math.sin(time * 2));
+      rect(x + 10, hy, 10, 1, '#ffe08a');
+      rect(x + 8, hy + 1, 2, 1, '#ffe08a');
+      rect(x + 20, hy + 1, 2, 1, '#ffe08a');
+      rect(x + 10, hy + 2, 10, 1, '#ffe08a');
+      for (let i = 0; i < 4; i++) {
+        if (Math.sin(time * 4 + i * 1.6) > 0.5) rect(x - 3 + (i % 2) * (CAR_W + 5), y + 4 + i * 5, 1, 1, '#ffffff');
+      }
+    }
+  }
+
+  // The notes floating out of the speakers, drawn on top of everything.
+  function drawNotes() {
+    for (const n of notes) {
+      ctx.globalAlpha = Math.min(1, Math.max(0, 1.4 - n.age / 1.6));
+      const glyph = NOTE_GLYPHS[n.glyph];
+      const nx = Math.round(n.x + 2 * Math.sin(n.age * 4 + n.phase));
+      glyph.forEach((row, r) => [...row].forEach((ch, c) => { if (ch === 'c') rect(nx + c, Math.round(n.y) + r, 1, 1, n.color); }));
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // ---------- animation ----------
+  function update(dt) {
+    time += dt;
+    if (arriveGlow > 0) arriveGlow -= dt;
+    updateNotes(dt);
+
+    const run = (list) => list.forEach((fn) => fn());
+    if (held || shown < target) { // shut: held shut, or about to move
+      if (doors > 0) {
+        if (doorMotion !== -1 && hooks.onDoors) hooks.onDoors(false);
+        doorMotion = -1;
+        doors = Math.max(0, doors - dt / DOOR_TIME);
+      }
+      if (doors > 0) return;      // still closing
+      doorMotion = 0;
+      if (shutWaiting.length) { const waiting = shutWaiting; shutWaiting = []; run(waiting); }
+      if (shown >= target) return; // held shut, standing still
+    } else { // standing still: open up
+      if (doors < 1) {
+        if (doorMotion !== 1 && hooks.onDoors) hooks.onDoors(true);
+        doorMotion = 1;
+        doors = Math.min(1, doors + dt / DOOR_TIME);
+      }
+      if (doors >= 1) {
+        doorMotion = 0;
+        if (settled.length) { const waiting = settled; settled = []; run(waiting); }
+      }
+      return;
+    }
+
+    const remaining = target - shown;
+    const speed = reduceMotion ? 200 : Math.min(topSpeed, 2.5 + remaining * 1.2); // floors per second
+    shown = Math.min(target, shown + speed * dt);
+
+    const whole = Math.floor(shown + 1e-6);
+    while (lastWhole < whole) {
+      lastWhole++;
+      if (hooks.onPass) hooks.onPass(lastWhole);
+    }
+    if (shown >= target) {
+      arriveGlow = 0.8;
+      if (hooks.onArrive) hooks.onArrive(target);
+    }
+  }
+
+  // While music plays and the doors are open, each speaker sends out a note
+  // every so often; the notes drift up and outward, then fade.
+  function updateNotes(dt) {
+    for (const n of notes) {
+      n.age += dt;
+      n.x += n.vx * dt;
+      n.y += n.vy * dt;
+    }
+    notes = notes.filter((n) => n.age < 2.2);
+    if (!music || doors < 1 || time < nextNote) return;
+    nextNote = time + 0.2 + Math.random() * 0.18;
+    const tier = tierForFloor(Math.floor(shown + 1e-6));
+    const P = PALETTES[tier];
+    const left = notes.length % 2 === 0;
+    const y = BASE_Y - CAR_H + 12;
+    notes.push({
+      x: left ? CAR_X + 3 : CAR_X + CAR_W - 7,
+      y,
+      vx: (left ? -1 : 1) * (6 + Math.random() * 10),
+      vy: -(9 + Math.random() * 8),
+      age: 0,
+      phase: Math.random() * 6,
+      glyph: [0, 0, 1, 1, 2][Math.floor(Math.random() * 5)],
+      color: [P.digit, '#ffffff', P.light][Math.floor(Math.random() * 3)],
+    });
+  }
+
+  function draw() {
+    rect(0, 0, W, H, '#000000');
+    const moving = shown < target;
+    const carTier = tierForFloor(Math.floor(shown + 1e-6));
+    const jitter = moving && carTier === 0 ? Math.round(Math.sin(time * 70)) : 0; // the old car rattles
+    const first = Math.floor(shown - (H - BASE_Y) / FLOOR_H) - 1;
+    const last = Math.ceil(shown + BASE_Y / FLOOR_H) + 1;
+    for (let n = first; n <= last; n++) {
+      drawFloor(n, Math.round(BASE_Y + 3 + (shown - n) * FLOOR_H));
+    }
+    drawCar(carTier, jitter);
+    drawNotes();
+  }
+
+  function frame(now) {
+    const dt = Math.min(0.05, (now - lastFrame) / 1000);
+    lastFrame = now;
+    update(dt);
+    draw();
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  return {
+    goTo(floor, fast = false) {
+      target = Math.max(target, floor);
+      topSpeed = fast ? 90 : 18;
+    },
+    reset() {
+      shown = 0; target = 0; lastWhole = 0; doors = 1; settled = []; notes = [];
+      held = false; shutWaiting = []; doorMotion = 0;
+    },
+    // Call fn once the car has stopped and its doors are open again.
+    onceSettled(fn) { settled.push(fn); },
+    // Close the doors where the car stands (with the door sound) and hold them
+    // shut; fn runs once they're fully shut (straight away, next frame, if they already are).
+    closeDoors(fn) { held = true; if (fn) shutWaiting.push(fn); },
+    // Stop holding them shut: a standing car opens up (with the door sound).
+    // fn runs once they're open and the car has stopped.
+    openDoors(fn) { held = false; if (fn) settled.push(fn); },
+    doorsShut() { return doors <= 0; },
+    // How far down the canvas the middle of the car is (in game pixels): the
+    // phone's short building strip is centred on it.
+    carMiddle() { return BASE_Y - CAR_H / 2; },
+    setMusic(on) { music = on; },
+    setRider(kind) { rider = kind; },
+    // Change the canvas size (in game pixels); the building re-lays itself out.
+    resize(width, height) {
+      canvas.width = width;
+      canvas.height = height;
+      layout(width, height);
+    },
+    // Is the car moving, or are its doors on the way open or shut?
+    isMoving() { return shown < target || doorMotion !== 0 || (!held && doors < 1); },
+  };
+}
