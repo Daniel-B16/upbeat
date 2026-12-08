@@ -11,11 +11,14 @@
  *   const elevator = createElevator(canvas, { onPass(floor) {}, onArrive(floor) {}, onDoors(opening) {} });
  *   elevator.goTo(12);   // close the doors, glide up to floor 12, open them again
  *   elevator.onceSettled(fn); // call fn when it has stopped and the doors are open
+ *   elevator.closeDoors(fn);  // shut the doors where it stands and hold them shut; fn runs once they're shut
+ *   elevator.openDoors(fn);   // let them open again (fn runs once they're open); a move still closes them first
+ *   elevator.doorsShut();     // true once they're fully shut
  *   elevator.setMusic(true);  // the car's speakers send out music notes
  *   elevator.reset();    // back to the ground floor
  *
  * While the car is standing still its doors are open, so you can see inside:
- * a lit cabin with a speaker on each side.
+ * a lit cabin with a speaker on each side, unless closeDoors() is holding them shut.
  */
 
 // One colour palette per zone of the building (see TIERS in config.js).
@@ -180,6 +183,9 @@ function createElevator(canvas, hooks = {}) {
   let doors = 1;       // 0 = shut, 1 = wide open
   const DOOR_TIME = reduceMotionQuery() ? 0.1 : 0.45; // seconds to open or close
   let settled = [];    // callbacks waiting for the car to stop with its doors open
+  let held = false;    // closeDoors() is holding the doors shut while the car stands still
+  let shutWaiting = [];// callbacks waiting for the doors to be fully shut
+  let doorMotion = 0;  // -1 closing, 1 opening, 0 still: the door sound plays once per movement
   let music = false;   // is a song playing? Then the speakers send out notes
   let notes = [];      // music notes floating out of the car: { x, y, vx, vy, age, glyph, color }
   let nextNote = 0;
@@ -748,21 +754,27 @@ function createElevator(canvas, hooks = {}) {
     if (arriveGlow > 0) arriveGlow -= dt;
     updateNotes(dt);
 
-    if (shown >= target) { // standing still: open up
+    const run = (list) => list.forEach((fn) => fn());
+    if (held || shown < target) { // shut: held shut, or about to move
+      if (doors > 0) {
+        if (doorMotion !== -1 && hooks.onDoors) hooks.onDoors(false);
+        doorMotion = -1;
+        doors = Math.max(0, doors - dt / DOOR_TIME);
+      }
+      if (doors > 0) return;      // still closing
+      doorMotion = 0;
+      if (shutWaiting.length) { const waiting = shutWaiting; shutWaiting = []; run(waiting); }
+      if (shown >= target) return; // held shut, standing still
+    } else { // standing still: open up
       if (doors < 1) {
-        if (doors === 0 && hooks.onDoors) hooks.onDoors(true);
+        if (doorMotion !== 1 && hooks.onDoors) hooks.onDoors(true);
+        doorMotion = 1;
         doors = Math.min(1, doors + dt / DOOR_TIME);
       }
-      if (doors >= 1 && settled.length) {
-        const waiting = settled;
-        settled = [];
-        waiting.forEach((fn) => fn());
+      if (doors >= 1) {
+        doorMotion = 0;
+        if (settled.length) { const waiting = settled; settled = []; run(waiting); }
       }
-      return;
-    }
-    if (doors > 0) { // close the doors before moving
-      if (doors === 1 && hooks.onDoors) hooks.onDoors(false);
-      doors = Math.max(0, doors - dt / DOOR_TIME);
       return;
     }
 
@@ -836,9 +848,19 @@ function createElevator(canvas, hooks = {}) {
       target = Math.max(target, floor);
       topSpeed = fast ? 90 : 18;
     },
-    reset() { shown = 0; target = 0; lastWhole = 0; doors = 1; settled = []; notes = []; },
+    reset() {
+      shown = 0; target = 0; lastWhole = 0; doors = 1; settled = []; notes = [];
+      held = false; shutWaiting = []; doorMotion = 0;
+    },
     // Call fn once the car has stopped and its doors are open again.
     onceSettled(fn) { settled.push(fn); },
+    // Close the doors where the car stands (with the door sound) and hold them
+    // shut; fn runs once they're fully shut (straight away, next frame, if they already are).
+    closeDoors(fn) { held = true; if (fn) shutWaiting.push(fn); },
+    // Stop holding them shut: a standing car opens up (with the door sound).
+    // fn runs once they're open and the car has stopped.
+    openDoors(fn) { held = false; if (fn) settled.push(fn); },
+    doorsShut() { return doors <= 0; },
     setMusic(on) { music = on; },
     setRider(kind) { rider = kind; },
     // Change the canvas size (in game pixels); the building re-lays itself out.
@@ -847,6 +869,7 @@ function createElevator(canvas, hooks = {}) {
       canvas.height = height;
       layout(width, height);
     },
-    isMoving() { return shown < target || doors < 1; },
+    // Is the car moving, or are its doors on the way open or shut?
+    isMoving() { return shown < target || doorMotion !== 0 || (!held && doors < 1); },
   };
 }

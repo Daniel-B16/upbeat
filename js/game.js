@@ -204,15 +204,16 @@
     if (state.round.floors > 0) banked.classList.add('bump');
   }
 
-  // The song is over: doors close, the car rides up to the new floor, the
-  // doors open again, and then `done` runs.
+  // The doors are shut at the end of a song: with floors banked, the car rides
+  // up to the new floor, dings and opens, then `done` runs; with nothing banked
+  // it stays put with the doors shut, and `done` runs after a short pause.
   function rideUp(done) {
-    if (elevator.isMoving() || state.round.floors > 0) {
+    if (state.round.floors > 0 || elevator.isMoving()) {
       $('indicator').classList.add('moving');
       elevator.goTo(state.floor);
-      elevator.onceSettled(done);
+      elevator.openDoors(done);   // doors stay shut for the ride, then open on arrival
     } else {
-      done();
+      setTimeout(done, CONFIG.shutPause);
     }
   }
 
@@ -421,6 +422,7 @@
     $('tapToPlay').hidden = true;
     setFeedback('Listen…', 'info');
     updateSwapButton();
+    $('closeDoorsBtn').disabled = false;
     showScreen('round');
     music.src = preview.previewUrl;
     playMusic();
@@ -431,6 +433,7 @@
     state.playing = true;
     state.timeLeft = seconds;
     state.lastTick = null;
+    elevator.openDoors();   // the doors open (if the last song shut them) as the music starts
     const input = $('guessInput');
     input.disabled = false;
     input.focus();
@@ -708,6 +711,7 @@
     state.playing = false;
     state.round.over = true;
     updateSwapButton();
+    $('closeDoorsBtn').disabled = true;   // the song is over: no second press
     clearInterval(state.timer);
     $('guessInput').disabled = true;
     $('tapToPlay').hidden = true;
@@ -732,16 +736,24 @@
     if (state.mode === 'daily') saveDaily('playing');
     fadeOutMusic();
     elevator.setMusic(false);
-    // A moment to read the message, then up we go with everything banked.
+    // The doors close: straight away for Close Doors; otherwise after a moment
+    // to read the message. Once they're shut, up we go with everything banked.
     const rideId = state.rideId;
     const ended = performance.now();
-    setTimeout(() => {
+    const shut = () => {
       if (rideId !== state.rideId) return;
-      rideUp(() => {
-        const wait = Math.max(400, 1600 - (performance.now() - ended)); // at least as long as before
-        setTimeout(() => { if (rideId === state.rideId) showSummary(); }, wait);
+      elevator.closeDoors(() => {
+        if (rideId !== state.rideId) return;
+        rideUp(() => {
+          if (rideId !== state.rideId) return;
+          if (round.floors <= 0) { showSummary(); return; }
+          const wait = Math.max(400, 1600 - (performance.now() - ended)); // at least as long as before
+          setTimeout(() => { if (rideId === state.rideId) showSummary(); }, wait);
+        });
       });
-    }, 700);
+    };
+    if (reason === 'skip') shut();
+    else setTimeout(shut, CONFIG.readPause);
   }
 
   // How many of the song's facts you found. Every accepted connection counts

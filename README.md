@@ -92,6 +92,7 @@ Plain HTML, CSS and JavaScript. No frameworks and no build step, so every line y
 | `tests/bonus.test.js` | Automatic checks for the album tracks, band members and samples, the stricter autocorrect and the bonus data |
 | `tests/daily.test.js` | Automatic checks for the daily song picker |
 | `tests/avatar.test.js` | Automatic checks that your rider fits in the car and stands on the floor |
+| `tests/elevator.test.js` | Automatic checks that the ride elevator's doors close and open where the car stands, stay shut while held, and still close for a ride up |
 | `tests/fire.test.js` | Automatic checks that the streak flame climbs the zones and grows |
 | `tests/lobby.test.js` | Automatic checks for how the lobby is sized to the screen and that the opening copy, the Settings dialog and the controls are in place |
 | `tools/` | The scripts that collected the chart hits (see `tools/README.md`) |
@@ -102,7 +103,7 @@ Plain HTML, CSS and JavaScript. No frameworks and no build step, so every line y
 2. `startRound()` turns the song into hidden "slots" (the facts to find) with `buildSlots()` from `match.js`, then plays the music.
 3. Each time you press Enter → `onGuess()` → `scoreGuess()` in `match.js` decides what you found and what it's worth (the year's best award, the two paid connections). Titles and albums are checked before years, so "1999" can score a song called 1999 without using up your year guess.
 4. Right answers call `award()`, which banks the floors (you'll see the total next to the song number). While the song plays, the elevator waits with its doors open and its speakers sending out music notes.
-5. Time runs out, you press Close Doors, or you find everything → `endRound()` → `rideUp()`: the doors close, the elevator `goTo()`s the new floor with everything you banked, and the doors open again. As it passes each floor, `onFloorPass()` checks whether you've reached a new zone and re-themes the page. Then `showSummary()`.
+5. Time runs out, you press Close Doors, or you find everything → `endRound()`: the doors close (`elevator.closeDoors()`, with the door sound), at once for Close Doors and after a short pause (`CONFIG.readPause`) otherwise, so "Time's up!" can be read. Close Doors is then disabled for that song. Once they're shut, `rideUp()`: with floors banked, the elevator `goTo()`s the new floor and the doors open on arrival; with nothing banked, it stays put with the doors shut and the recap follows after `CONFIG.shutPause`. The next song opens the doors (`elevator.openDoors()`) as its music starts. As it passes each floor, `onFloorPass()` checks whether you've reached a new zone and re-themes the page. Then `showSummary()`.
 
 ## Good first changes to try
 
@@ -122,6 +123,7 @@ node tests/daily.test.js
 node tests/avatar.test.js
 node tests/lobby.test.js
 node tests/fire.test.js
+node tests/elevator.test.js
 ```
 
 They check the guess logic, that no song's answers accidentally match each other (for example, a nickname that's also an album title), and that the daily picker gives everyone the same songs without repeats.

@@ -7,6 +7,8 @@
 
 const CONFIG = {
   rounds: 5,          // songs per ride
+  readPause: 700,   // ms to read "Time's up!" (or cleared, or perfect) before the doors close; Close Doors closes at once
+  shutPause: 500,   // ms the shut doors wait before the recap when a song banked nothing
   roundSeconds: 30,   // timer per song (iTunes previews are about 30 seconds long)
   paidConnections: 2, // how many connections per song earn floors
   store: 'US',        // which iTunes storefront to pull previews from
