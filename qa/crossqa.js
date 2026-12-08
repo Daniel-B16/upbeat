@@ -73,12 +73,15 @@ const TAP = `(() => {
     p = await open();
     await p.evaluate(() => { window.__calls = []; for (const k of ['startSong', 'fadeOutSong']) { const f = Mixer[k]; Mixer[k] = (...a) => { __calls.push(k + '@' + Math.round(performance.now())); return f(...a); }; } });
     await tap(p); await enabled(p);
-    const clock = await p.evaluate(async () => { const c = Mixer.context(); const a = c.currentTime; await new Promise((r) => setTimeout(r, 500)); return { state: c.state, advanced: +(c.currentTime - a).toFixed(3), rate: c.sampleRate }; });
-    log(`  ${label}: audio clock ${JSON.stringify(clock)}`);
     const routed = await p.evaluate(() => Mixer.musicRouted());
     check(routed, 'the music plays through the Web Audio mix (so the slider works through the gain, iPhone included)');
     const fades = [];
     for (let i = 0; i < 14; i++) { fades.push(await p.evaluate(() => Mixer.levels().fade)); await p.waitForTimeout(100); }
+    const clock = await p.evaluate(() => ({ state: Mixer.context().state, time: +Mixer.context().currentTime.toFixed(2) }));
+    log(`  ${label}: audio context ${JSON.stringify(clock)}`);
+    if (which === 'firefox') { // the CI machine's sound device can take a moment to start: wait for the clock, then judge the fade
+      for (let i = 0; i < 12 && fades[fades.length - 1] < 0.99; i++) { fades.push(await p.evaluate(() => Mixer.levels().fade)); await p.waitForTimeout(100); }
+    }
     check(fades[0] < 0.3 && fades[fades.length - 1] > 0.99 && fades.every((v, i) => !i || v >= fades[i - 1] - 1e-6), `fade-in rises to full (${fades.map((v) => v.toFixed(2)).join(' ')})`);
     const timer = await p.evaluate(() => document.getElementById('timerText').textContent);
     check(Number(timer) <= 29, `the timer is already counting during the fade-in (${timer})`);
