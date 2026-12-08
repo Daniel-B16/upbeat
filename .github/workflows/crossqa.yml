@@ -1,0 +1,30 @@
+# Temporary: test the sound mix in Chromium, Firefox, WebKit and WebKit as an iPhone.
+name: cross-browser-mix
+on:
+  push:
+    branches: [tmp-audio-mix]
+    paths: ['game/**', 'qa/**', '.github/workflows/crossqa.yml']
+permissions:
+  contents: write
+jobs:
+  qa:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - run: npm i --no-save playwright@1
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: mkdir -p out && rm -f out/results.txt
+      - run: node qa/crossqa.js chromium || true
+      - run: node qa/crossqa.js firefox || true
+      - run: node qa/crossqa.js webkit || true
+      - run: node qa/crossqa.js webkit "iPhone 14" || true
+      - run: cat out/results.txt
+      - run: |
+          git config user.name "upbeat-collector"
+          git config user.email "noreply@github.com"
+          git add out
+          git commit -m "Cross-browser mix results" || echo nothing
+          git pull --rebase || true
+          git push
