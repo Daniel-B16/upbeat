@@ -25,7 +25,7 @@
  *   The lists came from Wikidata ("instance of: human" or a kind of group),
  *   checked by hand.
  *
- * 126 artists with 190 nicknames; 113 groups, 304 people, 28 without a usable surname.
+ * 125 artists with 187 nicknames; 113 groups, 304 people, 28 without a usable surname.
  */
 const ARTIST_NAMES = {
   nicknames: {
