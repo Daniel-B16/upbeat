@@ -1,0 +1,31 @@
+# Temporary: download a few real iTunes previews so the mix can be measured offline.
+name: fetch-samples
+on:
+  push:
+    branches: [tmp-audio-mix]
+    paths: ['ids.txt', '.github/workflows/samples.yml']
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg jq
+      - run: |
+          mkdir -p samples
+          while IFS='=' read -r id itunes; do
+            [ -z "$id" ] && continue
+            url=$(curl -s "https://itunes.apple.com/lookup?id=${itunes}&entity=song&country=US" | jq -r '.results[] | select(.previewUrl) | .previewUrl' | head -1)
+            echo "$id $url"
+            curl -s -o "samples/$id.m4a" "$url"
+            ffmpeg -loglevel error -y -i "samples/$id.m4a" -ac 2 -ar 44100 "samples/$id.wav"
+            echo "$id $url" >> samples/urls.txt
+          done < ids.txt
+          ls -la samples
+      - run: |
+          git config user.name "upbeat-collector"
+          git config user.email "noreply@github.com"
+          git add samples
+          git commit -m "Five preview samples" || echo nothing
+          git push
