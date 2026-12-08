@@ -467,5 +467,141 @@ test('no answer accidentally fills a different fact on the same song', () => {
   }
 });
 
+// ---------- artist nicknames and surnames (js/artist-names.js) ----------
+// Like the game: the song list's names are known words (so they aren't typo-corrected).
+M.rememberSongs(ALL);
+const { ARTIST_NAMES } = require('../js/artist-names.js');
+// A song by this artist (as main artist), preferring a chart song (their aliases are legal names).
+const songBy = (artist, pick = (s) => true) => {
+  const all = ALL.filter((s) => s.artists.some((a) => M.compact(a.name) === M.compact(artist)) && pick(s));
+  return all.find((s) => CHART_SONGS.includes(s)) || all[0];
+};
+const artistHit = (s, text) => { const r = M.startScoring(s); const res = M.scoreGuess(text, r); return { res, r, artist: res.found.some((f) => f.slot.cat === 'artist') }; };
+
+test('nicknames and surnames count for the main artist, on every one of their songs', () => {
+  for (const [artist, text] of [
+    ['Lady Gaga', 'Gaga'], ['Kendrick Lamar', 'Kendrick'], ['Taylor Swift', 'Swift'], ['Justin Bieber', 'Bieber'],
+    ['Ariana Grande', 'Ariana'], ['Ed Sheeran', 'Sheeran'], ['Bruno Mars', 'Bruno'], ['Beyoncé', 'Beyonce'],
+    ['the Weeknd', 'Weeknd'], ['Post Malone', 'Posty'], ['Lil Uzi Vert', 'Uzi'], ['Billie Eilish', 'Billie'],
+    ['Rihanna', 'RiRi'], ['Rihanna', 'Rih'], ['Kanye West', 'Yeezy'], ['Jay-Z', 'Hov'],
+  ]) {
+    const songs = ALL.filter((s) => s.artists.some((a) => M.compact(a.name) === M.compact(artist)));
+    assert.ok(songs.length, artist);
+    for (const s of songs) assert.ok(artistHit(s, text).artist, `"${text}" on ${s.title} (${artist})`);
+  }
+});
+
+test('a found artist still shows their full name, whatever was typed', () => {
+  const { res, r } = artistHit(songBy('Lady Gaga'), 'Gaga');
+  assert.equal(res.found.find((f) => f.slot.cat === 'artist').slot.display, 'Lady Gaga');
+  assert.equal(M.matchedAnswer('Gaga', r.slots.find((x) => x.cat === 'artist')), 'Lady Gaga');
+});
+
+test('a featured artist can be named by surname (or nickname) as a connection', () => {
+  const s = ALL.find((x) => (x.featured || []).some((f) => f.name === 'Nicki Minaj'));
+  const { res } = artistHit(s, 'Minaj');
+  assert.ok(res.found.some((f) => f.slot.cat === 'link' && f.slot.display === 'Nicki Minaj'), `Minaj on ${s.title}`);
+  const s2 = ALL.find((x) => (x.featured || []).some((f) => f.name === 'Jay-Z'));
+  assert.ok(artistHit(s2, 'Hov').res.found.some((f) => f.slot.display === 'Jay-Z'), `Hov on ${s2.title}`);
+});
+
+test('writers still count by full name or surname alone ("Max Martin", "Martin")', () => {
+  const made = { id: 'test-mm', title: 'Testing Song', year: 2010, artists: [{ name: 'Some Singer' }], genres: ['Pop'],
+    credits: [{ name: 'Max Martin', roles: ['writer', 'producer'] }] };
+  assert.ok(artistHit(made, 'Max Martin').res.found.some((f) => f.slot.display === 'Max Martin'));
+  assert.ok(artistHit(made, 'Martin').res.found.some((f) => f.slot.display === 'Max Martin'));
+});
+
+test('accents don’t matter: Beyonce, Buble, Monae, Rose, Rosalia', () => {
+  assert.ok(artistHit(songBy('Beyoncé'), 'Beyonce').artist);
+  assert.ok(artistHit(songBy('Michael Bublé'), 'Buble').artist);
+  const young = ALL.find((x) => (x.featured || []).some((f) => M.compact(f.name) === M.compact('Janelle Monáe')));
+  assert.ok(artistHit(young, 'Monae').res.found.some((f) => M.compact(f.slot.display) === 'janellemonae'), 'featured surname without the accent');
+  assert.ok(artistHit(songBy('Rosé'), 'Rose').res.found.length);
+  const rosalia = { id: 'test-rosalia', title: 'Testing Song', year: 2018, artists: [{ name: 'Rosalía' }], genres: ['Flamenco'] };
+  assert.ok(artistHit(rosalia, 'Rosalia').artist);
+});
+
+test('not counted: a surname on someone else’s song, a band’s last word, "Lil" alone, a 4-letter surname that isn’t listed', () => {
+  assert.equal(artistHit(songBy('Billie Eilish'), 'Swift').artist, false, 'Swift on a Billie Eilish song');
+  for (const [band, word] of [['Imagine Dragons', 'Dragons'], ['Linkin Park', 'Park'], ['Twenty One Pilots', 'Pilots'], ['Fall Out Boy', 'Boy']]) {
+    const s = songBy(band);
+    assert.ok(s, band);
+    assert.equal(artistHit(s, word).res.found.length, 0, `${word} on ${s.title} (${band})`);
+  }
+  for (const artist of ['Lil Wayne', 'Lil Nas X', 'Lil Uzi Vert']) assert.equal(artistHit(songBy(artist), 'Lil').artist, false, `Lil for ${artist}`);
+  for (const [artist, word] of [['Bruno Mars', 'Mars'], ['Charlie Puth', 'Puth'], ['Taio Cruz', 'Cruz']]) {
+    assert.ok(!ARTIST_NAMES.nicknames[artist] || !ARTIST_NAMES.nicknames[artist].includes(word));
+    assert.equal(artistHit(songBy(artist), word).artist, false, `${word} for ${artist}`);
+  }
+  // A stage name's last word isn't a surname: "Rapper", "Stallion", "Wonder"
+  for (const [artist, word] of [['Chance the Rapper', 'Rapper'], ['Megan Thee Stallion', 'Stallion'], ['Stevie Wonder', 'Wonder']]) {
+    const s = ALL.find((x) => [...x.artists, ...(x.featured || [])].some((a) => a.name === artist));
+    if (s) assert.equal(artistHit(s, word).res.found.some((f) => f.slot.cat === 'artist' || f.slot.display === artist), false, `${word} for ${artist}`);
+  }
+});
+
+test('short nicknames must be exact: "Post", "Miss", "Mary" and "Billy" are not typos of Posty, Missy, Mary J and Billie', () => {
+  assert.ok(artistHit(songBy('Post Malone'), 'Posty').artist);
+  assert.equal(artistHit(songBy('Post Malone'), 'Post').artist, false);
+  assert.equal(artistHit(songBy('Missy Elliott'), 'Miss').artist, false);
+  assert.equal(artistHit(songBy('Mary J. Blige'), 'Mary').artist, false);
+  assert.equal(artistHit(songBy('Billie Eilish'), 'Billy').artist, false);
+  // Longer nicknames keep the usual typo allowance.
+  assert.ok(artistHit(songBy('Kendrick Lamar'), 'Kendrik').artist, 'Kendrik');
+});
+
+test('featured people keep their own surnames; featured bands and stage-name words don’t count', () => {
+  const s = ALL.find((x) => x.title === 'Get Low' && (x.featured || []).some((f) => f.name === 'Ying Yang Twins'));
+  if (s) assert.equal(artistHit(s, 'Twins').res.found.length, 0, 'Twins (Ying Yang Twins, a duo)');
+  const wap = ALL.find((x) => x.title === 'WAP');
+  assert.equal(artistHit(wap, 'Stallion').res.found.length, 0, 'Stallion');
+  assert.ok(artistHit(wap, 'Megan').res.found.some((f) => f.slot.display === 'Megan Thee Stallion'), 'Megan');
+  const turn = ALL.find((x) => (x.featured || []).some((f) => f.name === 'Nicki Minaj'));
+  assert.ok(artistHit(turn, 'Nicki').res.found.some((f) => f.slot.display === 'Nicki Minaj'), 'Nicki');
+});
+
+test('a genre or country word is never a surname: it credits the genre or country instead', () => {
+  M.SURNAME_PEOPLE.add(M.compact('Jamie House'));
+  M.SURNAME_PEOPLE.add(M.compact('Ella Jamaica'));
+  try {
+    const made = { id: 'test-house', title: 'Testing Song', year: 2010, artists: [{ name: 'Jamie House' }], featured: [{ name: 'Ella Jamaica' }], genres: ['House'], country: ['Jamaica'] };
+    const house = artistHit(made, 'House');
+    assert.equal(house.artist, false);
+    assert.deepEqual(house.res.found.map((f) => f.slot.cat), ['genre']);
+    const ja = artistHit(made, 'Jamaica');
+    assert.deepEqual(ja.res.found.map((f) => f.slot.cat), ['country']);
+  } finally {
+    M.SURNAME_PEOPLE.delete(M.compact('Jamie House'));
+    M.SURNAME_PEOPLE.delete(M.compact('Ella Jamaica'));
+  }
+});
+
+test('collisions: a nickname spelled exactly like the album names the album ("Whitney")', () => {
+  const s = song('i-wanna-dance-with-somebody-who-loves-me');
+  assert.deepEqual(artistHit(s, 'Whitney').res.found.map((f) => f.slot.cat), ['album']);
+  assert.ok(artistHit(songBy('Whitney Houston', (x) => x.album !== 'Whitney'), 'Whitney').artist, 'still the artist on her other songs');
+});
+
+test('collisions: an exact surname beats a typo-close album ("McCartney" is the artist, not "McCartney II")', () => {
+  const s = ALL.find((x) => x.album === 'McCartney II');
+  assert.deepEqual(artistHit(s, 'McCartney').res.found.map((f) => f.slot.cat), ['artist']);
+});
+
+test('nicknames: every key is an artist in the song data; no nickname is a genre or country word', () => {
+  const names = new Set(ALL.flatMap((s) => [...s.artists, ...(s.featured || []), ...(s.credits || [])].map((p) => M.compact(p.name))));
+  for (const key of Object.keys(ARTIST_NAMES.nicknames)) assert.ok(names.has(M.compact(key)), `unknown artist: ${key}`);
+  const terms = new Set([...M.GENRE_TERMS, ...Object.entries(M.COUNTRY_ALIASES).flat(2)].map((t) => M.compact(t)));
+  for (const [artist, nicks] of Object.entries(ARTIST_NAMES.nicknames)) for (const n of nicks) assert.ok(!terms.has(M.compact(n)), `${n} (${artist})`);
+});
+
+test('every multi-word main or featured artist is sorted as a group, a person, or a person without a usable surname', () => {
+  const sorted = new Set([...ARTIST_NAMES.groups, ...ARTIST_NAMES.people, ...ARTIST_NAMES.noSurname].map((n) => M.compact(n)));
+  const missing = [...new Set(ALL.flatMap((s) => [...s.artists, ...(s.featured || [])].map((p) => p.name)))]
+    .filter((n) => M.normalize(n).split(' ').length > 1 && !sorted.has(M.compact(n)));
+  assert.deepEqual(missing, [], 'add these to js/artist-names.js (groups, people or noSurname)');
+  for (const g of ARTIST_NAMES.groups) assert.ok(!ARTIST_NAMES.people.includes(g), g);
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

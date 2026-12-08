@@ -87,6 +87,31 @@ function allowedTypos(length) {
  */
 const TERMS = new Set();
 const NAMES = new Set();
+
+/*
+ * The names players call artists (js/artist-names.js): nicknames, and which
+ * multi-word artists are people (whose surname counts on its own) rather
+ * than bands. Looked up by compact name, so "Beyoncé"/"Beyonce" and
+ * "the Weeknd"/"The Weeknd" are the same artist.
+ */
+const ARTIST_INFO = typeof ARTIST_NAMES !== 'undefined' ? ARTIST_NAMES
+  : (typeof require === 'function' ? require('./artist-names.js').ARTIST_NAMES : { nicknames: {}, groups: [], people: [], noSurname: [] });
+const NICKNAMES = new Map(Object.entries(ARTIST_INFO.nicknames).map(([name, nicks]) => [compact(name), nicks]));
+const SURNAME_PEOPLE = new Set(ARTIST_INFO.people.map((n) => compact(n)));
+// An artist's nicknames, from the shared list.
+const nicknamesOf = (name) => NICKNAMES.get(compact(name)) || [];
+// A nickname shorter than 7 letters must be typed exactly: one typo away
+// from "Posty" or "Missy" is a different word ("Post", "Miss").
+const shortNickname = (n) => compact(n).length < 7;
+// The surname a person can be named by on its own: the last word of their
+// name, if they're listed as a person (not a band, not a stage-name word),
+// 5+ letters and not a genre/country/instrument word. Else null.
+function surnameOf(name) {
+  if (!SURNAME_PEOPLE.has(compact(name))) return null;
+  const words = normalize(name).split(' ');
+  const last = words[words.length - 1];
+  return words.length > 1 && last.length >= 5 && !TERMS.has(last) ? last : null;
+}
 function rememberTerms(words) { for (const w of words) if (compact(w)) TERMS.add(compact(w)); }
 // The song list's genres and people (game.js and the tests call this once).
 function rememberSongs(songs) {
@@ -96,6 +121,8 @@ function rememberSongs(songs) {
       for (const n of [p.name, ...(p.aliases || [])]) if (compact(n)) NAMES.add(compact(n));
     }
   }
+  // Nicknames are names too: "Hov" is taken as meant, not corrected into something else.
+  for (const nicks of NICKNAMES.values()) for (const n of nicks) if (compact(n)) NAMES.add(compact(n));
 }
 const isKnownWord = (text) => TERMS.has(compact(text)) || NAMES.has(compact(text));
 
@@ -286,11 +313,19 @@ function buildSlots(song, { bonus = true } = {}) {
   const key = (text) => compact(stripParens(text || ''));
   const extra = (bonus && song.bonus) || {};
 
-  // Naming any one main artist counts.
+  // A person's names: their own, the song's aliases for them, and their
+  // nicknames from the shared list (js/artist-names.js).
+  const namesOf = (p) => [p.name, ...list(p.aliases), ...nicknamesOf(p.name)].filter((n, i, all) => all.indexOf(n) === i);
+  const surnamesOf = (people) => people.map((p) => surnameOf(p.name)).filter(Boolean);
+
+  // Naming any one main artist counts: a name, a nickname, or (for a person,
+  // not a band) their surname alone.
   const artists = list(song.artists);
+  const ownArtistNames = artists.flatMap((a) => [a.name, ...list(a.aliases)]);
   slots.push({
     id: 'artist', cat: 'artist', display: artists.map((a) => a.name).join(' & '),
-    answers: artists.flatMap((a) => [a.name, ...list(a.aliases)]), floors: FLOORS.artist,
+    answers: artists.flatMap(namesOf), surnames: surnamesOf(artists), floors: FLOORS.artist,
+    exactOnly: artists.flatMap((a) => nicknamesOf(a.name)).filter((n) => shortNickname(n) && !ownArtistNames.some((o) => key(o) === key(n))),
   });
 
   slots.push({
@@ -306,7 +341,7 @@ function buildSlots(song, { bonus = true } = {}) {
   const albumNames = song.album ? [song.album, stripParens(song.album), ...list(song.albumAliases)] : [];
   const sounds = (names) => names.some((n) => albumNames.some((a) => key(a) === key(n) || isMatch(n, a) || isMatch(a, n)));
   const overlaps = song.album && (sounds([song.title, stripParens(song.title), ...list(song.titleAliases)])
-    || sounds(artists.flatMap((a) => [a.name, ...list(a.aliases)])));
+    || sounds(artists.flatMap((a) => [a.name, ...list(a.aliases)])));   // the song's own names: a nickname never removes the album
   // Either the album or the record label earns this one 8F reward.
   const albumAnswers = song.album && !soundtrack && !overlaps ? [song.album, stripParens(song.album), ...list(song.albumAliases)] : [];
   const named = slots.slice();
@@ -322,6 +357,12 @@ function buildSlots(song, { bonus = true } = {}) {
       isLabel: !albumAnswers.length, answers: [...albumAnswers, ...labelAnswers], albumAnswers, labelAnswers,
     });
   }
+
+  // A nickname spelled exactly like this song's title or album names that
+  // instead ("Whitney" is the album Whitney on a Whitney Houston song).
+  const own = new Set(artists.flatMap((a) => [a.name, ...list(a.aliases)]).map(key));
+  const taken = new Set(slots.filter((x) => x.cat === 'title' || x.cat === 'album').flatMap((x) => x.answers).map(key));
+  slots[0].answers = slots[0].answers.filter((a) => own.has(key(a)) || !taken.has(key(a)));
 
   slots.push({ id: 'year', cat: 'year', display: String(song.year) });
 
@@ -340,20 +381,33 @@ function buildSlots(song, { bonus = true } = {}) {
 
   // Connections. One person who both wrote and produced it (or played on it
   // and wrote it) is one connection.
-  const performers = [...artists, ...list(song.featured)].flatMap((p) => [p.name, ...list(p.aliases)]);
+  const performers = [...artists, ...list(song.featured)].flatMap(namesOf);
   const connections = [];
+  // A connection's answers: its names plus the artist's nicknames. The
+  // surname rule (`person`) only looks at the song's own names for them
+  // (`ownNames`), never at nicknames ("Mother Monster" doesn't make "Monster" a surname).
   const connect = (name, aliases, kind, more = {}) => {
-    const answers = [name, ...list(aliases)];
+    const ownNames = [name, ...list(aliases)].filter((a, i, all) => all.indexOf(a) === i);
+    const nicks = nicknamesOf(name).filter((n) => !ownNames.some((a) => key(a) === key(n)));
+    const answers = [...ownNames, ...nicks];
+    const strict = nicks.filter(shortNickname);
     const same = connections.find((c) => answers.some((a) => c.answers.some((b) => key(a) === key(b))));
     if (same) {
       if (!same.kinds.includes(kind)) same.kinds.push(kind);
       same.answers.push(...answers.filter((a) => !same.answers.includes(a)));
+      same.ownNames.push(...ownNames.filter((a) => !same.ownNames.includes(a)));
+      same.exactOnly.push(...strict);
       if (more.person) same.person = true;
+      if (more.surnames) same.surnames = [...list(same.surnames), ...more.surnames];
       return;
     }
-    connections.push({ display: name, answers, kinds: [kind], ...more });
+    connections.push({ display: name, answers, ownNames, exactOnly: strict, kinds: [kind], ...more });
   };
-  list(song.featured).forEach((f) => connect(f.name, f.aliases, 'featured', { person: true }));
+  // Featured artists who are people: their surname counts, as for the main
+  // artist, and (as for writers) any surname in the song's own names for them.
+  // A band's last word, or a stage-name word ("Stallion"), doesn't.
+  list(song.featured).forEach((f) => connect(f.name, f.aliases, 'featured', { surnames: surnamesOf([f]), person: Boolean(surnameOf(f.name)) || SURNAME_PEOPLE.has(compact(f.name)) }));
+  // Writers, producers and band members are people: any of their surnames counts (5+ letters, exact).
   list(extra.credits || song.credits)
     .filter((c) => !matchesAny(c.name, performers))
     .forEach((c) => c.roles.forEach((role) => connect(c.name, c.aliases, role, { person: true })));
@@ -378,7 +432,10 @@ function buildSlots(song, { bonus = true } = {}) {
     ? { ...slot, labels: null, answers: slot.albumAnswers } : slot));
   const clashes = (answer) => base.some((slot) => (slot.cat === 'album' && !slot.answers.length ? false : slotMatches(answer, slot)));
   const kept = connections.filter((c) => !clashes(c.display) && !clashes(stripParens(c.display)));
-  kept.forEach((c) => { c.answers = c.answers.filter((a) => !clashes(a)); });
+  kept.forEach((c) => {
+    c.answers = c.answers.filter((a) => !clashes(a));
+    c.ownNames = c.ownNames.filter((a) => c.answers.includes(a));   // the surname rule only reads names that survived
+  });
   const albumSlot = slots.find((slot) => slot.cat === 'album' && slot.labels);
   if (albumSlot) {
     const others = slots.filter((o) => o !== albumSlot && o.answers);
@@ -391,7 +448,8 @@ function buildSlots(song, { bonus = true } = {}) {
   }
   kept.filter((c) => c.answers.length).forEach((c, i) => {
     slots.push({
-      id: `link-${i}`, cat: 'link', display: c.display, person: Boolean(c.person), kinds: c.kinds,
+      id: `link-${i}`, cat: 'link', display: c.display, person: Boolean(c.person), kinds: c.kinds, surnames: c.surnames || [],
+      ownNames: c.ownNames, exactOnly: c.exactOnly || [],
       roles: c.kinds.map((k) => CONNECTION_KINDS[k] || k), answers: c.answers, floors: FLOORS.connection,
     });
   });
@@ -465,13 +523,19 @@ function matchedAnswer(guess, slot) {
     const label = slot.labels.find((l) => matchesAny(guess, slot.labelAnswers.filter((a) => compact(a).startsWith(compact(l.replace(/\s+(records|recordings|music( group)?|entertainment|label)$/i, ''))))));
     return label || (matchesAny(guess, slot.labelAnswers) ? slot.labels[0] : null);
   }
-  if (matchesAny(guess, slot.answers)) return found;
+  if (slot.exactOnly && slot.exactOnly.length) {
+    const strict = new Set(slot.exactOnly.map((n) => compact(n)));
+    if (slot.answers.some((a) => (strict.has(compact(a)) ? compact(a) === compact(guess) : isMatch(guess, a)))) return found;
+  } else if (matchesAny(guess, slot.answers)) return found;
+  // A performer who's a person (not a band) can be named by surname alone:
+  // exact, 5+ letters, not a genre/country word ("Swift", "Bieber").
+  if (slot.surnames && slot.surnames.includes(compact(guess)) && !TERMS.has(compact(guess))) return found;
   // For people (writers, producers…), a surname on its own is fine
   // ("Antonoff"), as long as it's at least 5 letters, spelled exactly, and
   // not a word that means something else ("House").
   if (slot.person && !TERMS.has(compact(guess))) {
     const g = compact(guess);
-    const hit = slot.answers.some((answer) => {
+    const hit = (slot.ownNames || slot.answers).some((answer) => {
       const words = normalize(answer).split(' ');
       const last = words[words.length - 1];
       return words.length > 1 && last.length >= 5 && last === g;
@@ -489,6 +553,9 @@ function exactlyMatches(guess, slot) {
     const same = GENRE_SAME.find((group) => group.includes(g)) || [g];
     return Boolean(hit) && same.some((v) => compact(v) === compact(hit));
   }
+  // A performer's surname, spelled exactly, names them exactly ("McCartney" is
+  // Paul McCartney, not a typo of the album "McCartney II").
+  if ((slot.surnames || []).includes(compact(guess))) return true;
   return slot.answers.some((a) => compact(a) === compact(guess));
 }
 
@@ -683,7 +750,7 @@ function roundComplete(round) {
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     normalize, compact, stripParens, levenshtein, currentYear, yearReason, typoDistance, allowedTypos, isMatch, matchesAny, genreAnswers, matchGenre,
-    GENRE_TERMS, rememberSongs, rememberTerms,
+    GENRE_TERMS, rememberSongs, rememberTerms, nicknamesOf, surnameOf, SURNAME_PEOPLE,
     COUNTRY_ALIASES, countryAnswers, shortNames, parseYear, explicitYear, parseDecade,
     splitGuess, buildSlots, maxFloors, slotMatches, matchedAnswer, exactlyMatches, yearFloors, evaluateGuess,
     startScoring, scoreGuess, roundComplete, PERFECT_FLOORS, BONUS_FLOORS, canBePerfect,
