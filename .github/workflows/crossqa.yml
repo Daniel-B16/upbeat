@@ -15,6 +15,12 @@ jobs:
         with: { node-version: '20' }
       - run: npm i --no-save playwright@1
       - run: npx playwright install --with-deps chromium firefox webkit
+      - run: sudo apt-get install -y -qq pulseaudio
+      - run: |
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=virtual
+          pactl set-default-sink virtual
+          pactl info | grep -i "default sink"
       - run: mkdir -p out && rm -f out/results.txt
       - run: node qa/crossqa.js chromium || true
       - run: node qa/crossqa.js firefox || true

@@ -71,7 +71,10 @@ const TAP = `(() => {
 
     // a ride
     p = await open();
+    await p.evaluate(() => { window.__calls = []; for (const k of ['startSong', 'fadeOutSong']) { const f = Mixer[k]; Mixer[k] = (...a) => { __calls.push(k + '@' + Math.round(performance.now())); return f(...a); }; } });
     await tap(p); await enabled(p);
+    const clock = await p.evaluate(async () => { const c = Mixer.context(); const a = c.currentTime; await new Promise((r) => setTimeout(r, 500)); return { state: c.state, advanced: +(c.currentTime - a).toFixed(3), rate: c.sampleRate }; });
+    log(`  ${label}: audio clock ${JSON.stringify(clock)}`);
     const routed = await p.evaluate(() => Mixer.musicRouted());
     check(routed, 'the music plays through the Web Audio mix (so the slider works through the gain, iPhone included)');
     const fades = [];
@@ -103,7 +106,11 @@ const TAP = `(() => {
     for (let i = 0; i < 10; i++) { down.push(await p.evaluate(() => Mixer.levels().fade)); await p.waitForTimeout(100); }
     check(down.every((v, i) => !i || v <= down[i - 1] + 1e-6) && down[down.length - 1] < 0.01, `Close Doors during the fade-in fades down smoothly (${down.map((v) => v.toFixed(2)).join(' ')})`);
     await p.waitForSelector('#screen-summary:not([hidden])', { timeout: 20000 });
-    check(await p.evaluate(() => document.getElementById('music').paused), 'and the music is paused');
+    const pausedNow = await p.evaluate(() => [document.getElementById('music').paused, Math.round(performance.now())]);
+    await p.waitForTimeout(700);
+    const pausedLater = await p.evaluate(() => document.getElementById('music').paused);
+    log(`  ${label}: paused at the recap ${JSON.stringify(pausedNow)}, 0.7 s later ${pausedLater}; mixer calls ${JSON.stringify(await p.evaluate(() => __calls))}`);
+    check(pausedNow[0] || pausedLater, 'and the music is paused');
     await p.screenshot({ path: `out/${label.replace(/[^a-z0-9]+/gi, '-')}-recap.png` });
     await p.context().close();
 

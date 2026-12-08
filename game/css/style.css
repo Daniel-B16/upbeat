@@ -704,7 +704,8 @@ body.in-lobby .btn-settings:focus-visible { outline: 4px solid var(--gold-hi); o
 .settings-audio .lbl-long { display: inline; }
 .settings-audio .lbl-short, .settings-audio .colon { display: none; }
 .settings-audio .ctl { font-size: 12px; text-transform: uppercase; color: var(--lob-cream); }
-.settings-audio .ctl input { flex: 1 1 auto; max-width: 240px; min-height: 44px; accent-color: var(--gold); }
+.settings-audio .ctl { white-space: nowrap; }
+.settings-audio .ctl input { flex: 0 0 140px; width: 140px; min-height: 44px; accent-color: var(--gold); }   /* both sliders the same length, lined up on the right */
 .settings-audio .ctl:last-child { border-bottom: 0; }
 .settings-audio .ctl input:focus-visible, .settings-box .btn:focus-visible { outline: 4px solid var(--gold-hi); outline-offset: 3px; }
 
