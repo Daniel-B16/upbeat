@@ -245,7 +245,7 @@ const Sfx = (() => {
     },
 
     // The countdown tick: a filtered square, so it clicks without stabbing.
-    tick() { tone(880, 0, 0.05, 'square', 0.045, { soften: 1800 }); },
+    tick() { tone(880, 0, 0.05, 'square', 0.036, { soften: 1800 }); },
 
     // A tiny blip for each floor the elevator passes: a triangle wave (the soft
     // chiptune voice). On a big climb they come thick and fast, so each one in a
@@ -256,7 +256,7 @@ const Sfx = (() => {
       blipRun = now - lastBlip < 250 ? blipRun + 1 : 0;
       lastBlip = now;
       const ease = Math.max(0.5, 1 - blipRun * 0.03);
-      tone(330 + (floor % 12) * 40, 0, 0.04, 'triangle', 0.04 * ease);
+      tone(330 + (floor % 12) * 40, 0, 0.04, 'triangle', 0.028 * ease);
     },
 
     fanfare() {
