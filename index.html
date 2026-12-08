@@ -18,6 +18,10 @@
   <!-- The pixel-art hotel lobby behind the title screen (drawn by js/lobby.js) -->
   <div class="lobby-bg" id="lobbyBg" aria-hidden="true"><canvas id="lobbyCanvas"></canvas></div>
 
+  <!-- Phones: a hidden stand-in that takes focus during the tap that starts a song, so the
+       keyboard opens then; focus moves to the guess box when the music starts (game.js) -->
+  <input class="keyboard-keeper" id="keyboardKeeper" type="text" tabindex="-1" aria-hidden="true"
+         autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
   <div class="app">
     <header class="topbar">
       <h1 class="logo">
@@ -84,7 +88,7 @@
           </div>
           <form class="guess-form" id="guessForm" autocomplete="off">
             <label class="ask" for="guessInput">What do you know about this track?</label>
-            <input class="guess-input" id="guessInput" type="text" maxlength="60" disabled
+            <input class="guess-input" id="guessInput" type="text" maxlength="60" disabled enterkeyhint="go"
                    placeholder="Artist, title, album, year, writer…"
                    autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
             <button class="btn" type="submit">Go</button>
@@ -181,6 +185,11 @@
           <p class="set-name">Rider: <span id="riderName">Male</span></p>
           <button class="btn btn-small" id="riderBtn" type="button">Change rider</button>
           <span class="sr-only" id="riderNow" role="status" aria-live="polite"></span>
+        </div>
+        <!-- Only on phones that can vibrate (game.js shows it) -->
+        <div class="set-row" id="vibeRow" hidden>
+          <p class="set-name">Vibration</p>
+          <button class="btn btn-small" id="vibeBtn" type="button" aria-pressed="true">On</button>
         </div>
         <div class="settings-audio" id="settingsAudio"></div>
       </div>

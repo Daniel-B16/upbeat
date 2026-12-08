@@ -118,6 +118,8 @@
     document.body.classList.toggle('in-compare', name === 'compare');
     if (name === 'compare') sizeCompare();
     else if (was) sizeScene(); // the box may have been taller; refit the building to it
+    if (name !== 'loading' && name !== 'round') dropKeyboard();
+    fitKeyboard();
   }
 
   function setFeedback(message, tone) {
@@ -300,6 +302,7 @@
   }
 
   async function startGame(mode) {
+    holdKeyboard(); // (during the tap, before the songs load)
     Sfx.init();
     unlockAudio();
     setStartButtonsDisabled(true);
@@ -415,7 +418,8 @@
     elevator.openDoors();   // the doors open (if the last song shut them) as the music starts
     const input = $('guessInput');
     input.disabled = false;
-    input.focus();
+    $('keyboardKeeper').value = ''; // anything typed before the music started doesn't count
+    input.focus();                  // (on phones the keyboard is already up: it stays)
     if (state.round.swapped && seconds === CONFIG.roundSeconds) {
       setFeedback('Swapped! A fresh song and a fresh 30 seconds. Type one fact and press Enter.', 'info');
     } else if (!$('feedback').classList.contains('bad')) {
@@ -485,6 +489,7 @@
       }
     }
 
+    if (result.found.length || (result.year && result.year.floors > 0)) buzz(); // a right answer (never a miss)
     award(result.gained);
     renderYearStatus();
     updateSwapButton(); // the pass is gone once this song has earned floors
@@ -533,6 +538,7 @@
     what.append(el('span', 'cat', category), document.createTextNode(answer));
     item.append(what, el('span', 'pts', `+${floors}F`));
     $('foundList').prepend(item);
+    $('foundList').scrollTop = 0; // (on a phone with the keyboard up, the list scrolls: show the newest)
   }
 
   // One year guess per song.
@@ -650,6 +656,7 @@
 
   async function onSwap() {
     if (!canSwap()) return;
+    holdKeyboard(); // the guess box is about to be disabled: keep the keyboard up meanwhile
     const round = state.round;
     const rideId = state.rideId;
     const wasPlaying = state.playing;
@@ -879,7 +886,7 @@
   }
 
   function onNext() {
-    if (state.index + 1 < state.rounds.length) startRound(state.index + 1);
+    if (state.index + 1 < state.rounds.length) { holdKeyboard(); startRound(state.index + 1); }
     else showFinal();
   }
 
@@ -1283,6 +1290,16 @@
   async function onShare() {
     const message = shareText();
     const button = $('shareBtn');
+    // Phones: the share sheet, with the same text (the link is its last line).
+    // Cancelling it is fine. If it fails another way, copy instead, as on desktop.
+    if (touchScreen.matches && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ text: message });
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    }
     try {
       await navigator.clipboard.writeText(message);
       button.textContent = 'Copied!';
@@ -1298,6 +1315,20 @@
   // ---------- settings ----------
   function setupSettings() {
     upgradeSettings();
+    // Vibration on/off: only on phones that can vibrate (Android; iPhones can't).
+    if (canVibrate) {
+      const button = $('vibeBtn');
+      const show = () => { button.textContent = vibration ? 'On' : 'Off'; button.setAttribute('aria-pressed', String(vibration)); };
+      $('vibeRow').hidden = false;
+      $('settingsBox').classList.add('with-vibe');
+      show();
+      button.addEventListener('click', () => {
+        vibration = !vibration;
+        store.set('vibration', vibration);
+        show();
+        buzz(); // a sample tap when it's switched on
+      });
+    }
     // Two volume sliders: music and sound effects (0 = off). Both save as you slide.
     for (const [id, key, fallback, apply] of [
       ['volume', 'volume', CONFIG.musicVolume, (v) => Mixer.setMusicVolume(v)],
@@ -1331,6 +1362,10 @@
   // scale (so every game pixel is the same size and stays crisp), then make
   // the canvas as many game pixels as fit in the box.
   function sizeScene() {
+    if (document.body.classList.contains('kb')) { fitStrip(); return; }
+    const canvas = $('scene');
+    canvas.style.left = '';
+    canvas.style.top = '';
     const box = $('sceneBox').getBoundingClientRect();
     if (!box.width || !box.height) return;
     // Aim for about 150 game pixels of height (a bit under 5 floors), so the
@@ -1339,7 +1374,6 @@
     const width = Math.max(100, Math.floor(box.width / scale));
     const height = Math.max(100, Math.floor(box.height / scale));
     elevator.resize(width, height);
-    const canvas = $('scene');
     canvas.style.width = `${width * scale}px`;
     canvas.style.height = `${height * scale}px`;
   }
@@ -1361,6 +1395,123 @@
     const canvas = $('compareCanvas');
     canvas.style.width = `${width * scale}px`;   // (content-box: the border is added around this)
     canvas.style.height = `${height * scale}px`;
+  }
+
+  // ---------- phones: the keyboard during a song ----------
+  // iPhone Safari opens the keyboard only when a text box gets focus during a tap.
+  // When a song is started (Start, Next song, Ride again, Swap, Play music) the guess
+  // box is still disabled or on a hidden screen, so the tap focuses a hidden stand-in
+  // box instead; when the music starts, beginTimer() moves focus to the guess box and
+  // the keyboard stays up (it does when focus moves from one text box to another).
+  // Anything typed into the stand-in is thrown away. Desktop (a mouse) skips all this.
+  const touchScreen = matchMedia('(pointer: coarse)');
+  function holdKeyboard() {
+    if (!touchScreen.matches) return;
+    const keeper = $('keyboardKeeper');
+    keeper.value = '';
+    if (document.activeElement !== keeper) keeper.focus({ preventScroll: true });
+  }
+  function dropKeyboard() {
+    const keeper = $('keyboardKeeper');
+    keeper.value = '';
+    if (document.activeElement === keeper) keeper.blur();
+  }
+
+  // Vibration: a short tap on right answers, on phones that can (Android; iPhones can't).
+  const canVibrate = typeof navigator.vibrate === 'function' && touchScreen.matches;
+  let vibration = store.get('vibration', true) !== false;
+  function buzz() {
+    if (!canVibrate || !vibration) return;
+    try { navigator.vibrate(15); } catch (e) { /* not allowed right now: no matter */ }
+  }
+
+  // While the keyboard is up during a song on a phone, the page shrinks to the
+  // visible area above it (visualViewport): a short strip of the building centred
+  // on the car with the timer and banked floors over it, the guess box, the latest
+  // message and the buttons, then the found facts (newest first), which scroll.
+  // On its side, the strip goes on the left. Everything goes back when the keyboard
+  // closes. style.css has the layout (body.kb); this measures and places things.
+  const phoneScreen = matchMedia('(pointer: coarse) and (max-width: 760px), (pointer: coarse) and (max-height: 500px)');
+  const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+  const fullHeights = {};   // the visible height with no keyboard, per screen width (it changes when the phone turns)
+  function fitKeyboard() {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const body = document.body;
+    const app = document.querySelector('.app');
+    const width = Math.round(window.innerWidth);
+    const active = document.activeElement;
+    const typing = active === $('guessInput') || active === $('keyboardKeeper');
+    if (!typing) fullHeights[width] = Math.max(fullHeights[width] || 0, vv.height);
+    const full = Math.max(fullHeights[width] || 0, document.documentElement.clientHeight);
+    const onSong = !$('screen-round').hidden || !$('screen-loading').hidden;
+    const was = body.classList.contains('kb');
+    // It comes on when a text box has focus and the visible area has shrunk. It goes
+    // off only when the visible area grows back, not the moment focus leaves the box:
+    // tapping a button moves focus before its click lands, while the keyboard is
+    // still sliding away, and the layout mustn't jump under the finger.
+    const shrunk = Math.abs(vv.scale - 1) < 0.05 && full - vv.height > 120;
+    const open = phoneScreen.matches && onSong && shrunk && (typing || was);
+    if (!open) {
+      if (was) {
+        body.classList.remove('kb', 'kb-side', 'kb-nostrip');
+        sizeScene();
+      }
+      return;
+    }
+    const side = vv.width > vv.height * 1.3;
+    const strip = side ? clamp(Math.round(vv.width * 0.32), 140, 280) : clamp(Math.round(vv.height - 215), 0, 170);
+    body.classList.add('kb');
+    body.classList.toggle('kb-side', side);
+    body.classList.toggle('kb-nostrip', !side && strip < 84);
+    app.style.setProperty('--vv-top', `${Math.round(vv.offsetTop)}px`);
+    app.style.setProperty('--vv-h', `${Math.round(vv.height)}px`);
+    app.style.setProperty('--strip', `${strip}px`);
+    fitStrip();
+  }
+
+  // The building strip: the canvas at the phone's usual scale (2), bigger than the
+  // strip, placed so the car sits in the middle. The timer and banked floors are
+  // laid over the strip, so they get its position too.
+  function fitStrip() {
+    const body = document.body;
+    if (!body.classList.contains('kb') || body.classList.contains('kb-nostrip')) return;
+    const app = document.querySelector('.app');
+    const box = $('sceneBox').getBoundingClientRect();
+    const frame = app.getBoundingClientRect();
+    const BORDER = 4;
+    const innerW = box.width - BORDER * 2;
+    const innerH = box.height - BORDER * 2;
+    if (innerW <= 0 || innerH <= 0) return;
+    const scale = 2;
+    const width = Math.ceil(innerW / scale);
+    const height = Math.max(110, Math.ceil(innerH / scale) * 2);
+    const canvas = $('scene');
+    if (canvas.width !== width || canvas.height !== height) elevator.resize(width, height);
+    canvas.style.width = `${width * scale}px`;
+    canvas.style.height = `${height * scale}px`;
+    canvas.style.left = `${Math.floor((innerW - width * scale) / 2)}px`;
+    canvas.style.top = `${Math.round(innerH / 2 - elevator.carMiddle() * scale)}px`;
+    for (const [key, value] of [['x', box.left - frame.left], ['y', box.top - frame.top], ['w', box.width], ['h', box.height]]) {
+      app.style.setProperty(`--strip-${key}`, `${Math.round(value)}px`);
+    }
+  }
+
+  function setupPhone() {
+    const vv = window.visualViewport;
+    if (vv) {
+      vv.addEventListener('resize', fitKeyboard);
+      vv.addEventListener('scroll', fitKeyboard);   // iPhone can slide the visible area down
+    }
+    document.addEventListener('focusin', fitKeyboard);
+    document.addEventListener('focusout', () => setTimeout(fitKeyboard, 0)); // (focus may be moving to another box)
+    // Tapping Need an idea?, Swap or Play music shouldn't close the keyboard first.
+    for (const id of ['hintBtn', 'swapBtn', 'tapToPlay']) {
+      $(id).addEventListener('mousedown', (event) => {
+        if (touchScreen.matches && (document.activeElement === $('guessInput') || document.activeElement === $('keyboardKeeper'))) event.preventDefault();
+      });
+    }
+    fitKeyboard();
   }
 
   // ---------- the logo's triangle ----------
@@ -1397,6 +1548,7 @@
     document.addEventListener('pointerdown', Sfx.init);
     document.addEventListener('keydown', Sfx.init);
     setupSettings();
+    setupPhone();
     sizeScene();
     showScreen('title');
 
@@ -1425,7 +1577,7 @@
     let resizeTimer = null;
     window.addEventListener('resize', () => {
       clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(() => { sizeScene(); sizeCompare(); layoutLobby(); }, 120);
+      resizeTimer = setTimeout(() => { fitKeyboard(); sizeScene(); sizeCompare(); layoutLobby(); }, 120);
     });
     if (document.fonts && document.fonts.ready) {
       document.fonts.ready.then(() => { alignLogoArrow(); sizeScene(); sizeCompare(); layoutLobby(); });
@@ -1457,7 +1609,7 @@
       }).observe($('lobbyStage'));
     }
     $('swapBtn').addEventListener('click', onSwap);
-    $('tapToPlay').addEventListener('click', playMusic);
+    $('tapToPlay').addEventListener('click', () => { holdKeyboard(); playMusic(); });
     $('shareBtn').addEventListener('click', onShare);
     $('guessInput').addEventListener('animationend', (e) => e.target.classList.remove('shake'));
     music.addEventListener('error', () => {

@@ -861,6 +861,9 @@ function createElevator(canvas, hooks = {}) {
     // fn runs once they're open and the car has stopped.
     openDoors(fn) { held = false; if (fn) settled.push(fn); },
     doorsShut() { return doors <= 0; },
+    // How far down the canvas the middle of the car is (in game pixels): the
+    // phone's short building strip is centred on it.
+    carMiddle() { return BASE_Y - CAR_H / 2; },
     setMusic(on) { music = on; },
     setRider(kind) { rider = kind; },
     // Change the canvas size (in game pixels); the building re-lays itself out.

@@ -713,6 +713,10 @@ body.in-lobby .btn-settings:focus-visible { outline: 4px solid var(--gold-hi); o
 .settings-audio .ctl input { flex: 0 0 140px; width: 140px; min-height: 44px; accent-color: var(--gold); }   /* both sliders the same length, lined up on the right */
 .settings-audio .ctl:last-child { border-bottom: 0; }
 .settings-audio .ctl input:focus-visible, .settings-box .btn:focus-visible { outline: 4px solid var(--gold-hi); outline-offset: 3px; }
+/* Phones that can vibrate have one more row (Vibration): tighter rows keep the sheet
+   clear of the rider on short screens. Every control stays 44px tall. */
+.settings-box.with-vibe .set-row, .settings-box.with-vibe .settings-audio .ctl { min-height: 44px; padding: 0; }
+.settings-box.with-vibe .settings-audio .ctl input { margin: 0; }
 
 /* ---- How to Play ---- */
 .how-box {
@@ -862,3 +866,112 @@ body.in-lobby .btn-settings:focus-visible { outline: 4px solid var(--gold-hi); o
 .th-orbital.pop::after { inset: 0 auto 0 0; width: 4px; background: #36e6ff; box-shadow: 0 0 6px 2px #ff4fd8; animation: th-scan 0.7s steps(10); }
 @keyframes th-scan { 0% { opacity: 1; transform: translateX(0); } 100% { opacity: 0; transform: translateX(320px); } }
 @keyframes th-neon { 0%, 100% { box-shadow: none; } 30% { box-shadow: 0 0 8px 2px #36e6ff; } 60% { box-shadow: 0 0 4px 1px #ff4fd8; } }
+
+/* =====================================================================
+ * Phones during a song
+ * ===================================================================== */
+/* The hidden stand-in box that keeps the keyboard up between the tap that starts a
+   song and the music (game.js). 16px, so focusing it never zooms the page. */
+.keyboard-keeper {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  font-size: 16px;
+  pointer-events: none;
+}
+
+/* Touch screens: iPhone zooms the page into any text box under 16px. The pixel
+   font is drawn on an 8px grid, so 16px is one of its sharpest sizes. */
+@media (pointer: coarse) {
+  .guess-input { font-size: 16px; }
+  .guess-input::placeholder { font-size: 10px; }
+}
+
+/* The keyboard is up during a song (game.js adds body.kb, from visualViewport):
+   everything fits in the visible area above it. Top to bottom: a strip of the
+   building centred on the car, with the song/banked line and the timer over it;
+   the guess box; the latest message; the buttons; then the found facts, newest
+   first, which scroll. .kb-side: phone on its side, strip on the left.
+   .kb-nostrip: too little room, so no strip and the timer goes back in the panel. */
+body.kb { overflow: hidden; }
+body.kb .app {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: var(--vv-top, 0px);
+  height: var(--vv-h, 100vh);
+  min-height: 0;
+  padding: 6px;
+  gap: 6px;
+  overflow: hidden;
+}
+body.kb .topbar,
+body.kb .footer,
+body.kb .tier-name,
+body.kb .lobby-pitch,
+body.kb .ask { display: none; }
+body.kb .layout { display: flex; flex-direction: column; align-items: stretch; flex: 1 1 auto; min-height: 0; gap: 6px; }
+body.kb .scene-wrap { flex: 0 0 var(--strip, 140px); min-height: 0; }
+body.kb .scene-box {
+  height: 100%;
+  min-height: 0;
+  display: block;
+  overflow: hidden;
+  border: 4px solid var(--ink);
+  background: #000;
+}
+body.kb #scene { position: absolute; border: 0; box-shadow: none; }
+body.kb .panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+body.kb #screen-round { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+body.kb .guess-form { flex-wrap: nowrap; margin-bottom: 6px; }
+body.kb .guess-input { padding: 8px 10px; line-height: 1.2; }
+body.kb .guess-form .btn { padding: 8px 12px; }
+body.kb .feedback { min-height: 2.8em; line-height: 1.4; margin-bottom: 6px; }
+/* the buttons share one row; a long label wraps inside its button */
+body.kb .round-actions { order: 1; flex-wrap: nowrap; gap: 6px; margin-bottom: 6px; }
+body.kb .round-actions .btn-small { flex: 1 1 0; min-width: 0; padding: 6px 4px; font-size: 8px; line-height: 1.3; white-space: normal; }
+body.kb .found-list {
+  order: 2;
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+body.kb .found-list li { flex-shrink: 0; }   /* the list scrolls; its rows keep their height */
+/* the song line and the timer, laid over the top and bottom of the strip */
+body.kb:not(.kb-nostrip) .round-head,
+body.kb:not(.kb-nostrip) .timer-row {
+  position: absolute;
+  z-index: 3;
+  left: calc(var(--strip-x, 0px) + 4px);
+  width: calc(var(--strip-w, 100%) - 8px);
+  margin: 0;
+  padding: 3px 6px;
+  line-height: 1.2;
+  background: rgba(0, 0, 0, 0.72);
+  color: #fff;
+}
+body.kb:not(.kb-nostrip) .round-head { top: calc(var(--strip-y, 0px) + 4px); font-size: 9px; }
+body.kb:not(.kb-nostrip) .timer-row { top: calc(var(--strip-y, 0px) + var(--strip-h, 140px) - 4px); transform: translateY(-100%); gap: 8px; }
+body.kb .round-head .year-status { font-size: 7px; }
+body.kb .timer { height: 14px; border-width: 3px; }
+body.kb .timer-text { font-size: 10px; }
+body.kb.kb-nostrip .scene-wrap { display: none; }
+body.kb.kb-nostrip .round-head { margin-bottom: 4px; font-size: 9px; }
+body.kb.kb-nostrip .timer-row { margin-bottom: 6px; }
+body.kb.kb-side .layout { flex-direction: row; }
+body.kb.kb-side .scene-wrap { flex: 0 0 var(--strip, 200px); }

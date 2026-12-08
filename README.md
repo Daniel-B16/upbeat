@@ -61,6 +61,16 @@ The lobby has seven looks, one for each zone of the building, from a condemned l
 
 Each time you walk in, the elevator dings and its doors slide open to greet you, and they stay open. Click the button beside the elevator, or the **UPBEAT** logo, to close them; click again to open them. Hang around and each lobby has its own surprise: a rat scurries through the condemned lobby, the office phone rings (nobody answers), the Grand Hotel's piano plays a waltz by itself, a helicopter flies past the Sky Tower's windows, champagne pops in the Penthouse, the Orbital Deck's robot receptionist chirps hello, and a harp sends sparkles drifting up through the Spirit Realm. Don't want to wait? Click them: the crates (where the rat hides), the phone, the piano, a Sky Tower window, the champagne, or the receptionist. (Browsers stay silent until you click or press a key, so the very first ding after opening the page may be quiet.)
 
+## On a phone
+
+Most daily players are on phones, so a song works a little differently there (desktop is unchanged; this is all in `js/game.js` under "phones", with the layout in `css/style.css`):
+
+- **The keyboard opens on the tap that starts a song** (Play, Unlimited Ride, Next song, Ride again, Swap, Play music), with the cursor in the guess box. iPhone only opens the keyboard when a text box gets focus during a tap, and the guess box is still disabled (or on another screen) then, so the tap focuses a hidden stand-in box (`#keyboardKeeper`); when the music starts, focus moves to the guess box and the keyboard stays up. Anything typed before the music starts is thrown away. Tapping **Need an idea?** or **Swap** doesn't close the keyboard.
+- **No zoom:** the guess box is 16px on touch screens (iPhone zooms into anything smaller). The pixel font is drawn on an 8px grid, so 16px is one of its sharpest sizes. The return key says **Go**.
+- **While the keyboard is up**, the page fits the visible area above it (`visualViewport`): a strip of the building centred on the car, with the song line, banked floors and timer over it; the guess box; the latest message; the buttons; then what you've found, newest first, which scrolls. With the phone on its side, the strip moves to the left; on a very short screen it's dropped. When the keyboard closes (Close Doors, the recap, the final screen) the normal layout comes back.
+- **Share** opens the phone's share sheet with the same text (cancelling it is fine); desktop copies to the clipboard as before, and so do phones without a share sheet.
+- **Vibration:** a short tap (15 ms) for each right answer, nothing on a miss, on phones that can (Android; iPhones can't). Settings has a **Vibration** on/off switch on those phones only, on by default.
+
 ## Play it on your computer
 
 1. Download this folder (on GitHub: the green **Code** button, then **Download ZIP**, then unzip it).
