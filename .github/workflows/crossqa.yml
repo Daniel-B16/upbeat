@@ -26,6 +26,8 @@ jobs:
       - run: node qa/crossqa.js firefox || true
       - run: node qa/crossqa.js webkit || true
       - run: node qa/crossqa.js webkit "iPhone 14" || true
+      - run: node qa/crossqa.js webkit || true
+      - run: node qa/crossqa.js webkit || true
       - run: cat out/results.txt
       - run: |
           git config user.name "upbeat-collector"

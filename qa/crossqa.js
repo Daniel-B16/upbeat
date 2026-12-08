@@ -71,7 +71,13 @@ const TAP = `(() => {
 
     // a ride
     p = await open();
-    await p.evaluate(() => { window.__calls = []; for (const k of ['startSong', 'fadeOutSong']) { const f = Mixer[k]; Mixer[k] = (...a) => { __calls.push(k + '@' + Math.round(performance.now())); return f(...a); }; } });
+    await p.evaluate(() => {
+      window.__calls = [];
+      for (const k of ['startSong', 'fadeOutSong']) { const f = Mixer[k]; Mixer[k] = (...a) => { __calls.push(k + '@' + Math.round(performance.now())); return f(...a); }; }
+      const el = document.getElementById('music');
+      for (const k of ['play', 'pause']) { const f = HTMLMediaElement.prototype[k]; el[k] = function () { __calls.push(k + '()@' + Math.round(performance.now()) + (this.src.startsWith('data:') ? '[silent]' : '')); return f.call(this); }; }
+      for (const ev of ['play', 'pause', 'playing']) el.addEventListener(ev, () => __calls.push('ev:' + ev + '@' + Math.round(performance.now()) + ' paused=' + el.paused));
+    });
     await tap(p); await enabled(p);
     const routed = await p.evaluate(() => Mixer.musicRouted());
     check(routed, 'the music plays through the Web Audio mix (so the slider works through the gain, iPhone included)');
