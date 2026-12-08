@@ -1,0 +1,42 @@
+✓ iPhone 13: Daily song 1: keyboard opened on the Play tap (never a focus outside a tap), cursor in the guess box, early typing thrown away, 16px box, return key "Go"
+✓ iPhone 13: with the keyboard up, the strip (car centred), song line, banked floors, timer, guess box, Go, message, latest fact and Close Doors are all above it (464px visible)
+✓ iPhone 13: still fits when the visible area slides down 37px
+✓ iPhone 13: Close Doors closes the keyboard; the recap is the normal phone layout (building, header and footer back)
+✓ iPhone 13: Next song opens the keyboard on the tap, cursor in the guess box
+✓ iPhone 13: final screen without the keyboard; Share opens the share sheet with the share text; cancelling it shows nothing
+✓ iPhone 13: Unlimited song 1: keyboard opened on the tap
+✓ iPhone 13: Swap keeps the keyboard up the whole time; the new song starts with the cursor in an empty guess box
+✓ iPhone 13: turning the phone with the keyboard up: the strip moves to the left and it all fits in 175px, and back
+✓ iPhone 13: closing the keyboard mid-song brings the normal layout back; tapping the box brings the song layout back
+✓ iPhone 13: Ride again opens the keyboard on the tap
+✓ iPhone 13: "Play music" starts the song and opens the keyboard on that tap
+✓ iPhone 13: no Vibration setting (iPhone can't vibrate)
+13 checks
+✓ iPhone 13: Daily song 1: keyboard opened on the Play tap (never a focus outside a tap), cursor in the guess box, early typing thrown away, 16px box, return key "Go"
+✓ iPhone 13: with the keyboard up, the strip (car centred), song line, banked floors, timer, guess box, Go, message, latest fact and Close Doors are all above it (464px visible)
+✓ iPhone 13: still fits when the visible area slides down 37px
+✓ iPhone 13: Close Doors closes the keyboard; the recap is the normal phone layout (building, header and footer back)
+✓ iPhone 13: Next song opens the keyboard on the tap, cursor in the guess box
+✓ iPhone 13: final screen without the keyboard; Share opens the share sheet with the share text; cancelling it shows nothing
+✓ iPhone 13: Unlimited song 1: keyboard opened on the tap
+✓ iPhone 13: Swap keeps the keyboard up the whole time; the new song starts with the cursor in an empty guess box
+✓ iPhone 13: turning the phone with the keyboard up: the strip moves to the left and it all fits in 175px, and back
+✓ iPhone 13: closing the keyboard mid-song brings the normal layout back; tapping the box brings the song layout back
+✓ iPhone 13: Ride again opens the keyboard on the tap
+✓ iPhone 13: "Play music" starts the song and opens the keyboard on that tap
+✓ iPhone 13: no Vibration setting (iPhone can't vibrate)
+✓ Pixel 7: Daily song 1: keyboard opened on the Play tap (never a focus outside a tap), cursor in the guess box, early typing thrown away, 16px box, return key "Go"
+✓ Pixel 7: a 15 ms vibration for each of the 2 right answers (2), none for the miss
+✓ Pixel 7: with the keyboard up, the strip (car centred), song line, banked floors, timer, guess box, Go, message, latest fact and Close Doors are all above it (503px visible)
+✓ Pixel 7: still fits when the visible area slides down 37px
+✓ Pixel 7: Close Doors closes the keyboard; the recap is the normal phone layout (building, header and footer back)
+✓ Pixel 7: Next song opens the keyboard on the tap, cursor in the guess box
+✓ Pixel 7: final screen without the keyboard; Share opens the share sheet with the share text; cancelling it shows nothing
+✓ Pixel 7: Unlimited song 1: keyboard opened on the tap
+✓ Pixel 7: Swap keeps the keyboard up the whole time; the new song starts with the cursor in an empty guess box
+✓ Pixel 7: turning the phone with the keyboard up: the strip moves to the left and it all fits in 185px, and back
+✓ Pixel 7: closing the keyboard mid-song brings the normal layout back; tapping the box brings the song layout back
+✓ Pixel 7: Ride again opens the keyboard on the tap
+✓ Pixel 7: "Play music" starts the song and opens the keyboard on that tap
+✓ Pixel 7: Settings shows Vibration (On by default); Off is remembered and stops the taps
+27 checks
