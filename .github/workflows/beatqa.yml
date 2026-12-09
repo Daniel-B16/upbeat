@@ -1,0 +1,33 @@
+# Temporary: real song previews through the beat tracker and the building, in Google Chrome.
+name: beat-qa
+on:
+  push:
+    branches: [tmp-beat]
+    paths: ['game/**', 'qa/**', '.github/workflows/beatqa.yml']
+permissions:
+  contents: write
+jobs:
+  qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - run: npm i --no-save playwright@1
+      - run: google-chrome --version && (which ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)) && nproc
+      - run: rm -rf out && mkdir -p out && node qa/realbeat.js game out lookup
+      - name: Play every preview (CPU normal and 4x slower) and film the building
+        run: |
+          (node qa/realbeat.js game out bpm 1 > out/run-1x.log 2>&1) &
+          (node qa/realbeat.js game out bpm 4 > out/run-4x.log 2>&1) &
+          (node qa/realbeat.js game out frames > out/run-frames.log 2>&1) &
+          wait
+          cat out/run-*.log
+      - run: |
+          git config user.name "upbeat-collector"
+          git config user.email "noreply@github.com"
+          git add out
+          git commit -m "Beat QA results" || echo nothing
+          git pull --rebase || true
+          git push

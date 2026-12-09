@@ -1,0 +1,21 @@
+[
+  { "id": "someone-like-you", "title": "Someone Like You", "artist": "Adele", "itunesId": 1544491998, "kind": "slow piano ballad, no drums" },
+  { "id": "say-something", "title": "Say Something", "artist": "A Great Big World, Christina Aguilera", "itunesId": 735301567, "kind": "slow piano ballad, no drums" },
+  { "id": "stay-with-me", "title": "Stay with Me", "artist": "Sam Smith", "itunesId": 1440838762, "kind": "slow ballad" },
+  { "id": "drivers-license", "title": "drivers license", "artist": "Olivia Rodrigo", "itunesId": 1560735424, "kind": "slow ballad" },
+  { "id": "perfect", "title": "Perfect", "artist": "Ed Sheeran", "itunesId": 1193701400, "kind": "slow ballad in 6/8" },
+  { "id": "wake-me-up-when-september-ends", "title": "Wake Me Up When September Ends", "artist": "Green Day", "itunesId": 207192838, "kind": "rock ballad" },
+  { "id": "shape-of-you", "title": "Shape of You", "artist": "Ed Sheeran", "itunesId": 1193701392, "kind": "mid-tempo pop" },
+  { "id": "uptown-funk", "title": "Uptown Funk", "artist": "Mark Ronson", "itunesId": 943946671, "kind": "funk pop" },
+  { "id": "billie-jean", "title": "Billie Jean", "artist": "Michael Jackson", "itunesId": 269573364, "kind": "pop" },
+  { "id": "bad-guy", "title": "bad guy", "artist": "Billie Eilish", "itunesId": 1450695739, "kind": "pop, sparse drums" },
+  { "id": "titanium", "title": "Titanium", "artist": "David Guetta", "itunesId": 693226464, "kind": "dance" },
+  { "id": "blinding-lights", "title": "Blinding Lights", "artist": "The Weeknd", "itunesId": 1499378607, "kind": "fast synth-pop" },
+  { "id": "take-on-me", "title": "Take On Me", "artist": "a-ha", "itunesId": 368555810, "kind": "fast synth-pop" },
+  { "id": "mr-brightside", "title": "Mr. Brightside", "artist": "The Killers", "itunesId": 1526194192, "kind": "fast rock" },
+  { "id": "humble", "title": "HUMBLE.", "artist": "Kendrick Lamar", "itunesId": 1440882165, "kind": "half-time hip-hop" },
+  { "id": "hotline-bling", "title": "Hotline Bling", "artist": "Drake", "itunesId": 1440841730, "kind": "half-time hip-hop / R&B" },
+  { "id": "lose-yourself", "title": "Lose Yourself", "artist": "Eminem", "itunesId": 1440903439, "kind": "hip-hop" },
+  { "id": "sicko-mode", "title": "Sicko Mode", "artist": "Travis Scott", "itunesId": 1421658123, "kind": "hip-hop with beat switches" },
+  { "id": "splice-shape-titanium", "title": "Shape of You → Titanium (a cut at 15 s)", "artist": "", "splice": ["shape-of-you", "titanium", 15], "kind": "tempo change (two real previews joined)" }
+]

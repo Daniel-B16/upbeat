@@ -1,0 +1,1374 @@
+/*
+ * elevator.js — draws the 8-bit building and moves the elevator car.
+ *
+ * The canvas is small, a couple of hundred "game pixels" across, and CSS
+ * stretches it with `image-rendering: pixelated` for the chunky 8-bit look.
+ * game.js picks its size to fill the screen (see resize() below); wider
+ * screens simply show wider rooms with more furniture.
+ * Everything is drawn with plain rectangles: no image files.
+ *
+ * How to use it (game.js does this):
+ *   const elevator = createElevator(canvas, { onPass(floor) {}, onArrive(floor) {}, onDoors(opening) {} });
+ *   elevator.goTo(12);   // close the doors, glide up to floor 12, open them again
+ *   elevator.onceSettled(fn); // call fn when it has stopped and the doors are open
+ *   elevator.closeDoors(fn);  // shut the doors where it stands and hold them shut; fn runs once they're shut
+ *   elevator.openDoors(fn);   // let them open again (fn runs once they're open); a move still closes them first
+ *   elevator.doorsShut();     // true once they're fully shut
+ *   elevator.setMusic(true);  // the car's speakers send out music notes
+ *   elevator.reset();    // back to the ground floor
+ *
+ * While the car is standing still its doors are open, so you can see inside:
+ * a lit cabin with a speaker on each side, unless closeDoors() is holding them shut.
+ */
+
+// One colour palette per zone of the building (see TIERS in config.js).
+const PALETTES = [
+  { // 0 Condemned Lobby — grimy, rusty
+    wall: '#4a4036', wallDark: '#3b322a', trim: '#5e5142', floor: '#2a221c', floorTop: '#5a4a3a',
+    shaft: '#16120f', rail: '#3a2f26', light: '#d8c070', car: '#7a4b2a', carDark: '#4d2d17',
+    carHi: '#9a6a3f', cable: '#5b4a3a', digit: '#d08a2a' },
+  { // 1 Walk-up Offices — beige and fluorescent
+    wall: '#cbbd94', wallDark: '#b0a27a', trim: '#8a7b5c', floor: '#6a6a66', floorTop: '#8c8c86',
+    shaft: '#24211c', rail: '#4a4438', light: '#f4f4e8', car: '#8a6038', carDark: '#5c3d22',
+    carHi: '#b0845a', cable: '#6a6a6a', digit: '#ffb43a' },
+  { // 2 Grand Hotel — burgundy and brass
+    wall: '#7a1f2c', wallDark: '#651824', trim: '#d6a83c', floor: '#9e1c2b', floorTop: '#d6a83c',
+    shaft: '#1c0a0d', rail: '#5a3a1c', light: '#ffd98a', car: '#c99a36', carDark: '#8a6420',
+    carHi: '#f0cf6a', cable: '#8a8a8a', digit: '#ffe08a' },
+  { // 3 Sky Tower — glass and chrome
+    wall: '#2f4c6c', wallDark: '#263f5a', trim: '#c4ccd4', floor: '#3a404a', floorTop: '#9aa4b0',
+    shaft: '#0c141c', rail: '#56606c', light: '#e8f6ff', car: '#aeb9c2', carDark: '#6d7a86',
+    carHi: '#e2eaf0', cable: '#9aa4b0', digit: '#5fd0ff' },
+  { // 4 Penthouse Suites — purple and gold
+    wall: '#2b1b3d', wallDark: '#22152f', trim: '#f0c040', floor: '#1b1025', floorTop: '#f0c040',
+    shaft: '#08040c', rail: '#4a3a1a', light: '#fff2c0', car: '#e6b42c', carDark: '#a07818',
+    carHi: '#fff0a0', cable: '#c0a050', digit: '#ffd34d' },
+  { // 5 Orbital Deck — space and neon
+    wall: '#05050f', wallDark: '#0a0a1c', trim: '#00f0ff', floor: '#101024', floorTop: '#ff3ad0',
+    shaft: '#000000', rail: '#1a1a40', light: '#00f0ff', car: '#e8eef8', carDark: '#7a88a8',
+    carHi: '#ffffff', cable: '#00f0ff', digit: '#ff3ad0' },
+  { // 6 Spirit Realm — violet sky, aurora and clouds
+    wall: '#241540', wallDark: '#1c1033', trim: '#b8fff0', floor: '#cfc8f0', floorTop: '#ffffff',
+    shaft: '#120a24', rail: '#3a2a60', light: '#c8fff4', car: '#efeaff', carDark: '#9a88d0',
+    carHi: '#ffffff', cable: '#b8fff0', digit: '#b8fff0' },
+];
+
+// A tiny 3×5 pixel font for floor numbers.
+const GLYPHS = {
+  0: ['111', '101', '101', '101', '111'], 1: ['010', '110', '010', '010', '111'],
+  2: ['111', '001', '111', '100', '111'], 3: ['111', '001', '111', '001', '111'],
+  4: ['101', '101', '111', '001', '001'], 5: ['111', '100', '111', '001', '111'],
+  6: ['111', '100', '111', '101', '111'], 7: ['111', '001', '010', '010', '010'],
+  8: ['111', '101', '111', '101', '111'], 9: ['111', '101', '111', '001', '111'],
+  G: ['111', '100', '101', '101', '111'],
+};
+
+// Little pixel-art sprites. Each letter is a colour; "." is see-through.
+const SPRITES = {
+  plant: {
+    rows: ['..g..g..', '.gGg.Gg.', 'gG.gGg.g', '.g.GG.g.', '..gGGg..', '...GG...',
+      '..pppp..', '..PPPP..', '..pppp..', '..pppp..', '...pp...'],
+    colors: { g: '#2f7a3a', G: '#5cc15e', p: '#9a5523', P: '#c97a3a' },
+  },
+  whitePlant: {
+    rows: ['..g..g..', '.gGg.Gg.', 'gG.gGg.g', '.g.GG.g.', '..gGGg..', '...GG...',
+      '..pppp..', '..PPPP..', '..pppp..', '..pppp..', '...pp...'],
+    colors: { g: '#2f7a3a', G: '#5cc15e', p: '#c4ccd4', P: '#ffffff' },
+  },
+  palm: {
+    rows: ['GG......GG', '.GGg..gGG.', '...GggG...', '..gG..Gg..', '.g..tt..g.', '....tt....',
+      '....tt....', '....tt....', '....tt....', '....tt....', '....tt....', '..pppppp..',
+      '..PPPPPP..', '...pppp...', '...pppp...', '...pppp...'],
+    colors: { g: '#2f7a3a', G: '#5cc15e', t: '#7a5a2a', p: '#b8892a', P: '#e2b448' },
+  },
+  rat: {
+    rows: ['....rr', 'trrrre', '..r..r'],
+    colors: { r: '#6c6c6c', t: '#c08080', e: '#ff4040' },
+  },
+  robot: {
+    rows: ['...a...', '..www..', '.wcccw.', '.wwwww.', '..www..', 'wwwwwww', 'w.www.w',
+      '..w.w..', '..w.w..', '.ww.ww.'],
+    colors: { a: '#ff3ad0', w: '#e8eef8', c: '#00f0ff' },
+  },
+  trophy: {
+    rows: ['y.....y', 'yyyyyyy', '.yYYYy.', '..yYy..', '...y...', '...y...', '..yyy..',
+      '.kkkkk.', '.kkkkk.'],
+    colors: { y: '#f0c040', Y: '#fff0a0', k: '#3a2a10' },
+  },
+  ghost: {
+    rows: ['..www..', '.wwwww.', 'wkwwwkw', 'wkwwwkw', 'wwwpwww', 'wwwwwww', 'wwwwwww', 'w.w.w.w'],
+    colors: { w: '#f4f0ff', k: '#3a2a60', p: '#ffb0d8' },
+  },
+  crystal: {
+    rows: ['...c...', '..cC..c', '..cCc.C', '.ccCccC', '.cCCcCc', 'ccCCccC', 'cCCCcCc', '.ccccc.'],
+    colors: { c: '#7a5ad0', C: '#b8fff0' },
+  },
+  lantern: {
+    rows: ['..y..', '.ooo.', 'oOOOo', 'oOOOo', 'oOOOo', '.ooo.', '..y..'],
+    colors: { o: '#ff8ad0', O: '#ffd8f0', y: '#b8fff0' },
+  },
+  note: {
+    rows: ['..cccc', '..c..c', '..c..c', '..c..c', 'ccc.cc', 'ccc.cc'],
+    colors: { c: '#00f0ff' },
+  },
+};
+
+// A random number generator that always gives the same numbers for the same
+// seed, so each floor keeps its furniture as you scroll past it.
+function seededRandom(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function reduceMotionQuery() {
+  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+// Small music notes for the car's speakers: ♪ and ♫
+const NOTE_GLYPHS = [
+  ['.cc', '.c.', 'cc.', 'cc.'],
+  ['.cccc', '.c..c', 'cc.cc', 'cc.cc'],
+  ['..cccc', '..c..c', '..c..c', '..c..c', 'ccc.cc', 'ccc.cc'],
+];
+
+// ---------- an animation loop that sleeps between drawings ----------
+// tick(now) draws one frame (or decides not to) and returns how many
+// milliseconds it wants to wait before the next call: 0 = the next display
+// frame. Longer waits sleep on a timer, then wake on a display frame, so the
+// page isn't woken 60 or 120 times a second for nothing. stop()/start() pause
+// and resume it; while the tab is in the background it doesn't run at all, and
+// onResume() (if given) is called when it starts again. wake() cuts a sleep
+// short (something changed). lobby.js, compare.js and streak-fire.js use it too.
+function createFrameLoop(tick, { onResume } = {}) {
+  const hasTimer = typeof setTimeout === 'function';
+  const hasDocument = typeof document !== 'undefined' && document && typeof document.addEventListener === 'function';
+  const tabHidden = () => hasDocument && document.hidden === true;
+  let running = false;
+  let rafId = 0;
+  let timer = null;
+  function onFrame(now) {
+    rafId = 0;
+    if (!running || tabHidden()) return;
+    later(tick(now));
+  }
+  function later(wait) {
+    if (!running || tabHidden() || rafId || timer !== null) return;
+    // Wake ~10 ms early on the timer, then wait for the next display frame.
+    if (hasTimer && wait > 14) timer = setTimeout(() => { timer = null; later(0); }, wait - 10);
+    else rafId = requestAnimationFrame(onFrame);
+  }
+  function cancel() {
+    if (timer !== null) { clearTimeout(timer); timer = null; }
+    if (rafId && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
+    rafId = 0;
+  }
+  if (hasDocument) {
+    document.addEventListener('visibilitychange', () => {
+      if (!running) return;
+      if (tabHidden()) { cancel(); return; }
+      if (onResume) onResume();
+      later(0);
+    });
+  }
+  return {
+    start() {
+      if (running) return;
+      running = true;
+      if (onResume) onResume();
+      later(0);
+    },
+    stop() { running = false; cancel(); },
+    wake() { if (!running || rafId) return; cancel(); later(0); },
+    isRunning: () => running,
+  };
+}
+
+// A colour, darkened: shade('#c99a36', 0.5) is half as bright.
+// Two colours mixed: mix('#000000', '#ffffff', 0.5) is mid-grey. (Kept: the
+// building asks for the same few mixes every frame.)
+const MIXES = new Map();
+function mix(a, b, t) {
+  const k = t <= 0 ? 0 : t >= 1 ? 32 : Math.round(t * 32);   // 33 steps is plenty for pixels
+  if (k === 0) return a;
+  if (k === 32) return b;
+  const key = a + b + k;
+  let out = MIXES.get(key);
+  if (!out) {
+    const x = parseInt(a.slice(1), 16);
+    const y = parseInt(b.slice(1), 16);
+    const ch = (sh) => Math.round(((x >> sh) & 255) + ((((y >> sh) & 255) - ((x >> sh) & 255)) * k) / 32).toString(16).padStart(2, '0');
+    out = `#${ch(16)}${ch(8)}${ch(0)}`;
+    if (MIXES.size > 2000) MIXES.clear();
+    MIXES.set(key, out);
+  }
+  return out;
+}
+
+function shade(hex, amount) {
+  const n = parseInt(hex.slice(1), 16);
+  const ch = (v) => Math.round(v * amount).toString(16).padStart(2, '0');
+  return `#${ch(n >> 16)}${ch((n >> 8) & 255)}${ch(n & 255)}`;
+}
+
+function createElevator(canvas, hooks = {}) {
+  const screen = canvas.getContext('2d');
+  let ctx = screen;   // where rect() draws: the canvas, or a floor's still layer being recorded
+  const FLOOR_H = 32;                  // height of one floor
+  const SHAFT_W = 40;
+  const CAR_W = 30;
+  const CAR_H = 25;
+  const SLOT_W = 40;                   // each piece of furniture gets this much room
+
+  const floorCache = new Map();   // floor number -> its still layers and live parts (see drawFloor)
+  // These depend on the canvas size, so layout() sets them (and resize() changes them).
+  let W;        // canvas width in game pixels
+  let H;        // canvas height in game pixels
+  let BASE_Y;   // screen row where the car's floor sits
+  let SHAFT_X;  // left edge of the shaft (always centred)
+  let ROOM_R;   // where the right-hand room starts
+  let CAR_X;
+  let ROOMS;    // [[x0, x1], [x0, x1]]: the rooms left and right of the shaft
+  function layout(width, height) {
+    W = width;
+    H = height;
+    BASE_Y = Math.round(H * 0.76);
+    SHAFT_X = Math.round(W / 2 - SHAFT_W / 2);
+    ROOM_R = SHAFT_X + SHAFT_W;
+    CAR_X = SHAFT_X + (SHAFT_W - CAR_W) / 2;
+    ROOMS = [[0, SHAFT_X], [ROOM_R, W]];
+    floorCache.clear(); // the floors are laid out again
+  }
+  layout(canvas.width, canvas.height);
+
+  const reduceMotion = reduceMotionQuery();
+
+  let shown = 0;       // the floor the car is drawn at (fractional while moving)
+  let target = 0;      // the floor it's heading to
+  let lastWhole = 0;   // last whole floor we told the game about
+  let time = 0;        // seconds since start, for flicker and twinkle
+  let arriveGlow = 0;
+  let topSpeed = 18;   // floors per second; faster when replaying a saved ride
+  let lastFrame = performance.now();
+  let doors = 1;       // 0 = shut, 1 = wide open
+  const DOOR_TIME = reduceMotionQuery() ? 0.1 : 0.45; // seconds to open or close
+  let settled = [];    // callbacks waiting for the car to stop with its doors open
+  let held = false;    // closeDoors() is holding the doors shut while the car stands still
+  let shutWaiting = [];// callbacks waiting for the doors to be fully shut
+  let doorMotion = 0;  // -1 closing, 1 opening, 0 still: the door sound plays once per movement
+  let music = false;   // is a song playing? Then the speakers send out notes
+  let notes = [];      // music notes floating out of the car: { x, y, vx, vy, age, glyph, color }
+  let nextNote = 0;
+  let rider = 'male';  // who's riding (see AVATAR_LOOKS in avatar.js)
+
+  // ---------- moving to the music ----------
+  // vibe: what the building moves to this frame. With Web Audio it comes from
+  // the music itself (beat.js: its level, bands and beat, timed to what's
+  // heard); without it, the old steady clock (the speakers pump at about 120
+  // beats a minute, as they always did) and nothing else reacts.
+  const vibe = {
+    real: false,        // following the actual music (false: the old clock)
+    on: 0,              // 0–1: how much is moving to music now (settles calmly to 0 when it stops)
+    level: 0,           // 0–1 loudness, against this song's own loud parts
+    bass: 0,
+    beat: 0,            // 0–1 through the beat (0 = on it)
+    bar: 0,             // counts the beats
+    pulse: 0,           // 1 on the beat, dying away
+    bands: new Float32Array(7),
+    hurry: 0,           // 0–1: the last five seconds of a song
+  };
+  let hurrying = false;
+  let lastNoteBar = 0;
+  const HURRY = '#ff4a1c';   // the lights' red-amber in the last five seconds
+  function listen(now, dt) {
+    const B = typeof Beat !== 'undefined' ? Beat.update(now) : null;
+    vibe.real = Boolean(B && B.source === 'music');
+    if (vibe.real) {
+      // once the song stops, only settle (never rise again until the next one)
+      vibe.on = music ? B.presence : Math.min(vibe.on, B.presence);
+      vibe.level = B.level;
+      vibe.bass = B.bass;
+      vibe.beat = B.beat;
+      vibe.bar = B.bar;
+      vibe.pulse = B.pulse;
+      vibe.bands.set(B.bands);
+    } else {
+      vibe.on = music ? 1 : 0;
+      vibe.beat = (time * 2) % 1;
+      vibe.bar = Math.floor(time * 2);
+      vibe.pulse = music && vibe.beat < 0.3 ? 1 : 0;
+      vibe.level = 0.5;
+      vibe.bass = 0;
+    }
+    vibe.hurry = hurrying ? Math.min(1, vibe.hurry + dt / 0.4) : Math.max(0, vibe.hurry - dt / 0.6);
+    if (hooks.onVibe) hooks.onVibe(vibe);
+  }
+  // Are the lights reacting right now? (Music through Web Audio, or the last five seconds.)
+  const lightsReact = () => (vibe.real && vibe.on > 0.02) || vibe.hurry > 0;
+  // How hard this beat hits the lights, 0–1
+  const lightHit = () => (vibe.real ? vibe.on * vibe.pulse * (0.4 + 0.6 * vibe.level) : 0);
+  // A light's colour now: brighter on the beat, red-amber in the last five seconds
+  // (pulsing on each beat, or on the old clock without Web Audio).
+  function lit(color, extra = 0) {
+    let c = extra > 0 ? mix(color, '#ffffff', extra) : color;
+    if (vibe.hurry > 0) c = mix(c, HURRY, vibe.hurry * (0.55 + 0.45 * (vibe.real ? vibe.pulse : (time * 2) % 1 < 0.3 ? 1 : 0)));
+    return c;
+  }
+
+  // ---------- drawing helpers ----------
+  function rect(x, y, w, h, color) {
+    ctx.fillStyle = color;
+    ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+  }
+
+  // On the canvas, a solid sprite is copied from a small picture of it made the
+  // first time it's needed (one copy instead of a rectangle per pixel). While a
+  // floor is being recorded, or when it's drawn see-through, it's drawn pixel by
+  // pixel as before (a see-through copy would blend a shade differently).
+  const spritePictures = {};
+  function sprite(name, x, y) {
+    if (ctx === screen && canCache && ctx.globalAlpha === 1) { // (see-through: per pixel, which blends a shade differently)
+      let picture = spritePictures[name];
+      if (!picture) {
+        const { rows, colors } = SPRITES[name];
+        picture = makeCanvas(Math.max(...rows.map((r) => r.length)), rows.length);
+        const pctx = picture.getContext('2d');
+        rows.forEach((row, r) => [...row].forEach((ch, c) => { if (ch !== '.') { pctx.fillStyle = colors[ch]; pctx.fillRect(c, r, 1, 1); } }));
+        spritePictures[name] = picture;
+      }
+      ctx.drawImage(picture, Math.round(x), Math.round(y));
+      return;
+    }
+    const { rows, colors } = SPRITES[name];
+    for (let r = 0; r < rows.length; r++) {
+      for (let c = 0; c < rows[r].length; c++) {
+        const ch = rows[r][c];
+        if (ch !== '.') rect(x + c, y + r, 1, 1, colors[ch]);
+      }
+    }
+  }
+
+  // Draw a sprite standing on the floor at height `floorY`.
+  function spriteOnFloor(name, x, floorY) {
+    sprite(name, x, floorY - SPRITES[name].rows.length);
+  }
+
+  function disc(cx, cy, r, color) {
+    for (let dy = -r; dy <= r; dy++) {
+      const half = Math.floor(Math.sqrt(r * r - dy * dy));
+      rect(cx - half, cy + dy, half * 2 + 1, 1, color);
+    }
+  }
+
+  function text(str, x, y, color) {
+    ctx.fillStyle = color;
+    let cx = Math.round(x);
+    for (const ch of str) {
+      const glyph = GLYPHS[ch];
+      if (glyph) {
+        for (let r = 0; r < 5; r++) {
+          for (let c = 0; c < 3; c++) {
+            if (glyph[r][c] === '1') ctx.fillRect(cx + c, Math.round(y) + r, 1, 1);
+          }
+        }
+      }
+      cx += 4;
+    }
+  }
+  const textWidth = (str) => str.length * 4 - 1;
+
+  // A strip h pixels tall whose height changes along x: yAt(x) for x0 <= x < x1.
+  function ribbon(x0, x1, yAt, h, color) {
+    let from = x0;
+    let y = yAt(x0);
+    for (let x = x0 + 1; x <= x1; x++) {
+      const next = x < x1 ? yAt(x) : null;
+      if (next !== y) {
+        rect(from, y, x - from, h, color);
+        from = x;
+        y = next;
+      }
+    }
+  }
+
+  // ---------- wall patterns: the "wallpaper" of each zone ----------
+  function wallPattern(tier, P, top, floorY, rnd) {
+    for (const [x0, x1] of ROOMS) {
+      const w = x1 - x0;
+      if (tier === 0) {
+        for (let i = 0; i < Math.max(2, Math.round(w / 25)); i++) { // water stains
+          rect(x0 + rnd() * (w - 10), top + 4 + rnd() * 14, 4 + rnd() * 6, 3 + rnd() * 4, P.wallDark);
+        }
+        let cx = x0 + 4 + rnd() * (w - 8); // a crack
+        for (let y = top + 1; y < top + 9; y++) {
+          rect(cx, y, 1, 1, '#2a221b');
+          cx += rnd() < 0.5 ? -1 : 1;
+        }
+        for (let x = x0; x < x1; x += 6) { // broken skirting board
+          if (rnd() > 0.3) rect(x, floorY - 2, 5, 2, P.trim);
+        }
+      } else if (tier === 1) {
+        rect(x0, top, w, 1, P.trim);
+        rect(x0, floorY - 9, w, 9, P.wallDark);
+        rect(x0, floorY - 10, w, 1, P.trim);
+      } else if (tier === 2) {
+        for (let x = x0; x < x1; x += 4) rect(x, top + 2, 2, FLOOR_H - 5, P.wallDark);
+        rect(x0, top, w, 2, P.trim);
+        rect(x0, floorY - 8, w, 8, '#5a1520');
+        rect(x0, floorY - 9, w, 1, P.trim);
+      } else if (tier === 3) {
+        const wy = top + 3;
+        const wh = FLOOR_H - 12;
+        rect(x0 + 2, wy, w - 4, wh, '#6fbfe8');
+        rect(x0 + 2, wy + wh - 6, w - 4, 6, '#a9d8f2');
+        for (let bx = x0 + 3; bx < x1 - 8; bx += 12) { // distant skyline
+          const bh = 2 + Math.floor(rnd() * 5);
+          rect(bx + rnd() * 4, wy + wh - bh, 5, bh, '#8fb0c8');
+        }
+        const seed = rnd();
+        live(() => { // drifting cloud
+          const cloudX = x0 + 2 + ((time * 3 + seed * 60) % (w - 10));
+          rect(cloudX, wy + 4, 7, 2, '#ffffff');
+          rect(cloudX + 2, wy + 3, 3, 1, '#ffffff');
+        }, [x0 + 2, wy + 3, w - 3, 3]);
+        for (let x = x0 + 2; x < x1 - 2; x += 12) rect(x, wy, 1, wh, P.trim);
+        rect(x0 + 2, wy + wh, w - 4, 1, P.trim);
+      } else if (tier === 4) {
+        for (let x = x0 + 2; x < x1; x += 6) {
+          for (let y = top + 3; y < floorY - 2; y += 6) rect(x, y, 1, 1, '#3a2650');
+        }
+        rect(x0, top, w, 1, P.trim);
+        rect(x0, floorY - 1, w, 1, P.trim);
+      } else if (tier === 5) {
+        for (let i = 0; i < 10; i++) { // twinkling stars
+          const sx = x0 + rnd() * w;
+          const sy = top + 2 + rnd() * (FLOOR_H - 7);
+          live(() => {
+            const on = Math.sin(time * 3 + i * 1.7 + sx) > -0.3;
+            rect(sx, sy, 1, 1, on ? (i % 3 ? '#ffffff' : '#00f0ff') : '#333355');
+          }, [Math.round(sx), Math.round(sy), 1, 1]);
+        }
+        rect(x0, top, w, 1, P.trim);
+      } else { // Spirit Realm: drifting aurora ribbons and sparkles
+        live(() => {
+          // Two ribbons, one pixel column at a time; neighbouring columns at the
+          // same height are filled together (columns never overlap, so it looks
+          // the same, and each pink pixel is still drawn after the green under it).
+          ctx.globalAlpha = 0.55;
+          ribbon(x0, x1, (x) => top + 6 + Math.round(3 * Math.sin(x * 0.18 + time * 0.9)), 2, '#3fcf9f');
+          ribbon(x0, x1, (x) => top + 13 + Math.round(3 * Math.sin(x * 0.13 - time * 0.7 + 2)), 1, '#e07ac8');
+          ctx.globalAlpha = 1;
+        }, [x0, top + 3, w, 14]);
+        for (let i = 0; i < 6; i++) {
+          const sx = x0 + rnd() * w;
+          const sy = top + 2 + rnd() * (FLOOR_H - 8);
+          live(() => { if (Math.sin(time * 2.5 + i * 2.1) > 0.2) rect(sx, sy, 1, 1, '#ffffff'); }, [Math.round(sx), Math.round(sy), 1, 1]);
+        }
+      }
+    }
+  }
+
+  // ---------- ceiling lights ----------
+  function lights(tier, P, n, top) {
+    const spots = [];
+    for (const [x0, x1] of ROOMS) {
+      const count = Math.max(1, Math.round((x1 - x0) / 48));
+      for (let i = 0; i < count; i++) spots.push([x0, x1, Math.round(x0 + ((i + 0.5) * (x1 - x0)) / count)]);
+    }
+    for (const [x0, x1, cx] of spots) {
+      // With music playing (Web Audio), each zone's lights move to it in their
+      // own way, and in a song's last five seconds they all turn red-amber and
+      // pulse on each beat. Otherwise they're exactly as they always were.
+      if (tier === 0) {
+        rect(cx, top, 1, 4, '#222222');
+        live(() => {
+          let color;
+          if (vibe.real && vibe.on > 0.02) {
+            // the bulbs stutter on the beat: a quick flicker just after each one
+            const hit = lightHit();
+            const stutter = !reduceMotion && hit > 0.35 && Math.floor(time * 24 + n) % 2 === 0;
+            color = stutter ? '#5a5030' : mix(P.light, '#fff4c8', hit * 0.8);
+          } else {
+            const flicker = seededRandom(n * 31 + Math.floor(time * 8))() < 0.15;
+            color = flicker ? '#5a5030' : P.light;
+          }
+          rect(cx - 1, top + 4, 3, 2, vibe.hurry > 0 ? lit(color) : color);
+        }, [cx - 1, top + 4, 3, 2]);
+      } else if (tier === 1) {
+        rect(cx - 8, top + 1, 16, 1, '#8a8a80');
+        rect(cx - 7, top + 2, 14, 1, P.light);
+        live(() => { // the fluorescent tubes buzz brighter, with a glow under them
+          if (!lightsReact()) return;
+          const glow = vibe.real ? vibe.on * (0.3 * vibe.level + 0.55 * lightHit()) : 0;
+          const buzz = !reduceMotion && vibe.real && vibe.on > 0.5 && Math.floor(time * 30) % 3 === 0 ? 0.1 * vibe.level : 0;
+          const color = lit(P.light, glow + buzz);
+          rect(cx - 7, top + 2, 14, 1, color);
+          ctx.globalAlpha = Math.min(0.6, 0.15 + 0.5 * glow) * (vibe.real && vibe.on > 0.02 ? 1 : vibe.hurry);
+          rect(cx - 6, top + 3, 12, 1, color);
+          ctx.globalAlpha = 1;
+        }, [cx - 7, top + 2, 14, 2]);
+      } else if (tier === 2) {
+        const sconces = [Math.max(x0 + 2, cx - 16), Math.min(x1 - 4, cx + 14)];
+        for (const sx of sconces) {
+          rect(sx, top + 9, 2, 3, P.trim);
+          rect(sx, top + 7, 2, 2, P.light);
+        }
+        live(() => { // the sconces glint on the beat
+          if (!lightsReact()) return;
+          const hit = lightHit();
+          for (const sx of sconces) {
+            rect(sx, top + 7, 2, 2, lit(P.light, hit * 0.7));
+            if (hit > 0.45) rect(sx + (vibe.bar % 2), top + 6, 1, 1, lit('#ffffff'));
+          }
+        }, [Math.min(...sconces), top + 6, Math.max(...sconces) - Math.min(...sconces) + 2, 3]);
+      } else if (tier === 3) {
+        rect(cx - 10, top + 1, 20, 1, P.light);
+        live(() => { // the strip lights glow
+          if (!lightsReact()) return;
+          const glow = vibe.real ? vibe.on * (0.35 * vibe.level + 0.5 * lightHit()) : 0;
+          const color = lit(P.light, glow);
+          rect(cx - 10, top + 1, 20, 1, color);
+          ctx.globalAlpha = Math.min(0.55, 0.12 + 0.45 * glow);
+          rect(cx - 9, top + 2, 18, 1, color);
+          ctx.globalAlpha = Math.min(0.3, 0.06 + 0.25 * glow);
+          rect(cx - 8, top + 3, 16, 1, color);
+          ctx.globalAlpha = 1;
+        }, [cx - 10, top + 1, 20, 3]);
+      } else if (tier === 4) {
+        rect(cx, top + 1, 1, 3, P.trim);
+        rect(cx - 5, top + 4, 11, 1, P.trim);
+        for (const dx of [-5, -2, 2, 5]) rect(cx + dx, top + 2, 1, 2, P.light);
+        live(() => { // the chandelier's candles, red-amber at the end
+          if (vibe.hurry <= 0) return;
+          for (const dx of [-5, -2, 2, 5]) rect(cx + dx, top + 2, 1, 2, lit(P.light));
+        }, [cx - 5, top + 2, 11, 2]);
+        live(() => { // it sparkles on the beat (more of it when it's loud)
+          if (vibe.real && vibe.on > 0.02) {
+            const hit = lightHit();
+            const sparkle = hit > 0.4 ? '#ffffff' : P.light;
+            rect(cx - 3, top + 5, 1, 1, lit(sparkle));
+            rect(cx + 3, top + 5, 1, 1, lit(sparkle));
+            if (hit > 0.6 && vibe.level > 0.6) { rect(cx - 1, top + 5, 1, 1, '#ffffff'); rect(cx + 1, top + 5, 1, 1, '#ffffff'); }
+            return;
+          }
+          const sparkle = Math.sin(time * 5 + n) > 0.4 ? '#ffffff' : P.light;
+          rect(cx - 3, top + 5, 1, 1, vibe.hurry > 0 ? lit(sparkle) : sparkle);
+          rect(cx + 3, top + 5, 1, 1, vibe.hurry > 0 ? lit(sparkle) : sparkle);
+        }, [cx - 3, top + 5, 7, 1]);
+        rect(cx, top + 6, 1, 1, '#ffffff');
+      } else if (tier === 5) {
+        live(() => { // the neon pulses on the beat (with music) instead of its own slow wave
+          let color;
+          if (vibe.real && vibe.on > 0.02) {
+            const hit = lightHit();
+            color = reduceMotion ? mix(P.trim, '#ff3ad0', hit) : hit > 0.35 ? '#ff3ad0' : P.trim;
+          } else color = Math.sin(time * 4 + n) > 0 ? P.trim : '#ff3ad0';
+          rect(x0 + 2, top + 2, x1 - x0 - 4, 1, vibe.hurry > 0 ? lit(color) : color);
+        }, [x0 + 2, top + 2, x1 - x0 - 4, 1]);
+      } else { // floating will-o'-the-wisps: they bob to the beat while music plays
+        live(() => {
+          const moving = vibe.real && vibe.on > 0.02;
+          for (const [dx, phase] of [[-10, 0], [9, 2]]) {
+            let wy = top + 4 + Math.round(2 * Math.sin(time * 1.6 + phase + n));
+            let halo = 0.35;
+            if (moving) {
+              const hit = lightHit();
+              if (reduceMotion) halo = 0.35 + 0.3 * hit;   // brighter, not bouncing
+              else wy = top + 4 + Math.round(2 * Math.sin(time * 1.6 + phase + n) * (1 - vibe.on)) - Math.round(2 * hit);
+            }
+            const color = vibe.hurry > 0 ? lit(P.light) : P.light;
+            ctx.globalAlpha = halo;
+            rect(cx + dx - 1, wy - 1, 4, 4, color);
+            ctx.globalAlpha = 1;
+            rect(cx + dx, wy, 2, 2, vibe.hurry > 0 ? lit('#ffffff') : '#ffffff');
+          }
+        }, [cx - 11, top + 1, 23, 9]);
+      }
+    }
+  }
+
+  // ---------- furniture: a few options per zone, picked at random per floor ----------
+  const DECOR = [
+    [ // 0 Condemned Lobby
+      function boardedWindow(x, fy) {
+        const wx = x + 2;
+        const wy = fy - 23;
+        rect(wx - 1, wy - 1, 18, 14, '#2a221b');
+        rect(wx, wy, 16, 12, '#14141c');
+        for (let i = 0; i < 16; i++) {
+          rect(wx + i, wy + 2 + Math.floor(i * 0.45), 1, 2, '#7a5a34');
+          rect(wx + i, wy + 9 - Math.floor(i * 0.45), 1, 2, '#6a4c2a');
+        }
+      },
+      function crates(x, fy) {
+        const crate = (cx, cy, w, h) => {
+          rect(cx, cy, w, h, '#3a2814');
+          rect(cx + 1, cy + 1, w - 2, h - 2, '#6e4a26');
+          for (let i = 1; i < w - 1; i++) rect(cx + i, cy + 1 + Math.floor((i - 1) * (h - 3) / (w - 3)), 1, 1, '#4a3018');
+        };
+        crate(x + 2, fy - 10, 12, 10);
+        crate(x + 15, fy - 8, 10, 8);
+        crate(x + 5, fy - 18, 9, 8);
+      },
+      function puddleAndRat(x, fy) {
+        rect(x + 4, fy - 1, 14, 1, '#3c4652');
+        rect(x + 6, fy - 2, 9, 1, '#46525e');
+        spriteOnFloor('rat', x + 20, fy);
+      },
+    ],
+    [ // 1 Walk-up Offices
+      function blindsWindow(x, fy) {
+        const wx = x + 3;
+        const wy = fy - 25;
+        rect(wx - 1, wy - 1, 20, 15, '#8a7b5c');
+        rect(wx, wy, 18, 13, '#9fd3f0');
+        for (let y = wy; y < wy + 9; y += 2) rect(wx, y, 18, 1, '#efe7cf');
+        rect(wx + 15, wy, 1, 11, '#6a5f48');
+      },
+      function filingCabinet(x, fy) {
+        rect(x + 6, fy - 15, 10, 15, '#5f6469');
+        rect(x + 7, fy - 14, 8, 14, '#8a8f94');
+        for (let i = 0; i < 3; i++) {
+          rect(x + 7, fy - 14 + i * 5 + 4, 8, 1, '#5f6469');
+          rect(x + 10, fy - 13 + i * 5, 2, 1, '#c8ccd0');
+        }
+      },
+      function plantAndCooler(x, fy) {
+        spriteOnFloor('plant', x + 2, fy);
+        rect(x + 16, fy - 10, 7, 10, '#e4e4e0');
+        rect(x + 17, fy - 7, 1, 1, '#3d6d99');
+        rect(x + 17, fy - 15, 5, 5, '#7fc4f0');
+      },
+    ],
+    [ // 2 Grand Hotel
+      function painting(x, fy) {
+        const px = x + 3;
+        const py = fy - 25;
+        rect(px, py, 20, 13, '#d6a83c');
+        rect(px + 2, py + 2, 16, 9, '#8ec5e8');
+        rect(px + 2, py + 7, 16, 4, '#4a8a3a');
+        rect(px + 13, py + 3, 2, 2, '#fff0a0');
+      },
+      function palm(x, fy) { spriteOnFloor('palm', x + 8, fy); },
+      function roomDoor(x, fy, P, rnd, n) {
+        const dx = x + 8;
+        rect(dx - 1, fy - 21, 14, 21, P.trim);
+        rect(dx, fy - 20, 12, 20, '#4a2010');
+        rect(dx + 2, fy - 18, 8, 7, '#5a2a18');
+        rect(dx + 2, fy - 9, 8, 7, '#5a2a18');
+        rect(dx + 9, fy - 10, 2, 2, '#ffe08a');
+        rect(dx + 3, fy - 24, 6, 2, P.trim);
+      },
+    ],
+    [ // 3 Sky Tower
+      function desk(x, fy) {
+        rect(x + 2, fy - 9, 24, 2, '#d0d6dc');
+        rect(x + 3, fy - 7, 1, 7, '#9aa4b0');
+        rect(x + 24, fy - 7, 1, 7, '#9aa4b0');
+        rect(x + 8, fy - 18, 11, 8, '#1a1f26');
+        live(() => rect(x + 9, fy - 17, 9, 6, Math.sin(time * 2) > 0 ? '#5fd0ff' : '#4fc0ef'), [x + 9, fy - 17, 9, 6]); // the screen glows
+        rect(x + 13, fy - 10, 2, 1, '#1a1f26');
+      },
+      function plant(x, fy) { spriteOnFloor('whitePlant', x + 10, fy); },
+      function lounge(x, fy) {
+        rect(x + 4, fy - 7, 10, 3, '#e86a4a');
+        rect(x + 4, fy - 12, 3, 5, '#e86a4a');
+        rect(x + 5, fy - 4, 1, 4, '#c4ccd4');
+        rect(x + 12, fy - 4, 1, 4, '#c4ccd4');
+        rect(x + 18, fy - 6, 6, 1, '#c4ccd4');
+        rect(x + 20, fy - 5, 2, 5, '#9aa4b0');
+      },
+    ],
+    [ // 4 Penthouse Suites
+      function nightWindow(x, fy, P, rnd) {
+        const wx = x + 2;
+        const wy = fy - 25;
+        rect(wx - 1, wy - 1, 28, 18, P.trim);
+        rect(wx, wy, 26, 16, '#141a3a');
+        rect(wx + 20, wy + 2, 2, 2, '#fff6d0');
+        let bx = wx;
+        while (bx < wx + 26) {
+          const bw = 3 + Math.floor(rnd() * 4);
+          const bh = 5 + Math.floor(rnd() * 9);
+          const w = Math.min(bw, wx + 26 - bx);
+          rect(bx, wy + 16 - bh, w, bh, '#0a0c1e');
+          for (let i = 0; i < 3; i++) {
+            if (rnd() < 0.6) rect(bx + Math.floor(rnd() * w), wy + 16 - bh + 1 + Math.floor(rnd() * (bh - 2)), 1, 1, '#ffd34d');
+          }
+          bx += bw + 1;
+        }
+      },
+      function sofa(x, fy) {
+        rect(x + 3, fy - 10, 24, 5, '#1f6f6f');
+        rect(x + 3, fy - 5, 24, 3, '#2a8a8a');
+        rect(x + 1, fy - 8, 3, 6, '#1f6f6f');
+        rect(x + 26, fy - 8, 3, 6, '#1f6f6f');
+        rect(x + 4, fy - 2, 1, 2, '#f0c040');
+        rect(x + 25, fy - 2, 1, 2, '#f0c040');
+      },
+      function trophy(x, fy) {
+        rect(x + 9, fy - 6, 11, 6, '#3a2650');
+        rect(x + 9, fy - 6, 11, 1, '#f0c040');
+        spriteOnFloor('trophy', x + 11, fy - 6);
+      },
+    ],
+    [ // 5 Orbital Deck
+      function porthole(x, fy) {
+        const cx = x + 15;
+        const cy = fy - 15;
+        disc(cx, cy, 10, '#00f0ff');
+        disc(cx, cy, 9, '#000010');
+        disc(cx, cy, 5, '#3a7ad8');
+        rect(cx - 3, cy - 2, 3, 2, '#3ac87a');
+        rect(cx + 1, cy + 1, 2, 2, '#3ac87a');
+        rect(cx - 8, cy, 17, 1, '#ff3ad0');
+      },
+      function robot(x, fy) { spriteOnFloor('robot', x + 12, fy); },
+      function hologram(x, fy) {
+        rect(x + 8, fy - 2, 12, 2, '#333366');
+        live(() => {
+          ctx.globalAlpha = 0.25 + 0.15 * Math.sin(time * 8);
+          for (let i = 0; i < 12; i++) rect(x + 14 - Math.floor(i / 2), fy - 3 - i, 1 + Math.floor(i / 2) * 2, 1, '#00f0ff');
+          ctx.globalAlpha = 1;
+          sprite('note', x + 11, fy - 13 + Math.round(Math.sin(time * 2)));
+        }, [x + 9, fy - 14, 11, 12]);
+      },
+    ],
+    [ // 6 Spirit Realm
+      function ghost(x, fy, P, rnd, n) {
+        live(() => {
+          ctx.globalAlpha = 0.85;
+          sprite('ghost', x + 12, fy - 13 + Math.round(2 * Math.sin(time * 2 + n)));
+          ctx.globalAlpha = 1;
+        }, [x + 12, fy - 15, SPRITES.ghost.rows[0].length, SPRITES.ghost.rows.length + 4]);
+        rect(x + 12, fy - 1, 7, 1, '#1c1033'); // its shadow
+      },
+      function crystals(x, fy) {
+        spriteOnFloor('crystal', x + 6, fy);
+        spriteOnFloor('crystal', x + 15, fy);
+        live(() => { if (Math.sin(time * 3) > 0.6) rect(x + 18, fy - 6, 1, 1, '#ffffff'); }, [x + 18, fy - 6, 1, 1]); // a glint
+      },
+      function lanterns(x, fy, P, rnd, n) {
+        live(() => {
+          sprite('lantern', x + 6, fy - 22 + Math.round(Math.sin(time * 1.5 + n)));
+          sprite('lantern', x + 18, fy - 15 + Math.round(Math.sin(time * 1.5 + n + 2)));
+        }, [x + 6, fy - 23, 17, 16]);
+      },
+    ],
+  ];
+
+  // The street entrance, only on the ground floor.
+  function lobbyDoor(x, fy) {
+    rect(x + 4, fy - 22, 24, 22, '#2a221b');
+    rect(x + 5, fy - 21, 10, 21, '#1c2228');
+    rect(x + 17, fy - 21, 10, 21, '#1c2228');
+    rect(x + 6, fy - 20, 3, 6, '#2c3640');
+    rect(x + 5, fy - 11, 10, 1, '#6a6a6a');
+    rect(x + 17, fy - 11, 10, 1, '#6a6a6a');
+  }
+
+  // ---------- one floor of the building ----------
+  // paintFloor() paints a whole floor. Its still parts (walls, wallpaper,
+  // furniture, the slab, the shaft and the number plate) are drawn with rect()
+  // as they are; anything that moves or changes with time is wrapped in
+  // live(() => ...), and any random numbers it needs are drawn before that,
+  // outside it, so every floor keeps the same furniture. See drawFloor() below.
+  function paintFloor(n, bottom) {
+    const top = bottom - FLOOR_H;
+    const floorY = bottom - 3;
+
+    if (n < 0) { // underground: dirt and the bottom of the shaft
+      const rnd = seededRandom(1000 + n);
+      rect(0, top, W, FLOOR_H, '#3b2a1c');
+      for (let i = 0; i < 30; i++) rect(rnd() * W, top + rnd() * FLOOR_H, 1 + rnd() * 2, 1, rnd() < 0.5 ? '#2b1e14' : '#4f3a26');
+      for (let i = 0; i < 3; i++) rect(rnd() * W, top + rnd() * FLOOR_H, 3, 2, '#5a5550');
+      rect(SHAFT_X, top, SHAFT_W, FLOOR_H, '#0d0a08');
+      if (n === -1) {
+        for (let y = top + 6; y < top + 16; y += 2) rect(SHAFT_X + 17, y, 6, 1, '#555555');
+        rect(SHAFT_X + 15, top + 16, 10, 2, '#444444');
+      }
+      return;
+    }
+
+    const tier = tierForFloor(n);
+    const P = PALETTES[tier];
+    const rnd = seededRandom(n * 9973 + 17);
+
+    // Rooms either side of the shaft
+    for (const [x0, x1] of ROOMS) rect(x0, top, x1 - x0, FLOOR_H, P.wall);
+    wallPattern(tier, P, top, floorY, rnd);
+    lights(tier, P, n, top);
+
+    // Furniture: a row of "slots" in each room, each with a random piece
+    // (never the same piece twice in a row). Wider screens get more slots.
+    const options = DECOR[tier];
+    const slots = [];
+    for (let x = SHAFT_X - 8 - SLOT_W + 4; x >= 2; x -= SLOT_W) slots.push(x);          // left room
+    for (let x = ROOM_R + 6; x + SLOT_W - 6 <= W; x += SLOT_W) slots.push(x);           // right room
+    const streetDoor = Math.min(...slots);
+    let previous = -1;
+    for (const x of slots) {
+      let pick = Math.floor(rnd() * options.length);
+      if (pick === previous) pick = (pick + 1) % options.length;
+      previous = pick;
+      if (n === 0 && x === streetDoor) lobbyDoor(x, floorY); // the way in from the street
+      else options[pick](x, floorY, P, rnd, n);
+    }
+
+    // Floor slabs
+    for (const [x0, x1] of ROOMS) {
+      rect(x0, floorY, x1 - x0, 3, P.floor);
+      rect(x0, floorY, x1 - x0, 1, P.floorTop);
+      if (tier === 6) { // the floor is a cloud: puffy bumps along the top
+        for (let x = x0 + (n * 3) % 7; x < x1 - 4; x += 7) {
+          rect(x, floorY - 1, 5, 1, P.floorTop);
+          rect(x + 1, floorY - 2, 3, 1, P.floorTop);
+        }
+      }
+    }
+
+    // The shaft: dark column with guide rails and a closed landing door
+    rect(SHAFT_X, top, SHAFT_W, FLOOR_H, P.shaft);
+    rect(SHAFT_X + 2, top, 1, FLOOR_H, P.rail);
+    rect(SHAFT_X + SHAFT_W - 3, top, 1, FLOOR_H, P.rail);
+    rect(CAR_X, floorY - CAR_H + 1, CAR_W, CAR_H - 1, P.wallDark);
+    rect(CAR_X + CAR_W / 2, floorY - CAR_H + 1, 1, CAR_H - 1, P.shaft);
+    rect(CAR_X - 2, floorY, CAR_W + 4, 1, P.floorTop);
+
+    // Floor number plate next to the shaft
+    const label = floorLabel(n);
+    const plateW = textWidth(label) + 4;
+    rect(SHAFT_X - plateW - 2, top + 3, plateW, 9, '#000000');
+    text(label, SHAFT_X - plateW, top + 5, P.digit);
+    live(() => { // a faint glow on each beat
+      const glow = vibe.real ? vibe.on * vibe.pulse : 0;
+      if (glow < 0.05) return;
+      text(label, SHAFT_X - plateW, top + 5, mix(P.digit, '#ffffff', 0.45 * glow));
+      ctx.globalAlpha = 0.35 * glow;
+      rect(SHAFT_X - plateW - 3, top + 2, plateW + 2, 1, P.digit);
+      rect(SHAFT_X - plateW - 3, top + 12, plateW + 2, 1, P.digit);
+      rect(SHAFT_X - plateW - 3, top + 3, 1, 9, P.digit);
+      rect(SHAFT_X - 2, top + 3, 1, 9, P.digit);
+      ctx.globalAlpha = 1;
+    }, [SHAFT_X - plateW - 3, top + 2, plateW + 2, 11]);
+  }
+
+  // ---------- the still parts of each floor, drawn once ----------
+  // The first time a floor comes into view, paintFloor() is run once with
+  // rect() writing into a list instead of the canvas. The still parts become a
+  // small offscreen picture (a "layer"); the moving parts are kept as functions.
+  // Each frame copies the layers in and runs the moving parts, which reproduces
+  // the original exactly: a moving part is drawn after the still picture when
+  // nothing still that comes after it in paintFloor() overlaps its box, and
+  // between two layers (in its original place) when something does.
+  // Only floors near the camera are kept; resize() empties the cache.
+  // To add something animated to a floor (say a light that reacts to the beat),
+  // draw it with live(() => ..., [x, y, w, h]), the box being everywhere it can
+  // ever draw: it then costs only its own drawing each frame. The pixel tests
+  // check every box (checkLiveBoxes).
+  const CACHE_FLOORS = 16;        // (floorCache is declared at the top)
+  const makeCanvas = (w, h) => {
+    if (typeof document !== 'undefined' && document.createElement) {
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      return c;
+    }
+    if (typeof OffscreenCanvas === 'function') return new OffscreenCanvas(w, h);
+    return null;
+  };
+  const canCache = Boolean(makeCanvas(1, 1));
+  let recording = null;           // the floor being recorded: still rectangles and moving parts, in order
+
+  // A stand-in for the canvas while recording: it writes the rectangles down.
+  const recorder = {
+    fillStyle: '#000000',
+    globalAlpha: 1,
+    fillRect(x, y, w, h) {
+      if (this.globalAlpha !== 1) throw new Error('see-through drawing belongs in live()');
+      recording.push({ x: Math.min(x, x + w), y: Math.min(y, y + h), w: Math.abs(w), h: Math.abs(h), color: this.fillStyle });
+    },
+  };
+
+  function live(fn, box) {
+    if (!recording) { fn(); return; }  // drawing straight to the canvas: just draw it
+    const [x, y, w, h] = box;
+    recording.push({ fn, box: { x: Math.floor(x), y: Math.floor(y), w: Math.ceil(x + w) - Math.floor(x), h: Math.ceil(y + h) - Math.floor(y) } });
+  }
+
+  const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+  // Record a floor drawn with its top at y = 0: a list of layers and moving parts.
+  function recordFloor(n) {
+    const items = [];
+    recording = items;
+    ctx = recorder;
+    recorder.globalAlpha = 1;
+    try {
+      paintFloor(n, FLOOR_H);
+    } finally {
+      ctx = screen;
+      recording = null;
+    }
+    // Which moving parts can go on top of everything? Work back from the end:
+    // a part can move up if nothing still after it, and no part after it that
+    // has to stay where it is, touches its box.
+    const stays = new Set();
+    for (let i = items.length - 1; i >= 0; i--) {
+      if (!items[i].fn) continue;
+      for (let j = i + 1; j < items.length; j++) {
+        const other = items[j];
+        if ((!other.fn || stays.has(other)) && overlaps(items[i].box, other.fn ? other.box : other)) { stays.add(items[i]); break; }
+      }
+    }
+    const layers = [];
+    let still = [];
+    const finish = () => { if (still.length) { const layer = makeLayer(still); if (layer) layers.push(layer); still = []; } };
+    for (const item of items) {
+      if (!item.fn) still.push(item);
+      else if (stays.has(item)) { finish(); layers.push(item.fn); }
+    }
+    finish();
+    for (const item of items) if (item.fn && !stays.has(item)) layers.push(item.fn);
+    layers.parts = items.filter((item) => item.fn); // (for checkLiveBoxes)
+    return layers;
+  }
+
+  // Paint still rectangles into one small offscreen picture.
+  function makeLayer(rects) {
+    let x0 = Infinity; let y0 = Infinity; let x1 = -Infinity; let y1 = -Infinity;
+    for (const r of rects) {
+      x0 = Math.min(x0, r.x); x1 = Math.max(x1, r.x + r.w);
+      y0 = Math.min(y0, r.y); y1 = Math.max(y1, r.y + r.h);
+    }
+    x0 = Math.max(x0, 0); x1 = Math.min(x1, W);   // the canvas would cut off the rest anyway
+    if (x1 <= x0 || y1 <= y0) return null;
+    const picture = makeCanvas(x1 - x0, y1 - y0);
+    const pctx = picture.getContext('2d');
+    for (const r of rects) {
+      pctx.fillStyle = r.color;
+      pctx.fillRect(r.x - x0, r.y - y0, r.w, r.h);
+    }
+    return { picture, x: x0, y: y0 };
+  }
+
+  // For the tests: run every moving part of the floors in the cache at these
+  // times and list any that drew outside its box.
+  // `states`: music states to try each moving part in, e.g. { real: true, on: 1, pulse: 1 }.
+  function checkLiveBoxes(times, states = [{}]) {
+    const problems = [];
+    const saved = time;
+    const savedVibe = { ...vibe, bands: Float32Array.from(vibe.bands) };
+    for (const state of states) {
+    Object.assign(vibe, savedVibe, state);
+    if (state.bands) vibe.bands = Float32Array.from(state.bands); else vibe.bands = Float32Array.from(savedVibe.bands);
+    for (const [n, layers] of floorCache) {
+      for (const part of layers.parts) {
+        const probe = {
+          fillStyle: '', globalAlpha: 1,
+          fillRect(x, y, w, h) {
+            const r = { x: Math.min(x, x + w), y: Math.min(y, y + h), w: Math.abs(w), h: Math.abs(h) };
+            const b = part.box;
+            if (r.w && r.h && (r.x < b.x || r.y < b.y || r.x + r.w > b.x + b.w || r.y + r.h > b.y + b.h)) problems.push({ floor: n, box: b, drew: r, time });
+          },
+        };
+        ctx = probe;
+        try { for (const t of times) { time = t; part.fn(); } } finally { ctx = screen; }
+      }
+    }
+    }
+    time = saved;
+    Object.assign(vibe, savedVibe);
+    return problems;
+  }
+
+  function drawFloor(n, bottom) {
+    const top = bottom - FLOOR_H;
+    if (bottom < 0 || top > H) return;
+    if (!canCache) { paintFloor(n, bottom); return; }
+    let layers = floorCache.get(n);
+    if (layers) floorCache.delete(n);   // (re-added below: the Map keeps the most recent last)
+    else layers = recordFloor(n);
+    floorCache.set(n, layers);
+    if (floorCache.size > CACHE_FLOORS) floorCache.delete(floorCache.keys().next().value);
+    for (const layer of layers) {
+      if (typeof layer === 'function') {
+        ctx.save();
+        ctx.translate(0, top);
+        layer();
+        ctx.restore();
+      } else {
+        ctx.drawImage(layer.picture, layer.x, top + layer.y);
+      }
+    }
+  }
+
+  // ---------- the elevator car (it gets fancier too) ----------
+  // The doors, shut. Each zone has its own pattern.
+  function doorFace(tier, x, doorY, doorH) {
+    const P = PALETTES[tier];
+    rect(x + 3, doorY, 24, doorH, P.carHi);
+    rect(x + 15, doorY, 1, doorH, P.carDark);
+    if (tier === 0) { // rusty cage gate
+      for (let i = 0; i < 8; i++) if (i !== 5) rect(x + 4 + i * 3, doorY, 1, doorH, P.carDark);
+      rect(x + 3, doorY + 6, 24, 1, P.carDark);
+      rect(x + 22, doorY + 3, 3, 2, '#4a2a12');
+      rect(x + 5, doorY + 9, 2, 2, '#4a2a12');
+    } else if (tier === 1) { // wood panels
+      rect(x + 5, doorY + 2, 8, doorH - 4, P.car);
+      rect(x + 18, doorY + 2, 8, doorH - 4, P.car);
+    } else if (tier === 2) { // brass with diamonds
+      for (const dx of [9, 21]) {
+        rect(x + dx, doorY + 4, 1, 1, P.carDark);
+        rect(x + dx - 1, doorY + 5, 3, 1, P.carDark);
+        rect(x + dx, doorY + 6, 1, 1, P.carDark);
+      }
+    } else if (tier === 3) { // chrome with glass windows
+      rect(x + 5, doorY + 2, 8, 6, '#7ec8f0');
+      rect(x + 18, doorY + 2, 8, 6, '#7ec8f0');
+      rect(x + 6, doorY + 3, 1, 2, '#ffffff');
+      rect(x + 19, doorY + 3, 1, 2, '#ffffff');
+    } else if (tier === 4) { // gold with sparkles
+      for (let i = 0; i < 4; i++) {
+        const on = Math.sin(time * 6 + i * 2) > 0.5;
+        rect(x + 5 + i * 6, doorY + 3 + (i % 2) * 6, 1, 1, on ? '#ffffff' : P.car);
+      }
+    } else if (tier === 5) { // neon stripe
+      rect(x + 5, doorY + 2, 20, 1, '#ff3ad0');
+    }
+  }
+
+  // The speakers pump in time with the music (well, at about 120 beats a minute).
+  const beat = () => music && (time * 2) % 1 < 0.3;
+
+  // Inside the car: a lit cabin with a handrail and a speaker on each side.
+  function cabin(tier, x, doorY, doorH) {
+    const P = PALETTES[tier];
+    const base = tier === 6 ? '#c8b8ff' : P.car;
+    rect(x + 3, doorY, 24, doorH, shade(base, 0.45));
+    rect(x + 3, doorY + doorH - 2, 24, 2, shade(base, 0.65));       // the floor
+    rect(x + 3, doorY + 8, 24, 1, P.trim);                         // handrail
+    rect(x + 6, doorY, 18, 1, '#ffffff');                          // ceiling light
+    ctx.globalAlpha = 0.18;
+    rect(x + 4, doorY + 1, 22, doorH - 3, P.light);
+    ctx.globalAlpha = 1;
+    if (vibe.real) {
+      // The cones pump on the real beat, harder (bigger, brighter) on louder
+      // passages. Reduced motion: brighter only, never bigger.
+      const hit = vibe.on * vibe.pulse * (0.45 + 0.55 * vibe.level);
+      for (const sx of [x + 4, x + 22]) {
+        rect(sx, doorY + 2, 4, 5, '#141414');
+        const cone = mix('#6a6a6a', '#ffffff', Math.min(1, hit * 1.1));
+        if (!reduceMotion && hit > 0.62) rect(sx, doorY + 3, 4, 2, cone);   // pushed right out
+        else rect(sx + 1, doorY + 3, 2, 2, cone);
+        if (hit > 0.3) {
+          const ring = hit > 0.55 ? P.digit : mix('#141414', P.digit, (hit - 0.3) / 0.25);
+          rect(sx, doorY + 2, 4, 1, ring);
+          rect(sx, doorY + 6, 4, 1, ring);
+        }
+        rect(sx + 1, doorY + 6, 2, 1, '#3a3a3a');
+      }
+    } else {
+      const pump = beat();
+      for (const sx of [x + 4, x + 22]) {
+        rect(sx, doorY + 2, 4, 5, '#141414');
+        rect(sx + 1, doorY + 3, 2, 2, pump ? '#d8d8d8' : '#6a6a6a'); // the cone moves
+        if (pump) { rect(sx, doorY + 2, 4, 1, P.digit); rect(sx, doorY + 6, 4, 1, P.digit); }
+        rect(sx + 1, doorY + 6, 2, 1, '#3a3a3a');
+      }
+    }
+    // Your rider, between the speakers: vibing while the music plays (to its
+    // real beat, bigger when it's louder). Reduced motion: standing still.
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x + 3, doorY, 24, doorH);
+    ctx.clip();
+    const dancing = !reduceMotion && (vibe.real ? vibe.on > 0.05 : music);
+    drawAvatar(rect, {
+      kind: rider, x: x + 15, foot: doorY + doorH - 2, h: 11, t: time,
+      pose: dancing ? 'vibe' : 'stand',
+      beat: vibe.real ? vibe.beat : (time * 2) % 1,
+      bar: vibe.real ? vibe.bar : Math.floor(time * 2),
+      intensity: vibe.real ? vibe.on * (0.2 + 0.8 * vibe.level) : 0.5,
+    });
+    ctx.restore();
+  }
+
+  function drawCar(tier, jitter) {
+    const P = PALETTES[tier];
+    const x = CAR_X + jitter;
+    const y = BASE_Y - CAR_H;
+
+    if (tier === 6) { // no cables in the Spirit Realm: just shimmering threads of light
+      for (let cy = Math.floor(time * 12) % 3; cy < y - 2; cy += 3) {
+        rect(x + 9, cy, 1, 1, P.cable);
+        rect(x + CAR_W - 10, cy, 1, 1, P.cable);
+      }
+      ctx.globalAlpha = 0.35; // a soft glow
+      rect(x - 2, y - 1, CAR_W + 4, CAR_H + 2, P.trim);
+      ctx.globalAlpha = 1;
+    } else {
+      rect(x + 9, 0, 1, y - 2, P.cable);
+      rect(x + CAR_W - 10, 0, 1, y - 2, P.cable);
+    }
+    rect(x + 7, y - 2, CAR_W - 14, 2, P.carDark);
+
+    rect(x, y, CAR_W, CAR_H, P.carDark);
+    rect(x + 1, y + 1, CAR_W - 2, CAR_H - 2, P.car);
+    if (tier !== 6) rect(x + 1, y + 1, CAR_W - 2, 1, P.carHi);
+
+    // Floor display inside the car
+    rect(x + 7, y + 2, CAR_W - 14, 7, tier === 6 ? '#120a24' : '#000000');
+    const label = floorLabel(Math.round(shown));
+    text(label, x + CAR_W / 2 - textWidth(label) / 2, y + 3, P.digit);
+    if (tier !== 6) rect(x + 3, y + 3, 3, 3, arriveGlow > 0 ? '#7fff7f' : '#224422');
+
+    // Doors: shut while moving, open while standing still. Each half slides sideways.
+    const doorY = y + 10;
+    const doorH = CAR_H - 11;
+    if (doors <= 0) {
+      doorFace(tier, x, doorY, doorH);
+    } else {
+      cabin(tier, x, doorY, doorH);
+      const shift = Math.round(doors * 12);
+      for (const dir of [-1, 1]) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x + 3, doorY, 24, doorH);
+        ctx.clip();
+        ctx.translate(dir * shift, 0);
+        ctx.beginPath();
+        ctx.rect(dir < 0 ? x + 3 : x + 15, doorY, 12, doorH);
+        ctx.clip();
+        doorFace(tier, x, doorY, doorH);
+        ctx.restore();
+      }
+    }
+
+    // A tiny equalizer on the roof while the music plays: five bars, low to
+    // high, in the zone's display colour. Reduced motion: they glow brighter
+    // and dimmer instead of growing.
+    if (vibe.real && vibe.on > 0.02) {
+      const B = vibe.bands;
+      const bars = [B[0], (B[1] + B[2]) / 2, B[3], (B[4] + B[5]) / 2, B[6]];
+      for (let i = 0; i < 5; i++) {
+        const v = bars[i] * vibe.on;
+        const bx = x + 10 + i * 2;
+        if (reduceMotion) rect(bx, y - 4, 1, 2, mix(P.carDark, P.digit, 0.3 + 0.7 * v));
+        else {
+          const h = 1 + Math.round(v * 4);
+          rect(bx, y - 2 - h, 1, h, mix(P.carDark, P.digit, Math.min(1, vibe.on * 1.5)));
+        }
+      }
+    }
+
+    if (tier === 2) { // brass lamps on top
+      rect(x + 4, y - 4, 2, 2, P.carHi);
+      rect(x + CAR_W - 6, y - 4, 2, 2, P.carHi);
+    } else if (tier === 5) { // space elevator: neon outline and thrusters
+      rect(x - 1, y, 1, CAR_H, P.trim);
+      rect(x + CAR_W, y, 1, CAR_H, P.trim);
+      rect(x, y - 1, CAR_W, 1, P.trim);
+      const flame = Math.sin(time * 30) > 0 ? '#ff3ad0' : '#ffb43a';
+      rect(x + 6, BASE_Y, 3, 2, flame);
+      rect(x + CAR_W - 9, BASE_Y, 3, 2, flame);
+    } else if (tier === 6) { // the halo and sparkles
+      const hy = y - 8 + Math.round(Math.sin(time * 2));
+      rect(x + 10, hy, 10, 1, '#ffe08a');
+      rect(x + 8, hy + 1, 2, 1, '#ffe08a');
+      rect(x + 20, hy + 1, 2, 1, '#ffe08a');
+      rect(x + 10, hy + 2, 10, 1, '#ffe08a');
+      for (let i = 0; i < 4; i++) {
+        if (Math.sin(time * 4 + i * 1.6) > 0.5) rect(x - 3 + (i % 2) * (CAR_W + 5), y + 4 + i * 5, 1, 1, '#ffffff');
+      }
+    }
+  }
+
+  // The notes floating out of the speakers, drawn on top of everything.
+  function drawNotes() {
+    for (const n of notes) {
+      ctx.globalAlpha = Math.min(1, Math.max(0, 1.4 - n.age / 1.6));
+      const glyph = NOTE_GLYPHS[n.glyph];
+      const nx = Math.round(n.x + 2 * Math.sin(n.age * 4 + n.phase));
+      glyph.forEach((row, r) => [...row].forEach((ch, c) => { if (ch === 'c') rect(nx + c, Math.round(n.y) + r, 1, 1, n.color); }));
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // ---------- animation ----------
+  function update(dt) {
+    time += dt;
+    if (arriveGlow > 0) arriveGlow -= dt;
+    updateNotes(dt);
+
+    const run = (list) => list.forEach((fn) => fn());
+    if (held || shown < target) { // shut: held shut, or about to move
+      if (doors > 0) {
+        if (doorMotion !== -1 && hooks.onDoors) hooks.onDoors(false);
+        doorMotion = -1;
+        doors = Math.max(0, doors - dt / DOOR_TIME);
+      }
+      if (doors > 0) return;      // still closing
+      doorMotion = 0;
+      if (shutWaiting.length) { const waiting = shutWaiting; shutWaiting = []; run(waiting); }
+      if (shown >= target) return; // held shut, standing still
+    } else { // standing still: open up
+      if (doors < 1) {
+        if (doorMotion !== 1 && hooks.onDoors) hooks.onDoors(true);
+        doorMotion = 1;
+        doors = Math.min(1, doors + dt / DOOR_TIME);
+      }
+      if (doors >= 1) {
+        doorMotion = 0;
+        if (settled.length) { const waiting = settled; settled = []; run(waiting); }
+      }
+      return;
+    }
+
+    const remaining = target - shown;
+    const speed = reduceMotion ? 200 : Math.min(topSpeed, 2.5 + remaining * 1.2); // floors per second
+    shown = Math.min(target, shown + speed * dt);
+
+    const whole = Math.floor(shown + 1e-6);
+    while (lastWhole < whole) {
+      lastWhole++;
+      if (hooks.onPass) hooks.onPass(lastWhole);
+    }
+    if (shown >= target) {
+      arriveGlow = 0.8;
+      if (hooks.onArrive) hooks.onArrive(target);
+    }
+  }
+
+  // While music plays and the doors are open, each speaker sends out a note
+  // every so often; the notes drift up and outward, then fade.
+  function updateNotes(dt) {
+    for (const n of notes) {
+      n.age += dt;
+      n.x += n.vx * dt;
+      n.y += n.vy * dt;
+    }
+    notes = notes.filter((n) => n.age < 2.2);
+    if (vibe.real) {
+      // Following the music: notes come out on the beats (or the hits, before
+      // the beat is found), more of them when it's loud, fewer when it's quiet.
+      const beats = vibe.bar - lastNoteBar;
+      lastNoteBar = vibe.bar;
+      if (beats <= 0 || vibe.on < 0.5 || doors < 1) return;
+      const count = vibe.level < 0.3 ? (vibe.bar % 2 ? 0 : 1) : vibe.level > 0.72 ? 2 : 1;
+      for (let i = 0; i < count; i++) addNote();
+      return;
+    }
+    if (!music || doors < 1 || time < nextNote) return;
+    nextNote = time + 0.2 + Math.random() * 0.18;
+    addNote();
+  }
+  function addNote() {
+    const tier = tierForFloor(Math.floor(shown + 1e-6));
+    const P = PALETTES[tier];
+    const left = notes.length % 2 === 0;
+    const y = BASE_Y - CAR_H + 12;
+    notes.push({
+      x: left ? CAR_X + 3 : CAR_X + CAR_W - 7,
+      y,
+      vx: (left ? -1 : 1) * (6 + Math.random() * 10),
+      vy: -(9 + Math.random() * 8),
+      age: 0,
+      phase: Math.random() * 6,
+      glyph: [0, 0, 1, 1, 2][Math.floor(Math.random() * 5)],
+      color: [P.digit, '#ffffff', P.light][Math.floor(Math.random() * 3)],
+    });
+  }
+
+  function draw() {
+    rect(0, 0, W, H, '#000000');
+    const moving = shown < target;
+    const carTier = tierForFloor(Math.floor(shown + 1e-6));
+    const jitter = moving && carTier === 0 ? Math.round(Math.sin(time * 70)) : 0; // the old car rattles
+    const first = Math.floor(shown - (H - BASE_Y) / FLOOR_H) - 1;
+    const last = Math.ceil(shown + BASE_Y / FLOOR_H) + 1;
+    for (let n = first; n <= last; n++) {
+      drawFloor(n, Math.round(BASE_Y + 3 + (shown - n) * FLOOR_H));
+    }
+    drawCar(carTier, jitter);
+    drawNotes();
+  }
+
+  // ---------- the loop ----------
+  // About 30 frames a second while everything stands still (lights flicker,
+  // notes float, the rider dances: all by the clock, so they move at the same
+  // speed); every display frame while the car moves or its doors slide, so the
+  // climb stays smooth. It doesn't run at all while the building is out of sight
+  // (pause()) or the tab is in the background, and picks up where it was.
+  const STILL_FPS = 30;
+  let lastDraw = -Infinity;
+  const motion = () => shown < target || doorMotion !== 0 || (!held && doors < 1) || (held && doors > 0);
+  function frame(now) {
+    if (!motion() && now - lastDraw < 1000 / STILL_FPS - 2) return 1000 / STILL_FPS - (now - lastDraw);
+    const dt = Math.min(0.05, (now - lastFrame) / 1000);
+    lastFrame = now;
+    lastDraw = now;
+    listen(now, dt);
+    update(dt);
+    draw();
+    return motion() ? 0 : 1000 / STILL_FPS;
+  }
+  const loop = createFrameLoop(frame, { onResume() { lastFrame = performance.now(); } });
+  let pausedByGame = false;
+  loop.start();
+
+  return {
+    goTo(floor, fast = false) {
+      target = Math.max(target, floor);
+      topSpeed = fast ? 90 : 18;
+      loop.wake();
+    },
+    reset() {
+      shown = 0; target = 0; lastWhole = 0; doors = 1; settled = []; notes = [];
+      held = false; shutWaiting = []; doorMotion = 0;
+    },
+    // Call fn once the car has stopped and its doors are open again.
+    onceSettled(fn) { settled.push(fn); },
+    // Close the doors where the car stands (with the door sound) and hold them
+    // shut; fn runs once they're fully shut (straight away, next frame, if they already are).
+    closeDoors(fn) { held = true; if (fn) shutWaiting.push(fn); loop.wake(); },
+    // Stop holding them shut: a standing car opens up (with the door sound).
+    // fn runs once they're open and the car has stopped.
+    openDoors(fn) { held = false; if (fn) settled.push(fn); loop.wake(); },
+    doorsShut() { return doors <= 0; },
+    // How far down the canvas the middle of the car is (in game pixels): the
+    // phone's short building strip is centred on it.
+    carMiddle() { return BASE_Y - CAR_H / 2; },
+    setMusic(on) { music = on; },
+    // The last five seconds of a song: the lights turn red-amber and pulse on each beat.
+    setHurry(on) { hurrying = Boolean(on); },
+    setRider(kind) { rider = kind; },
+    // Change the canvas size (in game pixels); the building re-lays itself out
+    // (and is drawn again straight away: resizing clears the canvas).
+    resize(width, height) {
+      canvas.width = width;
+      canvas.height = height;
+      layout(width, height);
+      draw();
+    },
+    // Stop drawing while the building can't be seen (the lobby, the VS screen),
+    // and start again where it left off. Nothing moves while it's paused.
+    pause() { pausedByGame = true; loop.stop(); },
+    resume() {
+      if (!pausedByGame) return;
+      pausedByGame = false;
+      loop.start();
+    },
+    isPaused: () => pausedByGame,
+    // Forget the floors' still pictures (call it if a zone's look changes).
+    redrawScenery() { floorCache.clear(); },
+    checkLiveBoxes,
+    // Is the car moving, or are its doors on the way open or shut?
+    isMoving() { return shown < target || doorMotion !== 0 || (!held && doors < 1); },
+  };
+}
