@@ -1,0 +1,16 @@
+  webkit: {"source":"music","locked":true,"bpm":126.3,"presence":1,"level":0.82,"hits":13,"bar":12,"latency":0.003,"vibing":true,"beatVar":"0.625"} baseLatency 0.0029024943310657597 outputLatency 0
+✓ webkit: listening, 13 kicks heard, locked at 126.3 BPM, panel glowing
+✓ webkit: the guess box glow rises and falls with the beat
+✓ webkit: the building moves
+✓ webkit: music volume 0: still moving
+✓ webkit: Close Doors: settles to rest, panel back to normal
+webkit: 5 checks, no page errors
+  webkit iPhone 13: {"source":"music","locked":true,"bpm":128.2,"presence":1,"level":0.59,"hits":13,"bar":13,"latency":0.003,"vibing":true,"beatVar":"0.09375"} baseLatency 0.0029024943310657597 outputLatency 0
+✓ webkit iPhone 13: listening, 13 kicks heard, locked at 128.2 BPM, panel glowing
+✓ webkit iPhone 13: the guess box glow rises and falls with the beat
+✓ webkit iPhone 13: the building moves
+✓ webkit iPhone 13: music volume 0: still moving
+✓ webkit iPhone 13: Close Doors: settles to rest, panel back to normal
+webkit iPhone 13: 5 checks, no page errors
+  firefox: {"source":"music","locked":false,"bpm":0,"presence":0,"level":0,"hits":0,"bar":1,"latency":0,"vibing":false,"beatVar":""} baseLatency 0 outputLatency 0
+FAIL firefox : hears the kicks (0)
