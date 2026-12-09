@@ -118,6 +118,9 @@
     document.body.classList.toggle('in-compare', name === 'compare');
     if (name === 'compare') sizeCompare();
     else if (was) sizeScene(); // the box may have been taller; refit the building to it
+    // The building only draws while it can be seen (not in the lobby, not behind the VS picture)
+    if (name === 'title' || name === 'compare') elevator.pause();
+    else elevator.resume();
     if (name !== 'loading' && name !== 'round') dropKeyboard();
     fitKeyboard();
   }

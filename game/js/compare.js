@@ -143,6 +143,64 @@ function createCompare(canvas) {
     ctx.globalAlpha = 1;
   }
 
+  // ---------- the sky ----------
+  // The sky blends between the zones' colours row by row. Rows of the same
+  // colour are filled together, and while the camera stands still (after the
+  // climb) the finished sky is kept as a picture and copied in each frame.
+  const makeCanvas = (w, h) => {
+    if (typeof OffscreenCanvas === 'function') return new OffscreenCanvas(w, h);
+    if (typeof document !== 'undefined' && document.createElement) {
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      return c;
+    }
+    return null;
+  };
+  let sky = { key: '', picture: null };
+  function paintSky(target, cam, yOf) {
+    const blend = clamp(cam.floorH * 1.5, 4, 40);
+    let from = 0;
+    let color = null;
+    for (let y = 0; y <= H; y++) {
+      let c = null;
+      if (y < H) {
+        let v = 0;
+        for (let t = 1; t < TIERS.length; t++) v += clamp((yOf(TIERS[t].from) - y) / (2 * blend) + 0.5, 0, 1);
+        const lo = Math.floor(v);
+        c = rgb(mix(SKY[lo], SKY[Math.min(SKY.length - 1, lo + 1)], v - lo));
+      }
+      if (c !== color) {
+        if (color !== null) { target.fillStyle = color; target.fillRect(0, from, W, y - from); }
+        color = c;
+        from = y;
+      }
+    }
+  }
+  function drawSky(cam, yOf) {
+    const key = `${W}x${H}:${cam.center}:${cam.floorH}`;
+    if (key === sky.key && !sky.picture) {   // the same camera twice in a row: keep a picture
+      sky.picture = makeCanvas(W, H);
+      if (sky.picture) paintSky(sky.picture.getContext('2d'), cam, yOf);
+    }
+    if (key !== sky.key) sky = { key, picture: null };
+    if (sky.picture) ctx.drawImage(sky.picture, 0, 0);
+    else paintSky(ctx, cam, yOf);
+  }
+
+  // Many 1-pixel-wide columns in a row at the same height are filled as one
+  // rectangle (they never overlap, so it looks the same). ys[x] is each
+  // column's top; the strip is h tall.
+  function columns(ys, h, color) {
+    let from = 0;
+    for (let x = 1; x <= ys.length; x++) {
+      if (x === ys.length || Math.round(ys[x]) !== Math.round(ys[from])) {
+        rect(from, ys[from], x - from, h, color);
+        from = x;
+      }
+    }
+  }
+
   // ---------- one frame ----------
   // cam = { center, floorH, spread }; avg/you = floor each car is at; time in seconds
   function draw(cam, avg, you, showGap, time) {
@@ -153,14 +211,8 @@ function createCompare(canvas) {
     const shafts = [MID - 25 * spread, MID + 25 * spread]; // centres: AVG, YOU
     const visible = (y, pad = 20) => y > -pad && y < H + pad;
 
-    // 1. Sky, one row at a time, blending smoothly between zones
-    const blend = clamp(cam.floorH * 1.5, 4, 40);
-    for (let y = 0; y < H; y++) {
-      let v = 0;
-      for (let t = 1; t < TIERS.length; t++) v += clamp((yOf(TIERS[t].from) - y) / (2 * blend) + 0.5, 0, 1);
-      const lo = Math.floor(v);
-      rect(0, y, W, 1, rgb(mix(SKY[lo], SKY[Math.min(SKY.length - 1, lo + 1)], v - lo)));
-    }
+    // 1. Sky, blending smoothly between zones
+    drawSky(cam, yOf);
 
     // 2. Stars (above the clouds, in space and in the Spirit Realm)
     for (const s of stars) {
@@ -193,12 +245,9 @@ function createCompare(canvas) {
     // 4. Earth's curved horizon where space begins
     const earthY = yOf(Z(5));
     if (visible(earthY, 40)) {
-      for (let x = 0; x < W; x++) {
-        const dx = x - MID;
-        const yArc = earthY + 3 + dx * dx / 800; // the same curve whatever the width
-        rect(x, yArc, 1, 2, '#5fb0ff');
-        rect(x, yArc - 1, 1, 1, '#c8ecff');
-      }
+      const arc = Array.from({ length: W }, (_, x) => earthY + 3 + (x - MID) * (x - MID) / 800); // the same curve whatever the width
+      columns(arc, 2, '#5fb0ff');
+      columns(arc.map((y) => y - 1), 1, '#c8ecff');
     }
 
     // 5. Spirit Realm: aurora ribbons and floating islands
@@ -206,7 +255,7 @@ function createCompare(canvas) {
     for (const [floor, color, speed] of auroras) {
       const base = yOf(floor);
       if (!visible(base, 30)) continue;
-      for (let x = 0; x < W; x++) rect(x, base + 4 * Math.sin(x * 0.05 + time * speed) + 2 * Math.sin(x * 0.13 - time), 1, 2, color);
+      columns(Array.from({ length: W }, (_, x) => base + 4 * Math.sin(x * 0.05 + time * speed) + 2 * Math.sin(x * 0.13 - time)), 2, color);
     }
     ctx.globalAlpha = 1;
     for (const { floor, side, out } of islands) {
@@ -367,10 +416,17 @@ function createCompare(canvas) {
     let avgArrived = avg <= 0;
     let youArrived = you <= 0;
     let finished = false;
+    let lastDrawn = -Infinity;
+    const STILL_FPS = 30;
 
+    // Every display frame while the cars climb (smooth, and a blip for each floor
+    // passed); about 30 a second before they set off and once they've arrived.
     function frame(now) {
-      if (myRun !== runId) return;
+      if (myRun !== runId) { loop.stop(); return 0; }
       const t = (now - start) / 1000 - hold;
+      const climbing = t > 0 && t < total;
+      if (!climbing && now - lastDrawn < 1000 / STILL_FPS - 2) return 1000 / STILL_FPS - (now - lastDrawn);
+      lastDrawn = now;
       const p1 = clamp(t / together, 0, 1);                   // part one: side by side
       const p2 = apart ? clamp((t - together - pause) / apart, 0, 1) : 1; // part two: pulling away
       const shared = lower * ease(p1);
@@ -400,10 +456,14 @@ function createCompare(canvas) {
         finished = true;
         if (onDone) onDone();
       }
-      requestAnimationFrame(frame);
+      return climbing ? 0 : 1000 / STILL_FPS;
     }
-    requestAnimationFrame(frame);
+    if (current) current.stop();
+    const loop = createFrameLoop(frame);
+    current = loop;
+    loop.start();
   }
+  let current = null; // the running animation's loop
 
   // Change the canvas size (in game pixels) and lay the scenery out again.
   // Safe in the middle of an animation: the next frame draws at the new size.
@@ -422,6 +482,6 @@ function createCompare(canvas) {
     play,
     resize,
     drawFrame: draw, // one still frame from a camera { center, floorH, spread } (used by the tests)
-    stop() { runId++; },
+    stop() { runId++; if (current) { current.stop(); current = null; } },
   };
 }
