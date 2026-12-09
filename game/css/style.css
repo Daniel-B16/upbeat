@@ -198,16 +198,23 @@ body[data-tier="0"] .indicator .num { animation: flicker 3s steps(1) infinite; }
   text-align: center;
   animation: banner 2.8s steps(14) forwards;
 }
-.float-pts {
+/* A right answer's "+N": it pops out of the car and flies to the floor display
+   (game.js animates it across this layer, above everything). */
+.fly-layer { position: fixed; inset: 0; pointer-events: none; z-index: 60; overflow: hidden; }
+.fly-pts {
   position: absolute;
-  left: 50%;
-  top: 52%;
-  transform: translateX(-50%);
-  font-size: 18px;
-  color: var(--good);
-  text-shadow: 3px 3px 0 #000;
-  animation: float-up 1.2s steps(12) forwards;
+  left: 0;
+  top: 0;
+  font-size: 14px;
+  line-height: 1;
+  white-space: nowrap;
+  text-shadow: 2px 2px 0 #000, -1px -1px 0 #000;
+  will-change: transform, opacity;
 }
+.fly-pts.size-medium { font-size: 19px; }
+.fly-pts.size-big { font-size: 26px; text-shadow: 3px 3px 0 #000, -1px -1px 0 #000, 0 0 8px currentColor; }
+.indicator.bump { animation: ind-bump 0.3s steps(3); }
+@keyframes ind-bump { 40% { transform: scale(1.12); box-shadow: inset 0 0 0 2px #222, 0 0 10px var(--led); } }
 
 /* ---------- buttons ---------- */
 .btn {
@@ -245,6 +252,53 @@ body[data-tier="0"] .indicator .num { animation: flicker 3s steps(1) infinite; }
 .banked { display: inline-block; color: var(--muted); opacity: 0.6; }
 .banked.some { color: var(--good); opacity: 1; }
 .banked.bump { animation: bank-bump 0.35s steps(3); }
+/* The elevator's button panel: each right answer lights a round button with
+   the floor it takes you to, in its answer's colour (--btn, set by game.js).
+   On the climb, each goes dark as the car passes its floor. */
+.floor-buttons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  margin: -4px 0 10px;
+  padding: 0 6px;
+  overflow: hidden;
+  background: #141414;
+  border: 3px solid var(--ink);
+  box-shadow: inset 0 0 0 1px #3a3a3a;
+}
+.floor-buttons:empty::before { content: "Right answers light up floors here"; font-size: 7px; color: #6a6a6a; }
+.fbtn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  font-size: 7px;
+  color: #8a8a8a;
+  background: #2a2a2a;
+  border: 2px solid #5a5a5a;
+  box-shadow: inset 0 -2px 0 #0e0e0e;
+}
+.fbtn[hidden] { display: none; }
+.fbtn.lit {
+  color: #0b0b0b;
+  background: var(--btn);
+  border-color: #fff;
+  box-shadow: 0 0 6px var(--btn), inset 0 -2px 0 rgba(0, 0, 0, 0.3);
+}
+.fbtn.press { animation: fbtn-press 0.32s steps(4); }
+@keyframes fbtn-press { 0% { transform: scale(0.72); filter: brightness(1.8); } 50% { transform: scale(1.12); } 100% { transform: scale(1); } }
+.fbtn.done { color: #a0a0a0; background: #303030; border-color: #686868; box-shadow: inset 0 -2px 0 #0e0e0e; animation: fbtn-off 0.3s steps(3); }
+@keyframes fbtn-off { 0% { background: var(--btn); box-shadow: 0 0 6px var(--btn); color: #0b0b0b; } }
+.fmore { flex: 0 0 auto; font-size: 7px; color: #b0b0b0; padding: 3px 5px; border: 2px solid #4a4a4a; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) {
+  .fbtn.press { animation: fbtn-glow 0.32s steps(4); }
+  @keyframes fbtn-glow { 0% { filter: brightness(1.8); } }
+  .indicator.bump { animation: none; }
+}
 @keyframes bank-bump { 50% { transform: scale(1.35); } }
 
 .timer-row { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
@@ -377,7 +431,6 @@ body[data-tier="0"] .indicator .num { animation: flicker 3s steps(1) infinite; }
 @keyframes neon-fail { 0% { opacity: 1; } 70% { opacity: 0.15; } 72% { opacity: 1; } 75% { opacity: 0.15; } 76%, 100% { opacity: 1; } }
 @keyframes shake { 0%, 100% { transform: none; } 20% { transform: translateX(-3px); } 40% { transform: translateX(3px); } 60% { transform: translateX(-2px); } 80% { transform: translateX(2px); } }
 @keyframes flip { 0% { transform: scaleY(0.1); } 100% { transform: scaleY(1); } }
-@keyframes float-up { 0% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, -60px); } }
 @keyframes banner { 0% { opacity: 0; } 10%, 85% { opacity: 1; } 100% { opacity: 0; } }
 .blink { animation: blink 1s steps(2) infinite; }
 
@@ -979,6 +1032,22 @@ body.kb:not(.kb-nostrip) .timer-row {
 body.kb:not(.kb-nostrip) .round-head { top: calc(var(--strip-y, 0px) + 4px); font-size: 9px; }
 body.kb:not(.kb-nostrip) .timer-row { top: calc(var(--strip-y, 0px) + var(--strip-h, 140px) - 4px); transform: translateY(-100%); gap: 8px; }
 body.kb .round-head .year-status { font-size: 7px; }
+body.kb .floor-buttons { height: 24px; gap: 4px; padding: 0 4px; margin: 0 0 6px; }
+body.kb .floor-buttons:empty { display: none; }
+body.kb .fbtn { width: 20px; height: 20px; font-size: 6px; border-width: 2px; }
+body.kb .fmore { font-size: 6px; padding: 2px 3px; }
+body.kb:not(.kb-nostrip) .floor-buttons {
+  position: absolute;
+  z-index: 3;
+  left: calc(var(--strip-x, 0px) + 4px);
+  width: calc(var(--strip-w, 100%) - 8px);
+  top: calc(var(--strip-y, 0px) + 22px);
+  margin: 0;
+  justify-content: flex-end;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
 body.kb .timer { height: 14px; border-width: 3px; }
 body.kb .timer-text { font-size: 10px; }
 body.kb.kb-nostrip .scene-wrap { display: none; }

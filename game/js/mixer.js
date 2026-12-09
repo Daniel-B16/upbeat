@@ -3,10 +3,11 @@
  *
  * Music and sound effects share one Web Audio context:
  *
- *   <audio> preview ─► analyser ─► level ─► fade ─► music volume ─┐
- *                     (measures)  (evens out  (in/out)  (slider)  ├─► master ─► limiter ─► speakers
- *   sound effects ─────────────────────────────► effects volume ──┘
- *                                                  (slider)
+ *   <audio> preview ─► analyser ─► level ─► fade ─► muffle ─► music volume ─┐
+ *                     (measures)  (evens out  (in/out) (lowpass   (slider)  ├─► master ─► limiter ─► speakers
+ *                                                       + gain)              │
+ *   sound effects ───────────────────────────────────────► effects volume ──┘
+ *                                                            (slider)
  *
  * - The analyser sits before everything else, so it hears the preview as it
  *   was mastered. It measures each song's loudness in its first moments so the
@@ -14,6 +15,11 @@
  *   there for anything else that wants to listen to the music (see
  *   Mixer.musicAnalyser(): a later change can use it to make the building
  *   react to the beat).
+ * - The muffle is a lowpass filter and a gain, wide open (no effect) normally.
+ *   Mixer.muffle(amount, seconds) closes it: the music sounds as if it's
+ *   outside the elevator, through its shut doors (used at the end of a song).
+ *   Mixer.fadeTo(level, seconds, then) fades the music to any level over any
+ *   time: the ride at the end of a song fades it out over the climb.
  * - The limiter is a gentle DynamicsCompressor: it only leans on peaks, so
  *   music and effects together can't stack up into something harsh.
  * - Without Web Audio (or if the preview can't be routed), the <audio>
@@ -33,6 +39,13 @@ const MIX = {
   nudgeSmooth: 0.4,     // seconds: how gently the nudge is applied (a time constant)
   silenceDb: -50,       // quieter moments than this don't count toward a song's loudness
   master: 0.9,
+  // The end of a song: the music heard from inside the elevator, its doors shut.
+  muffleHz: 600,        // the lowpass, fully muffled
+  muffleDb: -6,         // and the level drop, fully muffled
+  openHz: 20000,        // the lowpass wide open (no effect)
+  rideEndLevel: 0,      // where the music ends up when the car arrives (0: silence, then it stops)
+  rideMinFade: 1,       // seconds: a short climb still fades over at least this long
+  emptyFade: 1,         // seconds: with nothing banked, the fade after the doors shut
   // The limiter: gentle, just catching peaks.
   limiter: { threshold: -10, knee: 12, ratio: 4, attack: 0.004, release: 0.25 },
 };
@@ -45,6 +58,9 @@ const Mixer = (() => {
   let musicBus = null;    // the music volume slider
   let fadeGain = null;
   let levelGain = null;
+  let muffleFilter = null;
+  let muffleGain = null;
+  let muffled = 0;        // 0 open … 1 fully muffled (where the last muffle() is heading)
   let analyser = null;
   let musicEl = null;     // the <audio> element, once routed (or tried)
   let routed = false;     // true when the music plays through the mix
@@ -104,10 +120,15 @@ const Mixer = (() => {
       levelGain = ctx.createGain();
       fadeGain = ctx.createGain();
       fadeGain.gain.value = 0;
+      muffleFilter = ctx.createBiquadFilter();
+      muffleFilter.type = 'lowpass';
+      muffleFilter.Q.value = 0.7;
+      muffleFilter.frequency.value = openHz();
+      muffleGain = ctx.createGain();
       musicBus = ctx.createGain();
       musicBus.gain.value = musicVolume;
       ctx.createMediaElementSource(el).connect(analyser);
-      analyser.connect(levelGain).connect(fadeGain).connect(musicBus).connect(master);
+      analyser.connect(levelGain).connect(fadeGain).connect(muffleFilter).connect(muffleGain).connect(musicBus).connect(master);
       el.volume = 1;
       routed = true;
     } catch (err) {
@@ -119,16 +140,24 @@ const Mixer = (() => {
   }
 
   // Hold an AudioParam where it is right now, so a new ramp starts from there.
+  // (A ramp runs from the previous event, so there must be one now: without it,
+  // a ramp after a long quiet spell would start from that spell's beginning
+  // and arrive almost at once.)
   function hold(param) {
     const now = ctx.currentTime;
+    const v = param.value;
     if (param.cancelAndHoldAtTime) param.cancelAndHoldAtTime(now);
-    else { const v = param.value; param.cancelScheduledValues(now); param.setValueAtTime(v, now); }
+    else param.cancelScheduledValues(now);
+    param.setValueAtTime(v, now);
   }
   // Glide a gain to a value; quick by default, so slider moves don't click.
   function glide(param, value, seconds = 0.03) {
     hold(param);
     param.linearRampToValueAtTime(value, ctx.currentTime + seconds);
   }
+
+  // The lowpass wide open: as high as it goes (below half the sample rate).
+  const openHz = () => Math.min(MIX.openHz, ctx.sampleRate / 2 - 100);
 
   function applyFallback() {
     if (musicEl && !routed) musicEl.volume = clamp(musicVolume * fallbackFade, 0, 1);
@@ -161,6 +190,7 @@ const Mixer = (() => {
     const now = ctx.currentTime;
     levelGain.gain.cancelScheduledValues(now);
     levelGain.gain.setValueAtTime(1, now);            // every song starts un-nudged
+    muffle(0, 0);                                     // …and clear (not muffled)
     fadeGain.gain.cancelScheduledValues(now);
     fadeGain.gain.setValueAtTime(0, now);
     fadeGain.gain.linearRampToValueAtTime(1, now + MIX.fadeIn);
@@ -200,8 +230,55 @@ const Mixer = (() => {
     setTimeout(done, MIX.fadeOut * 1000);
   }
 
+  // ---------- the end of a song: muffled, then faded over the ride ----------
+  // Muffle the music (0: open, 1: as if through the shut doors), gliding there
+  // over `seconds`. Without Web Audio it does nothing.
+  function muffle(amount, seconds = 0.45) {
+    muffled = clamp(Number(amount) || 0, 0, 1);
+    if (!routed) return;
+    const hz = openHz() * Math.pow(MIX.muffleHz / openHz(), muffled);
+    const gain = dbToGain(MIX.muffleDb * muffled);
+    const now = ctx.currentTime;
+    if (seconds <= 0) {
+      for (const [param, v] of [[muffleFilter.frequency, hz], [muffleGain.gain, gain]]) { param.cancelScheduledValues(now); param.setValueAtTime(v, now); }
+      return;
+    }
+    hold(muffleFilter.frequency);
+    muffleFilter.frequency.exponentialRampToValueAtTime(hz, now + seconds);   // even steps to the ear
+    glide(muffleGain.gain, gain, seconds);
+  }
+
+  // Fade the music to `level` (0–1 of its normal loudness) over `seconds`,
+  // then `then()`. Fading down, the level eases off evenly to the ear (not a
+  // straight line, which sounds like nothing happens until the very end).
+  // A new song (or another fade) cancels it.
+  function fadeTo(level, seconds, then) {
+    const mine = ++song;
+    clearInterval(measureTimer);
+    const done = () => { if (mine === song && then) then(); };
+    level = clamp(level, 0, 1);
+    seconds = Math.max(0.02, seconds);
+    if (!routed) { fallbackRamp(level, seconds, done); return; }
+    const param = fadeGain.gain;
+    hold(param);
+    const from = param.value;
+    const start = ctx.currentTime + 0.005;
+    if (level < from && param.setValueCurveAtTime) {
+      const steps = Math.max(8, Math.round(seconds * 30));
+      const curve = new Float32Array(steps + 1);
+      for (let i = 0; i <= steps; i++) { const x = 1 - i / steps; curve[i] = level + (from - level) * x * x; }
+      param.setValueCurveAtTime(curve, start, seconds);
+    } else {
+      param.linearRampToValueAtTime(level, start + seconds);
+    }
+    setTimeout(done, seconds * 1000 + 10);
+  }
+
   return {
     unlock,
+    muffle,
+    fadeTo,
+    muffled: () => muffled,
     attachMusic,
     startSong,
     fadeOutSong,
@@ -225,7 +302,7 @@ const Mixer = (() => {
     // The current song's loudness measurement: { db, nudgeDb }, or null until measured.
     measurement: () => measured,
     // For checks: the gains in the music chain right now.
-    levels: () => (routed ? { level: levelGain.gain.value, fade: fadeGain.gain.value, music: musicBus.gain.value, effects: effectsBus.gain.value }
+    levels: () => (routed ? { level: levelGain.gain.value, fade: fadeGain.gain.value, music: musicBus.gain.value, effects: effectsBus.gain.value, lowpass: muffleFilter.frequency.value, muffle: muffleGain.gain.value }
       : { fade: fallbackFade, music: musicVolume, effects: effectsVolume, element: musicEl ? musicEl.volume : null }),
     nudgeFor,
     MIX,

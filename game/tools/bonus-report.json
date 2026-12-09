@@ -1,0 +1,24 @@
+{
+ "tracks": {
+  "skipped": {
+   "album by another artist (a cover or a soundtrack)": 28,
+   "not an original album (various artists)": 34,
+   "no standard track listing found": 9,
+   "song not on the album’s track listing": 6,
+   "no album (a single)": 19,
+   "not an original album (type: greatest hits)": 3,
+   "not an original album (type: remix)": 1,
+   "not an original album (type: compilation)": 8,
+   "no album article": 8,
+   "no other tracks": 1
+  }
+ },
+ "coverage": {
+  "songs": 1030,
+  "albumTracks": 913,
+  "albumTracksWithDeepCut": 913,
+  "members": 209,
+  "samples": 102,
+  "samplesWithArtist": 102
+ }
+}

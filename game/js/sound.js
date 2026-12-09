@@ -14,6 +14,8 @@ const Sfx = (() => {
   let ctx = null;
   let lastBlip = 0;
   let blipRun = 0;      // how many blips in a row (a big climb), so they can soften
+  let blipNote = 0;     // the last blip's step on the scale (see blip())
+  let blipFloor = -1;   // …and the floor it was for
   let noiseBuffer = null;
   // Sounds can belong to a group (the lobby's sounds do), so a whole group
   // can be stopped at once: leaving the lobby cuts off the piano mid-tune.
@@ -197,6 +199,103 @@ const Sfx = (() => {
     },
   };
 
+  // ---------- the climb's scale ----------
+  const MAJOR = [0, 2, 4, 5, 7, 9, 11];          // C major, from C
+  const CHORD = [84, 88, 91, 96, 100, 103];      // C6 E6 G6 C7 E7 G7: the lit buttons going dark
+  let lightRun = 0;
+
+  // ---------- zone stings: about a second of each zone's lobby surprise ----------
+  const stings = {
+    // Walk-up Offices: a quick double ring of the desk phone
+    1() {
+      for (const start of [0, 0.5]) {
+        for (let t = 0; t < 0.36; t += 0.05) {
+          tone(1150, start + t, 0.025, 'square', 0.016, { soften: 4000 });
+          tone(1450, start + t + 0.025, 0.025, 'square', 0.016, { soften: 4000 });
+        }
+      }
+    },
+    // Grand Hotel: the waltz's opening flourish (E G C' B), with its oom-pah-pah
+    2() {
+      const beat = 0.22;
+      for (const [note, at, len] of [[76, 0, 1], [79, 1, 1], [84, 2, 1], [83, 3, 2.5]]) {
+        tone(hz(note), at * beat, len * beat * 1.6, 'triangle', 0.045);
+        tone(hz(note + 12), at * beat, len * beat * 0.8, 'sine', 0.008);
+      }
+      for (const [note, at] of [[48, 0], [55, 1], [55, 2], [43, 3]]) tone(hz(note), at * beat, beat * (at === 3 ? 2.5 : 1.2), 'triangle', at % 3 === 0 ? 0.03 : 0.016);
+    },
+    // Sky Tower: a helicopter whooshes past the car
+    3() {
+      const len = 1.3;
+      for (let t = 0; t < len; t += 0.07) {
+        const near = Math.sin(Math.PI * t / len);
+        noise(t, 0.055, 0.003 + 0.032 * near * near, { freq: 160 + 60 * near, filter: 'lowpass', q: 2 });
+      }
+      noise(0, len, 0.012, { freq: 500, to: 2200, q: 0.7, attack: len * 0.5 });   // the air it pushes past
+      tone(230, 0, len, 'sawtooth', 0.003, { to: 170, attack: len / 2 });
+    },
+    // Penthouse Suites: a champagne pop, a little fizz and a clink
+    4() {
+      noise(0, 0.05, 0.035, { freq: 2500, filter: 'highpass' });
+      tone(900, 0, 0.08, 'sine', 0.04, { to: 250 });
+      noise(0.05, 0.6, 0.014, { freq: 6000, q: 0.7, attack: 0.05 });
+      tone(2637, 0.5, 0.7, 'triangle', 0.024);
+      tone(3136, 0.52, 0.6, 'sine', 0.016);
+    },
+    // Orbital Deck: the robot receptionist's chirp (always the same one)
+    5() {
+      let at = 0;
+      for (const [from, to, len, type] of [[900, 1500, 0.08, 'square'], [1600, 950, 0.06, 'sine'], [700, 1200, 0.1, 'square'], [1800, 1100, 0.07, 'sine'], [1100, 1900, 0.12, 'sine']]) {
+        tone(from, at, len, type, 0.022, { to, soften: type === 'square' ? 3500 : undefined });
+        at += len + 0.04;
+      }
+    },
+    // Spirit Realm: a short harp sweep up the pentatonic scale
+    6() {
+      const scale = [0, 2, 4, 7, 9];
+      for (let i = 0; i < 8; i++) {
+        const note = 72 + 12 * Math.floor(i / 5) + scale[i % 5];
+        tone(hz(note), i * 0.06, 0.9, 'triangle', 0.024);
+        tone(hz(note + 12), i * 0.06, 0.4, 'sine', 0.006);
+      }
+    },
+  };
+
+  // ---------- the right-answer bell ----------
+  let recentChimes = [];   // AudioContext times of the latest chimes
+  let lastLightOff = 0;
+  // Step n of a major pentatonic scale from C5 (C D E G A, then the next octave up)
+  const PENTA = [0, 2, 4, 7, 9];
+  const pentatonic = (n) => 523.25 * 2 ** ((PENTA[n % 5] + 12 * Math.floor(n / 5)) / 12);
+  // One struck bell note at `freq`, in the zone's voice.
+  function bell(freq, start, volume, tier) {
+    if (tier === 0) {
+      // a slightly rusty bell: out-of-tune overtones, a beat between two fundamentals, a scrape
+      tone(freq, start, 0.45, 'sine', volume);
+      tone(freq * 1.013, start, 0.4, 'sine', volume * 0.5);
+      tone(freq * 2.13, start, 0.22, 'sine', volume * 0.35);
+      tone(freq * 2.92, start, 0.12, 'triangle', volume * 0.22, { soften: 3000 });
+      noise(start, 0.03, volume * 0.5, { freq: freq * 3, q: 4 });
+    } else if (tier <= 4) {
+      // warmer and brassier the higher the zone: longer ring, and a soft brass edge
+      const ring = 0.5 + 0.08 * tier;
+      tone(freq, start, ring, 'sine', volume);
+      tone(freq * 2, start, ring * 0.6, 'sine', volume * 0.3);
+      tone(freq * 3, start, ring * 0.35, 'triangle', volume * 0.12);
+      tone(freq, start, ring * 0.45, 'square', volume * 0.09 * tier, { soften: 1100 + 350 * tier, attack: 0.006 });
+    } else if (tier === 5) {
+      // a synth bell: detuned saws through a soft filter, a sine an octave up
+      tone(freq, start, 0.35, 'sawtooth', volume * 0.45, { soften: 2600 });
+      tone(freq * 1.008, start, 0.35, 'sawtooth', volume * 0.35, { soften: 2600 });
+      tone(freq * 2, start, 0.28, 'sine', volume * 0.4);
+    } else {
+      // a harp: a plucked string that dies away quickly, with its first overtones
+      tone(freq, start, 0.55, 'triangle', volume * 0.9);
+      tone(freq * 2, start, 0.3, 'sine', volume * 0.3);
+      tone(freq * 3, start, 0.18, 'sine', volume * 0.12);
+    }
+  }
+
   return {
     init,
     // Effects are off when their volume slider is at 0 (see Mixer.setEffectsVolume).
@@ -206,7 +305,7 @@ const Sfx = (() => {
     ding(tier = 0) {
       if (tier === 0) {
         tone(1175, 0, 0.18, 'square', 0.045, { soften: 3000 });
-        tone(988, 0.1, 0.35, 'square', 0.035, { soften: 3000 }); // a slightly sour old bell
+        tone(1036, 0.1, 0.35, 'square', 0.035, { soften: 3000 }); // a slightly sour old bell: C, a little flat
         return;
       }
       tone(1319, 0, 0.25, 'square', 0.05, { soften: 3500 });
@@ -247,16 +346,99 @@ const Sfx = (() => {
     // The countdown tick: a filtered square, so it clicks without stabbing.
     tick() { tone(880, 0, 0.05, 'square', 0.036, { soften: 1800 }); },
 
-    // A tiny blip for each floor the elevator passes: a triangle wave (the soft
-    // chiptune voice). On a big climb they come thick and fast, so each one in a
-    // row is a little quieter than the last, down to half: they can't pile up.
-    blip(floor) {
+    // A tiny blip for each floor the elevator passes, and together they play
+    // a tune: each floor is the next note up the C major scale, and the floor
+    // you stop on is B, so the arrival ding (on C) resolves it. To climb for
+    // ever without leaving hearing range, each note is a "Shepard tone": the
+    // same note in a few octaves at once, the middle ones loudest, so stepping
+    // from B up to C sounds like a step up even though the set of octaves is
+    // the same as before. The loudest octave also drifts up over the last 16
+    // floors (E4 → A5), so the climb gets brighter as you near the top.
+    // `target`: the floor the car is heading to (the climb ends there).
+    // On a big climb they come thick and fast, so each one in a row is a
+    // little quieter than the last, down to half: they can't pile up.
+    blip(floor, { target = null } = {}) {
       const now = performance.now();
       if (now - lastBlip < 45) return; // don't machine-gun on big jumps
-      blipRun = now - lastBlip < 250 ? blipRun + 1 : 0;
+      const fresh = now - lastBlip >= 250;
+      blipRun = fresh ? 0 : blipRun + 1;
       lastBlip = now;
+      // The note: counted back from the top floor (so the last is always B);
+      // while the car skips floors (a fast ride), simply the next note up. As
+      // a fast ride slows and takes the floors one by one again, it catches up
+      // with the count by a skipped note or a repeat (never a step down).
+      const pos = target === null ? null : Math.max(0, target - floor);
+      if (pos !== null && fresh) blipNote = -pos;
+      else if (pos !== null && floor - blipFloor <= 1) {
+        const behind = (((-pos - (blipNote + 1)) % 7) + 7) % 7;   // 0: on the count
+        blipNote += behind === 0 ? 1 : behind <= 3 ? 2 : 0;
+      } else blipNote += 1;
+      blipFloor = floor;
+      if (off()) return;
       const ease = Math.max(0.5, 1 - blipRun * 0.03);
-      tone(330 + (floor % 12) * 40, 0, 0.04, 'triangle', 0.028 * ease);
+      const degree = ((blipNote % 7) + 7 + 6) % 7;           // 0 = C … 6 = B; the last blip is B
+      const semis = MAJOR[degree];
+      const near = pos === null ? 0.5 : Math.max(0, 1 - pos / 16);
+      const centre = Math.log2(330) + near * (Math.log2(880) - Math.log2(330));   // E4 → A5
+      const parts = [];
+      for (let octave = -1; octave <= 3; octave++) {
+        const f = 261.63 * Math.pow(2, octave + semis / 12);   // from C4
+        const d = Math.log2(f) - centre;
+        const w = Math.exp(-(d * d) / (2 * 0.6 * 0.6));
+        if (w > 0.06) parts.push([f, w]);
+      }
+      const norm = Math.sqrt(parts.reduce((a, [, w]) => a + w * w, 0));
+      for (const [f, w] of parts) tone(f, 0, 0.05, f > 1500 ? 'sine' : 'triangle', 0.028 * ease * w / norm);
+    },
+
+    // A right answer: a short bell, bigger the more it's worth: 'small' one
+    // note, 'medium' two, 'big' a bright little chord. `step` counts the
+    // song's answers so far: each starts one step higher on a pentatonic scale
+    // (no note in it can clash badly with whatever key the song is in), so a
+    // good song builds a rising tune. It sits a few dB under the arrival ding,
+    // which comes once a song. The bell follows the zone: rusty in the
+    // Condemned Lobby, warmer and brassier higher up, a synth in the Orbital
+    // Deck, a harp in the Spirit Realm. `at`: seconds from now (to land on a
+    // beat). Several close together are each a little quieter, so they can't
+    // pile up into something loud.
+    chime(size = 'small', step = 0, tier = 0, at = 0) {
+      if (off()) return;
+      const now = ctx.currentTime;
+      recentChimes = recentChimes.filter((t) => t > now - 0.6);
+      const crowd = recentChimes.length;
+      recentChimes.push(now + at);
+      const level = 1 / (1 + 0.35 * crowd);
+      const s = Math.min(step, 10);
+      const notes = size === 'big' ? [s, s + 2, s + 4] : size === 'medium' ? [s, s + 3] : [s];
+      notes.forEach((n, i) => {
+        // the chord rings together (a harp strums it); the two notes of a medium one follow each other
+        const t = at + (size === 'big' ? (tier >= 6 ? i * 0.035 : 0) : i * 0.09);
+        bell(pentatonic(n), t, (size === 'big' ? 0.026 : 0.036) * level * (tier === 5 ? 1.8 : tier >= 6 ? 1.3 : 1), tier);
+      });
+      if (size === 'big') tone(pentatonic(s) * 2, at + 0.02, 0.5, 'sine', 0.01 * level, { attack: 0.01 }); // a little sparkle on top
+    },
+
+    // A lit floor button going dark as the car passes it on the climb: a soft
+    // tink, each one the next note of a C major chord (C, E, G, C…), so they
+    // ring as chord tones over the blips' scale and the ding's C.
+    lightOff() {
+      const now = performance.now();
+      if (now - lastLightOff < 70) return; // a fast climb passes them in a rush
+      lightRun = now - lastLightOff < 2500 ? lightRun + 1 : 0;
+      lastLightOff = now;
+      const note = CHORD[Math.min(lightRun, CHORD.length - 1)];
+      tone(hz(note), 0, 0.22, 'sine', 0.018);
+      tone(hz(note + 12), 0.015, 0.16, 'sine', 0.007);
+    },
+
+    // Entering a new zone on the climb: a short, quiet sting made from that
+    // zone's lobby surprise. A new one cuts off the last (a climb can cross two).
+    sting(tier) {
+      this.hush('sting');
+      if (!stings[tier]) return;
+      currentGroup = 'sting';
+      stings[tier]();
+      currentGroup = null;
     },
 
     fanfare() {

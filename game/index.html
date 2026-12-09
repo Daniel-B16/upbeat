@@ -82,6 +82,8 @@
             <span class="banked" id="banked" title="Floors banked this song: the elevator rides up when the song ends">+0F</span>
             <span class="year-status" id="yearStatus">Year: 1 try</span>
           </div>
+          <!-- the elevator's button panel: each right answer lights the floor it takes you to -->
+          <div class="floor-buttons" id="floorButtons" role="list" aria-label="Floors your answers take you to"></div>
           <div class="timer-row">
             <div class="timer" id="timer"><div class="timer-fill" id="timerFill"></div></div>
             <span class="timer-text" id="timerText">30</span>
@@ -225,6 +227,9 @@
   <noscript><p>Upbeat needs JavaScript turned on.</p></noscript>
 
   <!-- Order matters: each file uses things defined in the ones above it. -->
+  <!-- the "+N" of a right answer flies from the car to the floor display across this layer -->
+  <div class="fly-layer" id="flyLayer" aria-hidden="true"></div>
+
   <script src="js/config.js"></script>
   <script src="js/songs.js"></script>
   <script src="js/songs-charts.js"></script>

@@ -32,6 +32,12 @@
     link: 'orbital',                            // Orbital Deck
     trackHit: 'condemned', trackDeep: 'grand',  // album tracks: a hit 2F, a lesser-known one 5F
   };
+  // The colour of each theme, for things drawn or coloured in code (the "+N",
+  // the floor buttons, the car's ceiling light): bright versions of the zones'.
+  const THEME_COLOURS = {
+    condemned: '#ffb466', offices: '#9ff5d6', grand: '#ff7f90',
+    sky: '#8fd8ff', penthouse: '#ffd85a', orbital: '#4ff0ff',
+  };
   const themeOf = (slot) => (slot.cat === 'track' ? (slot.tier === 'hit' ? ANSWER_THEME.trackHit : ANSWER_THEME.trackDeep) : ANSWER_THEME[slot.cat]);
   // How a found fact is labelled in the list: "Connection (writer)", "Lesser-known album track"…
   function answerLabel(slot) {
@@ -179,15 +185,16 @@
   }
 
   // ---------- elevator & building ----------
-  function onFloorPass(floor) {
+  function onFloorPass(floor, target) {
     $('floorNum').textContent = floorLabel(floor);
-    Sfx.blip(floor);
+    Sfx.blip(floor, { target });
+    passLitFloors(floor);
     const tier = tierForFloor(floor);
     if (tier > state.tier) {
       state.tier = tier;
       applyTier(tier);
       showBanner(`Now entering: ${TIERS[tier].name}`);
-      Sfx.fanfare();
+      Sfx.sting(tier);   // a second of the new zone's lobby surprise
     }
   }
 
@@ -209,10 +216,168 @@
     setTimeout(() => banner.remove(), 2800);
   }
 
-  function floatPoints(message) {
-    const pop = el('div', 'float-pts', message);
-    $('sceneFx').appendChild(pop);
-    setTimeout(() => pop.remove(), 1200);
+  // ---------- a right answer is an event ----------
+  // Each right answer (with floors) chimes, lights a floor button with the
+  // floor it takes you to, sends its "+N" out of the car to the floor display,
+  // flashes the car's ceiling light with a puff of notes, and a big one kicks
+  // the camera. If the beat is a quarter of a second away or less, all of it
+  // lands on that beat; otherwise right away. Misses and repeats stay quiet.
+  let answerStep = 0;       // the song's answers so far: each chime starts a step higher
+  let pendingAnswers = [];  // visuals waiting for their beat: { timer, run }
+  const answerSize = (a) => (a.big ? 'big' : a.floors >= 5 ? 'medium' : 'small');
+
+  function celebrate(answers) {
+    if (!answers.length) return;
+    const toBeat = Beat.secondsToNextBeat();
+    const wait = toBeat !== null && toBeat <= 0.25 ? toBeat : 0;
+    // the visuals land when the beat is heard (the sound already does)
+    const heard = Math.min(Beat.state.latency || 0, 0.5);
+    answers.forEach((a, i) => {
+      const stagger = i * 0.12;   // two facts from one guess: one after the other
+      Sfx.chime(answerSize(a), answerStep++, state.tier, wait + stagger);
+      const item = { timer: 0, run: () => answerVisuals(a) };
+      item.timer = setTimeout(() => {
+        pendingAnswers = pendingAnswers.filter((x) => x !== item);
+        item.run();
+      }, (wait + heard + stagger) * 1000);
+      pendingAnswers.push(item);
+    });
+  }
+  // Show any that are still waiting now (the song is ending), or drop them (a new song).
+  function settleAnswers(show) {
+    for (const item of pendingAnswers) { clearTimeout(item.timer); if (show) item.run(); }
+    pendingAnswers = [];
+  }
+
+  function answerVisuals(a) {
+    const color = THEME_COLOURS[a.theme] || '#ffffff';
+    addFloorButton(a.floor, color);
+    flyPoints(a, color);
+    elevator.cheer(color, { small: 2, medium: 3, big: 5 }[answerSize(a)]);
+    if (a.floors >= 8) elevator.kick(a.floors >= 12 ? 2 : 1);
+  }
+
+  // The floor buttons: lit as answers come in, dark again as the climb passes them.
+  function addFloorButton(floor, color) {
+    const button = el('span', 'fbtn lit press', floorLabel(floor));
+    button.setAttribute('role', 'listitem');
+    button.title = `Floor ${floorLabel(floor)}`;
+    button.dataset.floor = String(floor);
+    button.style.setProperty('--btn', color);
+    $('floorButtons').appendChild(button);
+    fitFloorButtons();
+  }
+  // More than fit: the newest ones, and a "+N more" chip for the rest.
+  function fitFloorButtons() {
+    const panel = $('floorButtons');
+    const buttons = [...panel.querySelectorAll('.fbtn')];
+    const old = panel.querySelector('.fmore');
+    if (old) old.remove();
+    buttons.forEach((b) => { b.hidden = false; });
+    if (!buttons.length || !panel.clientWidth) return;
+    const css = getComputedStyle(panel);
+    const gap = parseFloat(css.columnGap) || 0;
+    const room = panel.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
+    const each = buttons[0].offsetWidth + gap;
+    if (buttons.length * each - gap <= room) return;
+    const more = el('span', 'fmore', `+${buttons.length} more`);
+    panel.prepend(more);
+    const fit = Math.max(1, Math.floor((room - more.offsetWidth) / each));
+    buttons.slice(0, buttons.length - fit).forEach((b) => { b.hidden = true; });
+    more.textContent = `+${buttons.length - fit} more`;
+  }
+  function clearFloorButtons() {
+    $('floorButtons').textContent = '';
+  }
+  function passLitFloors(floor) {
+    for (const button of $('floorButtons').querySelectorAll('.fbtn.lit')) {
+      const at = Number(button.dataset.floor);
+      if (at > floor) continue;
+      button.classList.remove('lit', 'press');
+      button.classList.add('done');
+      if (at !== state.floor) Sfx.lightOff();   // (the last one gets the arrival ding)
+    }
+  }
+
+  // "+N" pops out of the car and flies to the floor display in the header (or,
+  // when that's out of sight, the banked counter), which bumps when it lands.
+  // Quick answers each get their own lane, so they don't run together: while
+  // one hangs at the car, the next pops out a lane lower, below it. Everything
+  // flies up, so the higher one leaves first and nothing crosses a "+N" still
+  // waiting to go. Reduced motion: it fades in and out where it is, at the car.
+  const LANE_GAP = 36;                    // px between lanes (a big "+N" is about 30 px tall)
+  const laneLeaves = [0, 0, 0, 0];        // when each lane's "+N" sets off from the car (performance.now())
+  function pickLane() {
+    const now = performance.now();
+    let lowest = -1;   // the lowest lane with a "+N" still at the car
+    laneLeaves.forEach((t, i) => { if (t > now) lowest = i; });
+    const lane = Math.min(lowest + 1, laneLeaves.length - 1);
+    laneLeaves[lane] = now + 470;   // it pops and hangs for the first 40% of its flight
+    return lane;
+  }
+  const reduceMotion = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function flyPoints(a, color) {
+    const pop = el('div', `fly-pts size-${answerSize(a)}`, `+${a.floors}`);
+    pop.style.color = color;
+    const from = carOnPage() || centreOf($('banked'));
+    if (!from) return;
+    const lane = pickLane();
+    const x = Math.round(from.x);
+    const y = Math.round(from.y - 6 + lane * LANE_GAP);
+    pop.style.left = `${x}px`;
+    pop.style.top = `${y}px`;
+    $('flyLayer').appendChild(pop);
+    const done = () => pop.remove();
+    const centred = 'translate(-50%, -50%)';
+    if (!pop.animate) { setTimeout(done, 1000); return; }
+    if (reduceMotion) {
+      pop.animate([{ opacity: 0, transform: centred }, { opacity: 1, transform: centred, offset: 0.15 },
+        { opacity: 1, transform: centred, offset: 0.7 }, { opacity: 0, transform: centred }], { duration: 1100 }).onfinish = done;
+      return;
+    }
+    const target = flyTarget();
+    const dx = target ? Math.round(target.x - x) : 0;
+    const dy = target ? Math.round(target.y - y) : -60;
+    pop.animate([
+      { opacity: 0, transform: `${centred} scale(0.4)` },
+      { opacity: 1, transform: `${centred} translateY(-10px) scale(1.2)`, offset: 0.14, easing: 'steps(3)' },
+      { opacity: 1, transform: `${centred} translateY(-12px) scale(1)`, offset: 0.4, easing: 'ease-in' },
+      { opacity: 1, transform: `${centred} translate(${dx}px, ${dy}px) scale(0.6)`, offset: 0.9 },
+      { opacity: 0, transform: `${centred} translate(${dx}px, ${dy}px) scale(0.5)` },
+    ], { duration: 1150 }).onfinish = () => {
+      done();
+      if (target) bump(target.el);
+    };
+  }
+  function centreOf(node) {
+    const r = node && node.getBoundingClientRect();
+    if (!r || !r.width || !r.height) return null;
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2, el: node, r };
+  }
+  function onScreen(c) {
+    return c && c.r.bottom > 0 && c.r.top < window.innerHeight && c.r.right > 0 && c.r.left < window.innerWidth;
+  }
+  // The middle of the car on the page (null when the building isn't showing)
+  function carOnPage() {
+    const scene = $('scene');
+    const r = scene.getBoundingClientRect();
+    if (!r.width || !r.height || !scene.width) return null;
+    const p = elevator.carPoint();
+    const at = { x: r.left + (p.x / scene.width) * r.width, y: r.top + (p.y / scene.height) * r.height };
+    const box = $('sceneBox').getBoundingClientRect();   // (the phone strip shows only part of the canvas)
+    if (at.y < box.top || at.y > box.bottom) return null;
+    return at;
+  }
+  function flyTarget() {
+    const indicator = centreOf($('indicator'));
+    if (onScreen(indicator)) return indicator;
+    const banked = centreOf($('banked'));
+    return onScreen(banked) ? banked : null;
+  }
+  function bump(node) {
+    node.classList.remove('bump');
+    void node.offsetWidth;   // (so it can bump again)
+    node.classList.add('bump');
   }
 
   // Right answers are banked during the song; the elevator only rides up
@@ -220,7 +385,6 @@
   function award(floors) {
     if (floors <= 0) return;
     state.floor += floors; // (round.floors is kept by scoreGuess in match.js)
-    floatPoints(`+${floors}`);
     showBanked();
   }
 
@@ -237,7 +401,11 @@
   // up to the new floor, dings and opens, then `done` runs; with nothing banked
   // it stays put with the doors shut, and `done` runs after a short pause.
   function rideUp(done) {
-    if (state.round.floors > 0 || elevator.isMoving()) {
+    const climbing = state.round.floors > 0 || elevator.isMoving();
+    // The music outside fades with the climb, gone as the car arrives (at least
+    // a second on a short one); with nothing banked, over a second.
+    endSongMusic(climbing ? Math.max(elevator.rideTime(state.floor), MIX.rideMinFade) : MIX.emptyFade);
+    if (climbing) {
       $('indicator').classList.add('moving');
       elevator.goTo(state.floor);
       elevator.openDoors(done);   // doors stay shut for the ride, then open on arrival
@@ -307,6 +475,31 @@
       setFeedback('Couldn’t load the music. Guess blind!', 'bad');
       beginTimer();
     }
+  }
+
+  /*
+   * The end of a song, heard from inside the elevator. The music keeps playing
+   * through the read pause; as the doors close it's muffled (muffleMusic: a
+   * lowpass down to 600 Hz and 6 dB quieter, as if outside the shut doors);
+   * then it fades over the climb (endSongMusic) and stops as the car arrives.
+   * MIX.rideEndLevel is where it fades to: above 0, it would keep playing
+   * quietly under the recap. Without Web Audio: the plain fade-out, at once.
+   */
+  const muffledEnding = () => Mixer.musicRouted();
+  function muffleMusic() {
+    if (!muffledEnding() || !musicWanted) return;
+    Mixer.muffle(1, 0.45);           // as the doors slide shut (they take 0.45 s)
+    elevator.setMuffled(true);       // the lights react at a little over half strength
+  }
+  function endSongMusic(seconds) {
+    if (!muffledEnding() || !musicWanted) return;
+    const round = state.round;
+    Beat.songEnding(seconds);        // the building settles as the music fades
+    elevator.setMusic(false);
+    Mixer.fadeTo(MIX.rideEndLevel, seconds, () => {
+      // (not if the next song has started meanwhile)
+      if (state.round === round && !state.playing && MIX.rideEndLevel <= 0) stopMusic();
+    });
   }
 
   // A smooth fade, then pause. If the next song starts first, it isn't paused.
@@ -420,6 +613,10 @@
     $('roundLabel').textContent = `${prefix}Song ${index + 1}/${state.rounds.length}`;
     showBanked();
     $('foundList').textContent = '';
+    settleAnswers(false);
+    clearFloorButtons();
+    elevator.setMuffled(false);
+    answerStep = 0;   // each song's chimes climb from the bottom of the scale
     renderYearStatus();
     setTimer(CONFIG.roundSeconds);
     $('timer').classList.remove('low');
@@ -516,7 +713,21 @@
     }
 
     if (result.found.length || (result.year && result.year.floors > 0)) buzz(); // a right answer (never a miss)
+    // The answers that earned floors, each with the floor it takes you to
+    const answers = [];
+    let reach = state.floor;
+    for (const { slot, floors } of result.found) {
+      if (floors <= 0) continue;
+      reach += floors;
+      answers.push({ floors, floor: reach, theme: themeOf(slot), big: slot.cat === 'link' });
+    }
+    if (result.year && result.year.added > 0) {
+      reach += result.year.added;
+      const exact = result.year.floors === FLOORS.yearExact;
+      answers.push({ floors: result.year.added, floor: reach, theme: exact ? ANSWER_THEME.yearExact : ANSWER_THEME.yearClose, big: exact });
+    }
     award(result.gained);
+    celebrate(answers);
     renderYearStatus();
     updateSwapButton(); // the pass is gone once this song has earned floors
 
@@ -728,6 +939,7 @@
     $('guessInput').disabled = true;
     $('tapToPlay').hidden = true;
     const round = state.round;
+    settleAnswers(true);   // an answer waiting for its beat lands now, before the ride
 
     if (reason === 'perfect') {
       setFeedback(`PERFECT! All ${round.floors} floors found.`, 'good');
@@ -746,8 +958,10 @@
       floors: round.floors, found: foundCount, total, swapped: Boolean(round.swapped),
     });
     if (state.mode === 'daily') saveDaily('playing');
-    fadeOutMusic();
-    elevator.setMusic(false);
+    if (!muffledEnding()) {          // without Web Audio: faded out now, as before
+      fadeOutMusic();
+      elevator.setMusic(false);
+    }
     elevator.setHurry(false);
     // The doors close: straight away for Close Doors; otherwise after a moment
     // to read the message. Once they're shut, up we go with everything banked.
@@ -755,6 +969,7 @@
     const ended = performance.now();
     const shut = () => {
       if (rideId !== state.rideId) return;
+      muffleMusic();                 // the music is outside now
       elevator.closeDoors(() => {
         if (rideId !== state.rideId) return;
         rideUp(() => {
@@ -951,7 +1166,8 @@
     $('compareNext').textContent = 'Skip ▶';
     $('compareNext').focus();
     compare.play(result.average, result.floor, {
-      onPass: (floor) => Sfx.blip(floor),
+      // the blips' tune resolves on each arrival: the lower car's, then the leader's
+      onPass: (floor) => Sfx.blip(floor, { target: floor <= Math.min(result.average, result.floor) ? Math.min(result.average, result.floor) : Math.max(result.average, result.floor) }),
       onArrive: (who, floor) => {
         if (who === 'avg') {
           $('compareSub').textContent = `Today’s average rider stopped at floor ${floor}.`;
@@ -1300,6 +1516,7 @@
     state.playing = false;
     clearInterval(state.timer);
     stopMusic();
+    Sfx.hush('sting');
     elevator.setMusic(false);
     if (state.mode === 'daily') {
       const saved = store.get(`daily.${state.dayKey}`, null);
@@ -1483,6 +1700,7 @@
       if (was) {
         body.classList.remove('kb', 'kb-side', 'kb-nostrip');
         sizeScene();
+        fitFloorButtons();
       }
       return;
     }
@@ -1495,6 +1713,7 @@
     app.style.setProperty('--vv-h', `${Math.round(vv.height)}px`);
     app.style.setProperty('--strip', `${strip}px`);
     fitStrip();
+    fitFloorButtons();
   }
 
   // The building strip: the canvas at the phone's usual scale (2), bigger than the
@@ -1604,7 +1823,7 @@
     let resizeTimer = null;
     window.addEventListener('resize', () => {
       clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(() => { fitKeyboard(); sizeScene(); sizeCompare(); layoutLobby(); }, 120);
+      resizeTimer = setTimeout(() => { fitKeyboard(); sizeScene(); sizeCompare(); layoutLobby(); fitFloorButtons(); }, 120);
     });
     if (document.fonts && document.fonts.ready) {
       document.fonts.ready.then(() => { alignLogoArrow(); sizeScene(); sizeCompare(); layoutLobby(); });
