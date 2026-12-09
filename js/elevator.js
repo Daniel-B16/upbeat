@@ -217,8 +217,16 @@ function shade(hex, amount) {
 }
 
 function createElevator(canvas, hooks = {}) {
-  const screen = canvas.getContext('2d');
-  let ctx = screen;   // where rect() draws: the canvas, or a floor's still layer being recorded
+  // The building is drawn in game pixels onto `screen`. Unzoomed, that's the
+  // canvas itself (game-sized; the page scales it up, crisp). During the
+  // close-up (see setCloseUp()) it's an offscreen picture instead, and present()
+  // copies a crop of it around the car onto the canvas, which is then made
+  // screen-sized, scaled up by a whole number with no smoothing. Without an
+  // offscreen picture (the tests) it's always drawn straight onto the canvas.
+  const view = canvas.getContext('2d');
+  let screen = view;
+  let buffer = null;
+  let ctx = screen;   // where rect() draws: the offscreen picture, or a floor's still layer being recorded
   const FLOOR_H = 32;                  // height of one floor
   const SHAFT_W = 40;
   const CAR_W = 30;
@@ -293,6 +301,18 @@ function createElevator(canvas, hooks = {}) {
     hurry: 0,           // 0–1: the last five seconds of a song
   };
   let hurrying = false;
+  // The rider's moments during a song (see react()), and their headphones
+  let reaction = null;     // { name, at }: plays for AVATAR_REACTIONS[name] seconds, then back to vibing
+  let phones = 0;          // 0 round the neck … 1 on the ears
+  let phonesOn = false;    // where they're heading
+  const PHONES_TIME = 0.4; // seconds to lift them on (or lower them)
+  // The close-up: the canvas's pixel scale (screen pixels per game pixel), and the zoom on top of it
+  const CLOSE_UP = (typeof CONFIG !== 'undefined' && CONFIG.closeUpZoom) || 2;
+  let pixel = 1;           // the canvas's own scale (set by resize())
+  let closeUp = false;     // zoomed in on the car?
+  let zoomScale = 1;       // screen pixels per game pixel right now (whole numbers only)
+  let zoomStepAt = -1;     // when the zoom last stepped
+  const ZOOM_STEP = 0.045; // seconds per step: a few frames, in whole-number steps
   let muffled = false;  // the music is outside the shut doors: the lights react less
   let muffle = 0;       // glides toward muffled (0–1)
   let onRaw = 0;        // how much is moving to the music, before the muffle
@@ -1116,9 +1136,16 @@ function createElevator(canvas, hooks = {}) {
     ctx.rect(x + 3, doorY, 24, doorH);
     ctx.clip();
     const dancing = !reduceMotion && (vibe.real ? vibe.on > 0.05 : music);
+    // A reaction plays over the dancing (the newest one), then they go back to it.
+    const r = reaction && time - reaction.at < AVATAR_REACTIONS[reaction.name] ? reaction : null;
+    if (reaction && !r) reaction = null;
     drawAvatar(rect, {
       kind: rider, x: x + 15, foot: doorY + doorH - 2, h: 11, t: time,
-      pose: dancing ? 'vibe' : 'stand',
+      pose: r ? r.name : dancing ? 'vibe' : 'stand',
+      k: r ? (time - r.at) / AVATAR_REACTIONS[r.name] : 0,
+      still: reduceMotion,
+      phones,
+      tense: hurrying,
       beat: vibe.real ? vibe.beat : (time * 2) % 1,
       bar: vibe.real ? vibe.bar : Math.floor(time * 2),
       intensity: vibe.real ? vibe.on * (0.2 + 0.8 * vibe.level) : 0.5,
@@ -1229,6 +1256,15 @@ function createElevator(canvas, hooks = {}) {
 
   // ---------- animation ----------
   function update(dt) {
+    // the headphones go on or off over 0.4 s (at once with reduced motion)
+    const want = phonesOn ? 1 : 0;
+    if (phones !== want) phones = reduceMotion ? want : want > phones ? Math.min(1, phones + dt / PHONES_TIME) : Math.max(0, phones - dt / PHONES_TIME);
+    // the close-up steps a whole screen pixel per game pixel at a time, toward where it's heading
+    const wantScale = closeUp ? Math.round(pixel * CLOSE_UP) : pixel;
+    if (zoomScale !== wantScale) {
+      if (reduceMotion) zoomScale = wantScale;
+      else if (time - zoomStepAt >= ZOOM_STEP) { zoomScale += Math.sign(wantScale - zoomScale); zoomStepAt = time; }
+    }
     time += dt;
     if (arriveGlow > 0) arriveGlow -= dt;
     updateNotes(dt);
@@ -1313,7 +1349,46 @@ function createElevator(canvas, hooks = {}) {
     });
   }
 
+  // Copy the finished building onto the canvas, scaled up by whole screen pixels.
+  // Zoomed in, the crop is anchored on the car: it stays where it is on the
+  // canvas and everything around it grows (so the phone's strip, centred on
+  // the car, and the "+N" that pops out of it still line up).
+  // Switch between drawing straight onto the canvas and the scaled copy (a whole
+  // picture's copy every frame costs time, so only while the view is zoomed).
+  function useScaled(on) {
+    if (on === (screen !== view) || !buffer) return;
+    screen = on ? buffer.getContext('2d') : view;
+    ctx = screen;
+    canvas.width = on ? W * pixel : W;
+    canvas.height = on ? H * pixel : H;
+  }
+  function present() {
+    if (screen === view) return;
+    const S = zoomScale;
+    const ax = CAR_X + CAR_W / 2;
+    const ay = BASE_Y - CAR_H / 2;
+    const x0 = Math.round(ax - (ax * pixel) / S);
+    const y0 = Math.round(ay - (ay * pixel) / S);
+    const cw = Math.ceil(canvas.width / S);
+    const ch = Math.ceil(canvas.height / S);
+    view.imageSmoothingEnabled = false;
+    // The part of the crop that's on the picture (Safari draws nothing for a
+    // source rectangle that runs off its image), black where it runs off.
+    const sx0 = Math.max(0, x0), sy0 = Math.max(0, y0);
+    const sx1 = Math.min(W, x0 + cw), sy1 = Math.min(H, y0 + ch);
+    if (sx0 !== x0 || sy0 !== y0 || sx1 !== x0 + cw || sy1 !== y0 + ch) {
+      view.fillStyle = '#000000';
+      view.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    if (sx1 > sx0 && sy1 > sy0) view.drawImage(buffer, sx0, sy0, sx1 - sx0, sy1 - sy0, (sx0 - x0) * S, (sy0 - y0) * S, (sx1 - sx0) * S, (sy1 - sy0) * S);
+  }
+
   function draw() {
+    useScaled(zoomScale !== pixel);
+    drawScene();
+    present();
+  }
+  function drawScene() {
     rect(0, 0, W, H, '#000000');
     const k = time - kickAt;
     const kickY = k >= 0 && k < KICK ? Math.round(kickPx * (1 - k / KICK)) : 0;   // a big answer's kick
@@ -1342,7 +1417,8 @@ function createElevator(canvas, hooks = {}) {
   // (pause()) or the tab is in the background, and picks up where it was.
   const STILL_FPS = 30;
   let lastDraw = -Infinity;
-  const motion = () => shown < target || doorMotion !== 0 || (!held && doors < 1) || (held && doors > 0);
+  const motion = () => shown < target || doorMotion !== 0 || (!held && doors < 1) || (held && doors > 0)
+    || zoomScale !== (closeUp ? Math.round(pixel * CLOSE_UP) : pixel) || (phones > 0 && phones < 1);
   function frame(now) {
     if (!motion() && now - lastDraw < 1000 / STILL_FPS - 2) return 1000 / STILL_FPS - (now - lastDraw);
     const dt = Math.min(0.05, (now - lastFrame) / 1000);
@@ -1366,6 +1442,7 @@ function createElevator(canvas, hooks = {}) {
     reset() {
       shown = 0; target = 0; lastWhole = 0; doors = 1; settled = []; notes = [];
       flashColor = null; kickAt = -10; muffled = false; muffle = 0;
+      reaction = null; phones = 0; phonesOn = false; closeUp = false; zoomScale = pixel;
       held = false; shutWaiting = []; doorMotion = 0;
     },
     // Call fn once the car has stopped and its doors are open again.
@@ -1380,8 +1457,39 @@ function createElevator(canvas, hooks = {}) {
     // How far down the canvas the middle of the car is (in game pixels): the
     // phone's short building strip is centred on it.
     carMiddle() { return BASE_Y - CAR_H / 2; },
-    // The middle of the car, in canvas pixels (for things that pop out of it)
+    // The middle of the car, in game pixels (for things that pop out of it)
     carPoint() { return { x: CAR_X + CAR_W / 2, y: BASE_Y - CAR_H / 2 }; },
+    // Where a point on the car is on the canvas right now, as a share of the
+    // canvas's width and height, following the close-up: 'middle' (where it's
+    // anchored: the same zoomed in or out) or 'top' (just above the car's roof, where a "+N" pops out
+    // without covering the rider).
+    carOnCanvas(where = 'middle') {
+      const ax = CAR_X + CAR_W / 2;
+      const ay = BASE_Y - CAR_H / 2;
+      const gy = where === 'top' ? BASE_Y - CAR_H - 1 : ay;
+      if (screen === view) return { x: ax / W, y: gy / H };
+      const y0 = Math.round(ay - (ay * pixel) / zoomScale);
+      return { x: ax / W, y: ((gy - y0) * zoomScale) / canvas.height };
+    },
+    // The rider's short moments during a song: 'pump', 'hop', 'shrug', 'watch',
+    // 'scratch', 'celebrate', 'impressed' (see AVATAR_REACTIONS). The newest
+    // one wins; each plays once, then they go back to vibing.
+    react(name) {
+      if (!AVATAR_REACTIONS[name]) return;
+      reaction = { name, at: time };
+      loop.wake();
+    },
+    reacting() { return reaction && time - reaction.at < AVATAR_REACTIONS[reaction.name] ? reaction.name : null; },
+    // The rider's headphones: on the ears (true) or round the neck, over 0.4 s.
+    setPhones(on) { phonesOn = Boolean(on); loop.wake(); },
+    phones: () => phones,
+    // The close-up on the car while a song plays (in and out in whole-number steps).
+    setCloseUp(on) {
+      if (closeUp !== Boolean(on)) zoomStepAt = time - ZOOM_STEP;   // (the first step comes on the next frame)
+      closeUp = Boolean(on);
+      loop.wake();
+    },
+    zoom: () => zoomScale / pixel,
     // A right answer: the ceiling light flashes in `color` and the speakers puff
     // out a burst of notes (more for a bigger answer: notes = 2, 3 or 5).
     cheer(color, count = 2) {
@@ -1420,12 +1528,20 @@ function createElevator(canvas, hooks = {}) {
     setRider(kind) { rider = kind; },
     // Change the canvas size (in game pixels); the building re-lays itself out
     // (and is drawn again straight away: resizing clears the canvas).
-    resize(width, height) {
+    // `scale`: screen pixels per game pixel. The canvas itself is made that much
+    // bigger, so the close-up can scale up by whole numbers in between.
+    resize(width, height, scale = 1) {
+      pixel = Math.max(1, Math.round(scale));
+      if (!buffer && pixel > 1) buffer = makeCanvas(width, height);
+      if (buffer) { buffer.width = width; buffer.height = height; }
+      zoomScale = closeUp ? Math.round(pixel * CLOSE_UP) : pixel;   // (a resize lands straight on the right zoom)
+      layout(width, height);
+      screen = view; ctx = view;                                       // (useScaled() sets the canvas size)
       canvas.width = width;
       canvas.height = height;
-      layout(width, height);
       draw();
     },
+    size: () => ({ width: W, height: H, pixel }),
     // Stop drawing while the building can't be seen (the lobby, the VS screen),
     // and start again where it left off. Nothing moves while it's paused.
     pause() { pausedByGame = true; loop.stop(); },
