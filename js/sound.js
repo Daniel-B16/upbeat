@@ -14,8 +14,6 @@ const Sfx = (() => {
   let ctx = null;
   let lastBlip = 0;
   let blipRun = 0;      // how many blips in a row (a big climb), so they can soften
-  let blipNote = 0;     // the last blip's step on the scale (see blip())
-  let blipFloor = -1;   // …and the floor it was for
   let noiseBuffer = null;
   // Sounds can belong to a group (the lobby's sounds do), so a whole group
   // can be stopped at once: leaving the lobby cuts off the piano mid-tune.
@@ -200,8 +198,7 @@ const Sfx = (() => {
   };
 
   // ---------- the climb's scale ----------
-  const MAJOR = [0, 2, 4, 5, 7, 9, 11];          // C major, from C
-  const CHORD = [84, 88, 91, 96, 100, 103];      // C6 E6 G6 C7 E7 G7: the lit buttons going dark
+    const CHORD = [84, 88, 91, 96, 100, 103];      // C6 E6 G6 C7 E7 G7: the lit buttons going dark
   let lightRun = 0;
 
   // ---------- zone stings: about a second of each zone's lobby surprise ----------
@@ -305,7 +302,7 @@ const Sfx = (() => {
     ding(tier = 0) {
       if (tier === 0) {
         tone(1175, 0, 0.18, 'square', 0.045, { soften: 3000 });
-        tone(1036, 0.1, 0.35, 'square', 0.035, { soften: 3000 }); // a slightly sour old bell: C, a little flat
+        tone(988, 0.1, 0.35, 'square', 0.035, { soften: 3000 }); // a slightly sour old bell
         return;
       }
       tone(1319, 0, 0.25, 'square', 0.05, { soften: 3500 });
@@ -346,49 +343,17 @@ const Sfx = (() => {
     // The countdown tick: a filtered square, so it clicks without stabbing.
     tick() { tone(880, 0, 0.05, 'square', 0.036, { soften: 1800 }); },
 
-    // A tiny blip for each floor the elevator passes, and together they play
-    // a tune: each floor is the next note up the C major scale, and the floor
-    // you stop on is B, so the arrival ding (on C) resolves it. To climb for
-    // ever without leaving hearing range, each note is a "Shepard tone": the
-    // same note in a few octaves at once, the middle ones loudest, so stepping
-    // from B up to C sounds like a step up even though the set of octaves is
-    // the same as before. The loudest octave also drifts up over the last 16
-    // floors (E4 → A5), so the climb gets brighter as you near the top.
-    // `target`: the floor the car is heading to (the climb ends there).
-    // On a big climb they come thick and fast, so each one in a row is a
-    // little quieter than the last, down to half: they can't pile up.
-    blip(floor, { target = null } = {}) {
+    // A tiny blip for each floor the elevator passes: a triangle wave (the soft
+    // chiptune voice). On a big climb they come thick and fast, so each one in a
+    // row is a little quieter than the last, down to half: they can't pile up.
+    // (The second argument, the climb's target, is accepted and not used.)
+    blip(floor) {
       const now = performance.now();
       if (now - lastBlip < 45) return; // don't machine-gun on big jumps
-      const fresh = now - lastBlip >= 250;
-      blipRun = fresh ? 0 : blipRun + 1;
+      blipRun = now - lastBlip < 250 ? blipRun + 1 : 0;
       lastBlip = now;
-      // The note: counted back from the top floor (so the last is always B);
-      // while the car skips floors (a fast ride), simply the next note up. As
-      // a fast ride slows and takes the floors one by one again, it catches up
-      // with the count by a skipped note or a repeat (never a step down).
-      const pos = target === null ? null : Math.max(0, target - floor);
-      if (pos !== null && fresh) blipNote = -pos;
-      else if (pos !== null && floor - blipFloor <= 1) {
-        const behind = (((-pos - (blipNote + 1)) % 7) + 7) % 7;   // 0: on the count
-        blipNote += behind === 0 ? 1 : behind <= 3 ? 2 : 0;
-      } else blipNote += 1;
-      blipFloor = floor;
-      if (off()) return;
       const ease = Math.max(0.5, 1 - blipRun * 0.03);
-      const degree = ((blipNote % 7) + 7 + 6) % 7;           // 0 = C … 6 = B; the last blip is B
-      const semis = MAJOR[degree];
-      const near = pos === null ? 0.5 : Math.max(0, 1 - pos / 16);
-      const centre = Math.log2(330) + near * (Math.log2(880) - Math.log2(330));   // E4 → A5
-      const parts = [];
-      for (let octave = -1; octave <= 3; octave++) {
-        const f = 261.63 * Math.pow(2, octave + semis / 12);   // from C4
-        const d = Math.log2(f) - centre;
-        const w = Math.exp(-(d * d) / (2 * 0.6 * 0.6));
-        if (w > 0.06) parts.push([f, w]);
-      }
-      const norm = Math.sqrt(parts.reduce((a, [, w]) => a + w * w, 0));
-      for (const [f, w] of parts) tone(f, 0, 0.05, f > 1500 ? 'sine' : 'triangle', 0.028 * ease * w / norm);
+      tone(330 + (floor % 12) * 40, 0, 0.04, 'triangle', 0.028 * ease);
     },
 
     // A right answer: a short bell, bigger the more it's worth: 'small' one
@@ -420,7 +385,7 @@ const Sfx = (() => {
 
     // A lit floor button going dark as the car passes it on the climb: a soft
     // tink, each one the next note of a C major chord (C, E, G, C…), so they
-    // ring as chord tones over the blips' scale and the ding's C.
+    // ring as chord tones in the key of the ding (C) and the right-answer chimes.
     lightOff() {
       const now = performance.now();
       if (now - lastLightOff < 70) return; // a fast climb passes them in a rush
