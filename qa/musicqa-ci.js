@@ -13,8 +13,19 @@ const DEVICE = process.argv[4] || '';
 const SONG = fs.readFileSync(path.join(__dirname, 'wav', 'dance128.wav'));
 const beat = (p) => p.evaluate(() => { const s = Beat.state; return { source: s.source, locked: s.locked, bpm: +s.bpm.toFixed(1), presence: +s.presence.toFixed(2), level: +s.level.toFixed(2), hits: s.hits, bar: s.bar, latency: +s.latency.toFixed(3), vibing: document.getElementById('screen-round').classList.contains('vibing'), beatVar: document.getElementById('guessInput').style.getPropertyValue('--beat') }; });
 const sceneHash = (p) => p.evaluate(() => { const c = document.getElementById('scene'); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 0; for (let i = 0; i < d.length; i += 7) h = (h * 31 + d[i]) | 0; return h; });
+// the game served over http (as on the real site), not file://
+const http = require('http');
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml' };
+const server = http.createServer((req, res) => {
+  const file = path.join(ROOT, decodeURIComponent(new URL(req.url, 'http://x').pathname));
+  if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); res.end(); return; }
+  res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
+  fs.createReadStream(file).pipe(res);
+});
 (async () => {
-  const browser = await pw[ENGINE].launch();
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await pw[ENGINE].launch(ENGINE === 'firefox' ? { firefoxUserPrefs: { 'media.autoplay.default': 0, 'media.autoplay.block-webaudio': false } } : {});
   const ctx = await browser.newContext(DEVICE ? { ...pw.devices[DEVICE], deviceScaleFactor: 1 } : { viewport: { width: 1280, height: 800 } });
   const p = await ctx.newPage();
   const errors = [];
@@ -23,7 +34,8 @@ const sceneHash = (p) => p.evaluate(() => { const c = document.getElementById('s
   await p.route('https://audio.test/**', (r) => r.fulfill({ contentType: 'audio/wav', body: SONG, headers: { 'Access-Control-Allow-Origin': '*' } }));
   await p.route('https://art.test/**', (r) => r.fulfill({ contentType: 'image/png', body: PNG }));
   await p.route('https://fonts.*/**', (r) => r.abort());
-  await p.goto('file://' + path.join(ROOT, 'index.html'));
+  p.on('console', (m) => { if (/cross-origin|silence|CORS|AudioContext/i.test(m.text())) console.log('  console:', m.text()); });
+  await p.goto(base + '/index.html');
   await p.addStyleTag({ content: FONT_FIX });
   await p.waitForTimeout(1500);
   const label = `${ENGINE}${DEVICE ? ' ' + DEVICE : ''}`;
@@ -32,6 +44,11 @@ const sceneHash = (p) => p.evaluate(() => { const c = document.getElementById('s
   await p.waitForFunction(() => !document.getElementById('guessInput').disabled, null, { timeout: 30000 });
   await p.waitForTimeout(6000);
   let s = await beat(p);
+  console.log('  audio:', JSON.stringify(await p.evaluate(() => {
+    const a = Mixer.musicAnalyser && Mixer.musicAnalyser(); const el = document.getElementById('music');
+    let peak = null; if (a) { const w = new Float32Array(a.fftSize); a.getFloatTimeDomainData(w); peak = Math.max(...w.map(Math.abs)); }
+    return { ctx: Mixer.context() && Mixer.context().state, routed: Mixer.musicRouted(), paused: el.paused, time: +el.currentTime.toFixed(2), src: el.src.slice(0, 40), peak };
+  })));
   console.log(`  ${label}:`, JSON.stringify(s), 'baseLatency', await p.evaluate(() => Mixer.context() && Mixer.context().baseLatency), 'outputLatency', await p.evaluate(() => Mixer.context() && Mixer.context().outputLatency));
   assert.equal(s.source, 'music', 'listening through the analyser');
   assert.ok(s.hits > 10, `hears the kicks (${s.hits})`);
@@ -57,4 +74,5 @@ const sceneHash = (p) => p.evaluate(() => { const c = document.getElementById('s
   assert.deepEqual(errors, []);
   console.log(`${label}: ${n} checks, no page errors`);
   await browser.close();
+  server.close();
 })().catch((e) => { console.log(`FAIL ${ENGINE} ${DEVICE}: ${e.message}`); process.exit(1); });
