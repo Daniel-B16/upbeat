@@ -197,6 +197,41 @@ const Sfx = (() => {
     },
   };
 
+  // ---------- the right-answer bell ----------
+  let recentChimes = [];   // AudioContext times of the latest chimes
+  let lastLightOff = 0;
+  // Step n of a major pentatonic scale from C5 (C D E G A, then the next octave up)
+  const PENTA = [0, 2, 4, 7, 9];
+  const pentatonic = (n) => 523.25 * 2 ** ((PENTA[n % 5] + 12 * Math.floor(n / 5)) / 12);
+  // One struck bell note at `freq`, in the zone's voice.
+  function bell(freq, start, volume, tier) {
+    if (tier === 0) {
+      // a slightly rusty bell: out-of-tune overtones, a beat between two fundamentals, a scrape
+      tone(freq, start, 0.45, 'sine', volume);
+      tone(freq * 1.013, start, 0.4, 'sine', volume * 0.5);
+      tone(freq * 2.13, start, 0.22, 'sine', volume * 0.35);
+      tone(freq * 2.92, start, 0.12, 'triangle', volume * 0.22, { soften: 3000 });
+      noise(start, 0.03, volume * 0.5, { freq: freq * 3, q: 4 });
+    } else if (tier <= 4) {
+      // warmer and brassier the higher the zone: longer ring, and a soft brass edge
+      const ring = 0.5 + 0.08 * tier;
+      tone(freq, start, ring, 'sine', volume);
+      tone(freq * 2, start, ring * 0.6, 'sine', volume * 0.3);
+      tone(freq * 3, start, ring * 0.35, 'triangle', volume * 0.12);
+      tone(freq, start, ring * 0.45, 'square', volume * 0.09 * tier, { soften: 1100 + 350 * tier, attack: 0.006 });
+    } else if (tier === 5) {
+      // a synth bell: detuned saws through a soft filter, a sine an octave up
+      tone(freq, start, 0.35, 'sawtooth', volume * 0.45, { soften: 2600 });
+      tone(freq * 1.008, start, 0.35, 'sawtooth', volume * 0.35, { soften: 2600 });
+      tone(freq * 2, start, 0.28, 'sine', volume * 0.4);
+    } else {
+      // a harp: a plucked string that dies away quickly, with its first overtones
+      tone(freq, start, 0.55, 'triangle', volume * 0.9);
+      tone(freq * 2, start, 0.3, 'sine', volume * 0.3);
+      tone(freq * 3, start, 0.18, 'sine', volume * 0.12);
+    }
+  }
+
   return {
     init,
     // Effects are off when their volume slider is at 0 (see Mixer.setEffectsVolume).
@@ -257,6 +292,42 @@ const Sfx = (() => {
       lastBlip = now;
       const ease = Math.max(0.5, 1 - blipRun * 0.03);
       tone(330 + (floor % 12) * 40, 0, 0.04, 'triangle', 0.028 * ease);
+    },
+
+    // A right answer: a short bell, bigger the more it's worth: 'small' one
+    // note, 'medium' two, 'big' a bright little chord. `step` counts the
+    // song's answers so far: each starts one step higher on a pentatonic scale
+    // (no note in it can clash badly with whatever key the song is in), so a
+    // good song builds a rising tune. It sits a few dB under the arrival ding,
+    // which comes once a song. The bell follows the zone: rusty in the
+    // Condemned Lobby, warmer and brassier higher up, a synth in the Orbital
+    // Deck, a harp in the Spirit Realm. `at`: seconds from now (to land on a
+    // beat). Several close together are each a little quieter, so they can't
+    // pile up into something loud.
+    chime(size = 'small', step = 0, tier = 0, at = 0) {
+      if (off()) return;
+      const now = ctx.currentTime;
+      recentChimes = recentChimes.filter((t) => t > now - 0.6);
+      const crowd = recentChimes.length;
+      recentChimes.push(now + at);
+      const level = 1 / (1 + 0.35 * crowd);
+      const s = Math.min(step, 10);
+      const notes = size === 'big' ? [s, s + 2, s + 4] : size === 'medium' ? [s, s + 3] : [s];
+      notes.forEach((n, i) => {
+        // the chord rings together (a harp strums it); the two notes of a medium one follow each other
+        const t = at + (size === 'big' ? (tier >= 6 ? i * 0.035 : 0) : i * 0.09);
+        bell(pentatonic(n), t, (size === 'big' ? 0.026 : 0.036) * level * (tier === 5 ? 1.8 : tier >= 6 ? 1.3 : 1), tier);
+      });
+      if (size === 'big') tone(pentatonic(s) * 2, at + 0.02, 0.5, 'sine', 0.01 * level, { attack: 0.01 }); // a little sparkle on top
+    },
+
+    // A lit floor button going dark as the car passes it on the climb: a soft tink.
+    lightOff() {
+      const now = performance.now();
+      if (now - lastLightOff < 70) return; // a fast climb passes them in a rush
+      lastLightOff = now;
+      tone(1568, 0, 0.22, 'sine', 0.018);
+      tone(2349, 0.015, 0.16, 'sine', 0.008);
     },
 
     fanfare() {
