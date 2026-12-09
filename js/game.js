@@ -185,16 +185,17 @@
   }
 
   // ---------- elevator & building ----------
-  function onFloorPass(floor) {
+  function onFloorPass(floor, target) {
     $('floorNum').textContent = floorLabel(floor);
-    Sfx.blip(floor);
+    Sfx.blip(floor, { target });
+    followRide();
     passLitFloors(floor);
     const tier = tierForFloor(floor);
     if (tier > state.tier) {
       state.tier = tier;
       applyTier(tier);
       showBanner(`Now entering: ${TIERS[tier].name}`);
-      Sfx.fanfare();
+      Sfx.sting(tier);   // a second of the new zone's lobby surprise
     }
   }
 
@@ -401,7 +402,11 @@
   // up to the new floor, dings and opens, then `done` runs; with nothing banked
   // it stays put with the doors shut, and `done` runs after a short pause.
   function rideUp(done) {
-    if (state.round.floors > 0 || elevator.isMoving()) {
+    const climbing = state.round.floors > 0 || elevator.isMoving();
+    // The music outside fades with the climb, gone as the car arrives (at least
+    // a second on a short one); with nothing banked, over a second.
+    endSongMusic(climbing ? Math.max(elevator.rideTime(state.floor), MIX.rideMinFade) : MIX.emptyFade, climbing ? state.floor : null);
+    if (climbing) {
       $('indicator').classList.add('moving');
       elevator.goTo(state.floor);
       elevator.openDoors(done);   // doors stay shut for the ride, then open on arrival
@@ -471,6 +476,45 @@
       setFeedback('Couldn’t load the music. Guess blind!', 'bad');
       beginTimer();
     }
+  }
+
+  /*
+   * The end of a song, heard from inside the elevator. The music keeps playing
+   * through the read pause; as the doors close it's muffled (muffleMusic: a
+   * lowpass down to 600 Hz and 6 dB quieter, as if outside the shut doors);
+   * then it fades over the climb (endSongMusic) and stops as the car arrives.
+   * MIX.rideEndLevel is where it fades to: above 0, it would keep playing
+   * quietly under the recap. Without Web Audio: the plain fade-out, at once.
+   */
+  const muffledEnding = () => Mixer.musicRouted();
+  function muffleMusic() {
+    if (!muffledEnding() || !musicWanted) return;
+    Mixer.muffle(1, 0.45);           // as the doors slide shut (they take 0.45 s)
+    elevator.setMuffled(true);       // the lights react at a little over half strength
+  }
+  let rideFade = null;   // the fade over the end-of-song climb: { round, target, endsAt }
+  function endSongMusic(seconds, target = null) {
+    if (!muffledEnding() || !musicWanted) return;
+    Beat.songEnding(seconds);        // the building settles as the music fades
+    elevator.setMusic(false);
+    rideFade = { round: state.round, target, endsAt: 0 };
+    fadeRide(seconds);
+  }
+  function fadeRide(seconds) {
+    const { round } = rideFade;
+    rideFade.endsAt = performance.now() + seconds * 1000;
+    Mixer.fadeTo(MIX.rideEndLevel, seconds, () => {
+      // (not if the next song has started meanwhile)
+      if (state.round === round && !state.playing && MIX.rideEndLevel <= 0) stopMusic();
+    });
+  }
+  // On the climb: the fade follows the car. A slow device can fall behind
+  // the planned climb; then the fade is stretched so it still ends as the car arrives.
+  function followRide() {
+    if (!rideFade || rideFade.target === null || rideFade.round !== state.round || state.playing) return;
+    const left = elevator.rideTime(rideFade.target);
+    const planned = (rideFade.endsAt - performance.now()) / 1000;
+    if (left - planned > 0.1) fadeRide(left);
   }
 
   // A smooth fade, then pause. If the next song starts first, it isn't paused.
@@ -586,6 +630,7 @@
     $('foundList').textContent = '';
     settleAnswers(false);
     clearFloorButtons();
+    elevator.setMuffled(false);
     answerStep = 0;   // each song's chimes climb from the bottom of the scale
     renderYearStatus();
     setTimer(CONFIG.roundSeconds);
@@ -928,8 +973,10 @@
       floors: round.floors, found: foundCount, total, swapped: Boolean(round.swapped),
     });
     if (state.mode === 'daily') saveDaily('playing');
-    fadeOutMusic();
-    elevator.setMusic(false);
+    if (!muffledEnding()) {          // without Web Audio: faded out now, as before
+      fadeOutMusic();
+      elevator.setMusic(false);
+    }
     elevator.setHurry(false);
     // The doors close: straight away for Close Doors; otherwise after a moment
     // to read the message. Once they're shut, up we go with everything banked.
@@ -937,6 +984,7 @@
     const ended = performance.now();
     const shut = () => {
       if (rideId !== state.rideId) return;
+      muffleMusic();                 // the music is outside now
       elevator.closeDoors(() => {
         if (rideId !== state.rideId) return;
         rideUp(() => {
@@ -1133,7 +1181,8 @@
     $('compareNext').textContent = 'Skip ▶';
     $('compareNext').focus();
     compare.play(result.average, result.floor, {
-      onPass: (floor) => Sfx.blip(floor),
+      // the blips' tune resolves on each arrival: the lower car's, then the leader's
+      onPass: (floor) => Sfx.blip(floor, { target: floor <= Math.min(result.average, result.floor) ? Math.min(result.average, result.floor) : Math.max(result.average, result.floor) }),
       onArrive: (who, floor) => {
         if (who === 'avg') {
           $('compareSub').textContent = `Today’s average rider stopped at floor ${floor}.`;
@@ -1482,6 +1531,7 @@
     state.playing = false;
     clearInterval(state.timer);
     stopMusic();
+    Sfx.hush('sting');
     elevator.setMusic(false);
     if (state.mode === 'daily') {
       const saved = store.get(`daily.${state.dayKey}`, null);

@@ -293,14 +293,20 @@ function createElevator(canvas, hooks = {}) {
     hurry: 0,           // 0–1: the last five seconds of a song
   };
   let hurrying = false;
+  let muffled = false;  // the music is outside the shut doors: the lights react less
+  let muffle = 0;       // glides toward muffled (0–1)
+  let onRaw = 0;        // how much is moving to the music, before the muffle
   let lastNoteBar = 0;
   const HURRY = '#ff4a1c';   // the lights' red-amber in the last five seconds
   function listen(now, dt) {
     const B = typeof Beat !== 'undefined' ? Beat.update(now) : null;
     vibe.real = Boolean(B && B.source === 'music');
     if (vibe.real) {
-      // once the song stops, only settle (never rise again until the next one)
-      vibe.on = music ? B.presence : Math.min(vibe.on, B.presence);
+      // once the song stops, only settle (never rise again until the next one);
+      // muffled behind the shut doors, the lights react at a little over half strength
+      onRaw = music ? B.presence : Math.min(onRaw, B.presence);
+      muffle = muffled ? Math.min(1, muffle + dt / 0.45) : Math.max(0, muffle - dt / 0.3);
+      vibe.on = onRaw * (1 - 0.45 * muffle);
       vibe.level = B.level;
       vibe.bass = B.bass;
       vibe.beat = B.beat;
@@ -1258,7 +1264,7 @@ function createElevator(canvas, hooks = {}) {
     const whole = Math.floor(shown + 1e-6);
     while (lastWhole < whole) {
       lastWhole++;
-      if (hooks.onPass) hooks.onPass(lastWhole);
+      if (hooks.onPass) hooks.onPass(lastWhole, target);
     }
     if (shown >= target) {
       arriveGlow = 0.8;
@@ -1359,7 +1365,7 @@ function createElevator(canvas, hooks = {}) {
     },
     reset() {
       shown = 0; target = 0; lastWhole = 0; doors = 1; settled = []; notes = [];
-      flashColor = null; kickAt = -10;
+      flashColor = null; kickAt = -10; muffled = false; muffle = 0;
       held = false; shutWaiting = []; doorMotion = 0;
     },
     // Call fn once the car has stopped and its doors are open again.
@@ -1393,6 +1399,22 @@ function createElevator(canvas, hooks = {}) {
       loop.wake();
     },
     setMusic(on) { music = on; },
+    // The music is muffled (heard through the shut doors): the lights and the
+    // equalizer react at a little over half strength.
+    setMuffled(on) { muffled = Boolean(on); },
+    // How many seconds a climb from here to `floor` takes once it sets off
+    // (the same speeds as update(), stepped at 60 frames a second).
+    rideTime(floor, fast = false) {
+      let at = shown;
+      let t = 0;
+      const top = fast ? 90 : 18;
+      while (at < floor && t < 60) {
+        const speed = reduceMotion ? 200 : Math.min(top, 2.5 + (floor - at) * 1.2);
+        at = Math.min(floor, at + speed / 60);
+        t += 1 / 60;
+      }
+      return t;
+    },
     // The last five seconds of a song: the lights turn red-amber and pulse on each beat.
     setHurry(on) { hurrying = Boolean(on); },
     setRider(kind) { rider = kind; },
