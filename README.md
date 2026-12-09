@@ -95,6 +95,7 @@ Plain HTML, CSS and JavaScript. No frameworks and no build step, so every line y
 | `js/artist-names.js` | The names players call artists: nicknames, and which artists are people (whose surname counts) or bands |
 | `js/itunes.js` | Finds each song's 30-second preview with Apple's free iTunes Search API |
 | `js/mixer.js` | The one sound mix: music and effects channels, master volume and a gentle limiter; each song fades in, and its loudness is measured and evened out (see **Sound** below) |
+| `js/beat.js` | Follows the music the player hears (loudness, bass/mid/treble, kick hits, tempo and beat) so the building can move to it (see **Moving to the music** below) |
 | `js/sound.js` | Chiptune sound effects made in code, with no audio files (dings, doors, the lobby piano…); they play through the mix's effects channel |
 | `js/elevator.js` | Draws the building and the elevator on a tiny 144×192 canvas |
 | `js/avatar.js` | Your rider (male or female, in the shared Record Shop Regular outfit): steps out of the lobby elevator and leans on the wall, then vibes in the car while a song plays |
@@ -109,6 +110,8 @@ Plain HTML, CSS and JavaScript. No frameworks and no build step, so every line y
 | `tests/mixer.test.js` | Automatic checks of the loudness nudge limits and the no-Web-Audio fallback (fades on the element's volume) |
 | `tests/elevator.test.js` | Automatic checks that the ride elevator's doors close and open where the car stands, stay shut while held, and still close for a ride up |
 | `tests/fire.test.js` | Automatic checks that the streak flame climbs the zones and grows |
+| `tests/beat.test.js` | Automatic checks of the beat tracker on made-up songs (`tests/beat-songs.js`: pop, dance, a fast one, boom-bap, trap, a ballad, a quiet intro, a tempo change, no drums, silence): the tempo, how fast it locks on, where the beats land, the delay for Bluetooth, the cost |
+| `tests/vibe.test.js` | Automatic checks of the building moving to the music: the rider and speakers on the beat, notes on the beats, reduced motion, no Web Audio, settling when the song stops |
 | `tests/lobby.test.js` | Automatic checks for how the lobby is sized to the screen and that the opening copy, the Settings dialog and the controls are in place |
 | `tools/` | The scripts that collected the chart hits (see `tools/README.md`) |
 
@@ -126,6 +129,7 @@ The building, the lobby and the VS picture are drawn with lots of small rectangl
 
 - **Only what can be seen, only as often as needed.** `createFrameLoop` (in `elevator.js`) runs each animation and sleeps between drawings instead of waking every display frame; nothing runs while the tab is in the background. The building runs at about 30 frames a second while it stands still and at full speed while the car moves or its doors slide; `game.js` calls `elevator.pause()` in the lobby and behind the VS picture and `elevator.resume()` after, and it carries on where it was. The VS picture also runs at full speed only while the cars climb. The lobby keeps its own pace (about 12, or 25 while something moves). Everything moves by the clock, so speeds are the same at any frame rate.
 - **Still parts drawn once.** The first time a floor comes into view, its still parts (walls, wallpaper, furniture, slab, shaft, number plate) are painted into small offscreen pictures; after that each frame copies them in and draws only the moving parts on top. In `paintFloor()`, anything that moves is wrapped in `live(() => ..., [x, y, w, h])`, the box being everywhere it can ever draw, with any random numbers drawn just before it. **To add an animated thing to a floor** (a light on the beat, a new character), do the same: it then costs only its own drawing. The lobby keeps its wall and floor as pictures in the zones where they don't move, and the VS screen keeps its sky while the camera stands still.
+- **Moving only with the music.** A part that moves only to the music (the zone lights reacting to the beat, the number plates' glow) is `live(() => ..., box, true)` and draws nothing otherwise. Each floor is recorded without those parts (exactly the picture it always was) and, once the lights react, with them; so the building costs no more than before while no music plays.
 - **Pixel for pixel the same.** Moving parts go on top of the still picture only where nothing still covers their box; otherwise they're drawn between two pictures, in their original place. See-through things are always drawn as before. `checkLiveBoxes()` lets a test confirm every moving part stays in its box.
 
 ### Sound
@@ -143,6 +147,19 @@ sound effects ──────────────────────
 - **Limiter.** A gentle DynamicsCompressor on the master catches peaks, so music and effects can't stack up into something harsh.
 - **Effects levels** are set to sit under the music at the default volumes. The frequent ones are the softest: floor blips are triangle waves that get quieter over a long climb (down to half), and the countdown tick is a filtered square wave.
 - **Without Web Audio** (or if a preview can't be routed), the `<audio>` element's own volume is used, with the same fades in small steps. iPhones ignore that volume, which is why the mix normally goes through Web Audio (Apple's preview server allows it with CORS).
+
+### Moving to the music
+
+While a song plays, the building follows the real music (`js/beat.js`, read by `elevator.js` every frame it draws):
+
+- **What it hears.** `Beat.update()` reads the music analyser (before every gain, so the volume slider, even at 0, changes nothing) and fills in `Beat.state`: `level` (loudness 0–1, against this song's own loud parts), `bass`/`mid`/`high` and 7 `bands`, the kick and bass `hits`, and once it has the tempo, `locked`, `bpm`, `confidence`, `beat` (0–1 through the beat), `bar` (counts beats) and `pulse` (1 on each beat, dying away). Before it locks on, or when it loses the beat (no drums, a quiet bit), `bar` and `pulse` follow the hits themselves, so nothing freezes and nothing pretends a tempo. When the song fades or stops, `presence` settles calmly to 0 and everything with it.
+- **How.** Hits are sudden rises in the bass (35–160 Hz) and, counting less, the mids, against thresholds that follow the song; each hit's time is found in the raw audio to a couple of milliseconds. A few times a second every tempo from 70 to 180 BPM is scored by how well the last 8 seconds of hits line up on it (and on its eighths and sixteenths), with a mild preference for tempos near 115; a half-time feel picks the slower tempo. Three estimates that agree lock it on; after that each hit nudges the beat like a hand on a metronome. A different tempo takes over only once the hits stop fitting the old one.
+- **Timed to what's heard.** The visuals run behind the analyser by the browser's `outputLatency` + `baseLatency` (a Bluetooth headset can add a good fraction of a second), so they land when the sound reaches the ears.
+- **`Beat.nextBeatTime()`** gives the next beat in AudioContext time (or null): a sound effect started then lands on the beat.
+- **What moves.** The speakers pump on the beat (harder when it's loud); notes come out on the beats (two when it's loud, every other beat when it's quiet); the rider dances to the beat and bar, bigger when it's loud (`drawAvatar`'s `intensity`); each zone's lights react in their own way (Condemned bulbs stutter, office tubes buzz brighter, hotel sconces glint, Sky Tower strips glow, the Penthouse chandelier sparkles, the Orbital neon pulses, the Spirit Realm wisps bob); the floor number plates glow faintly on each beat; a 5-bar equalizer in the zone's colour sits on the car's roof, above the floor number. In the panel the timer bar brightens with the bass and the guess box glows faintly on the beat (only light, outside the text). In a song's last five seconds the lights turn red-amber and pulse on each beat; the countdown ticks are unchanged.
+- **Reduced motion:** only brightness and colour change (no pumping, bouncing or dancing). **Without Web Audio:** the old steady 120 BPM clock, exactly as before. **No music** (the lobby, between songs): exactly as before.
+- **Cost** (CPU slowed 4×): reading the analyser ≈ 0.15 ms a frame, the listening itself ≈ 0.02 ms, plus ≈ 0.3–0.7 ms on the two to four frames a second that re-estimate the tempo.
+- **On real songs.** 51 previews from the pool were played through it in Chrome: steady 4/4 songs lock on in about 3 seconds at the right tempo. The hard ones: songs without drums (a piano ballad gives a wandering guess), 6/8 and 12/8 songs (*Perfect* reads 95, the figure Spotify gives, not its 63 felt pulse), dancehall's 3-3-2 rhythm (*Shape of You* can drift to 72), and half-time hip-hop, which often reads at double (*HUMBLE.* 150, *Lose Yourself* 171: still on every beat, twice per felt beat).
 
 ## Good first changes to try
 
@@ -164,6 +181,8 @@ node tests/lobby.test.js
 node tests/fire.test.js
 node tests/elevator.test.js
 node tests/mixer.test.js
+node tests/beat.test.js
+node tests/vibe.test.js
 ```
 
 They check the guess logic, that no song's answers accidentally match each other (for example, a nickname that's also an album title), and that the daily picker gives everyone the same songs without repeats.

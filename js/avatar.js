@@ -58,8 +58,11 @@ const AVATAR_KINDS = Object.keys(AVATAR_LOOKS);
  *   t     – seconds, for blinking and the walk cycle
  *   beat  – for 'vibe': where we are in the beat, 0–1 (0 = on the beat)
  *   bar   – for 'vibe': which beat it is, so moves can alternate
+ *   intensity – for 'vibe': how hard they dance, 0–1 (the music's loudness).
+ *           0.5 (the default) is the usual moves; quieter, they just nod
+ *           along; louder, they sink lower on the beat and throw both hands up more.
  */
-function drawAvatar(rect, { kind = 'male', x, foot, h, pose = 'stand', t = 0, beat = 0, bar = 0, facing = 'front', phase, quarter = false, settle = 1 }) {
+function drawAvatar(rect, { kind = 'male', x, foot, h, pose = 'stand', t = 0, beat = 0, bar = 0, intensity = 0.5, facing = 'front', phase, quarter = false, settle = 1 }) {
   const L = AVATAR_LOOKS[kind] || AVATAR_LOOKS.male;
   if (facing === 'left' || facing === 'right') return drawSide(rect, L, { x, foot, h, pose, t, phase, quarter, dir: facing === 'left' ? -1 : 1 });
   const parts = [];   // everything drawn, in order: the outline goes under all of it
@@ -106,12 +109,16 @@ function drawAvatar(rect, { kind = 'male', x, foot, h, pose = 'stand', t = 0, be
     if (k >= 1 && t % 7 > 6) headY = 1;                                // a little nod now and then
   } else if (pose === 'vibe') {
     const onBeat = beat < 0.35;
-    bend = onBeat ? 1 : 0;                                        // bouncing at the knees
     headY = onBeat ? 1 : 0;                                       // nodding along
-    bodyX = bar % 4 === 1 ? 1 : bar % 4 === 3 ? -1 : 0;           // swaying side to side
-    headX = bodyX;
-    if (bar % 2) armL = 'up'; else armR = 'up';                   // a hand in the air, then the other
-    if (bar % 8 >= 6) { armL = 'up'; armR = 'up'; }               // both, for the big moment
+    if (intensity >= 0.15) {
+      bend = onBeat ? (intensity > 0.8 && h >= 11 ? 2 : 1) : 0;   // bouncing at the knees (lower when it's loud)
+      if (intensity >= 0.3) {
+        bodyX = bar % 4 === 1 ? 1 : bar % 4 === 3 ? -1 : 0;       // swaying side to side
+        headX = bodyX;
+        if (bar % 2) armL = 'up'; else armR = 'up';               // a hand in the air, then the other
+        if (bar % 8 >= 6 || (intensity > 0.75 && bar % 4 >= 2)) { armL = 'up'; armR = 'up'; }  // both, for the big moments
+      }
+    }
   } else if (t % 6 > 5.85) {
     headY = 0;                                                    // (standing still: just blinking)
   }

@@ -190,6 +190,26 @@ function createFrameLoop(tick, { onResume } = {}) {
 }
 
 // A colour, darkened: shade('#c99a36', 0.5) is half as bright.
+// Two colours mixed: mix('#000000', '#ffffff', 0.5) is mid-grey. (Kept: the
+// building asks for the same few mixes every frame.)
+const MIXES = new Map();
+function mix(a, b, t) {
+  const k = t <= 0 ? 0 : t >= 1 ? 32 : Math.round(t * 32);   // 33 steps is plenty for pixels
+  if (k === 0) return a;
+  if (k === 32) return b;
+  const key = a + b + k;
+  let out = MIXES.get(key);
+  if (!out) {
+    const x = parseInt(a.slice(1), 16);
+    const y = parseInt(b.slice(1), 16);
+    const ch = (sh) => Math.round(((x >> sh) & 255) + ((((y >> sh) & 255) - ((x >> sh) & 255)) * k) / 32).toString(16).padStart(2, '0');
+    out = `#${ch(16)}${ch(8)}${ch(0)}`;
+    if (MIXES.size > 2000) MIXES.clear();
+    MIXES.set(key, out);
+  }
+  return out;
+}
+
 function shade(hex, amount) {
   const n = parseInt(hex.slice(1), 16);
   const ch = (v) => Math.round(v * amount).toString(16).padStart(2, '0');
@@ -206,6 +226,7 @@ function createElevator(canvas, hooks = {}) {
   const SLOT_W = 40;                   // each piece of furniture gets this much room
 
   const floorCache = new Map();   // floor number -> its still layers and live parts (see drawFloor)
+  const musicCache = new Map();   // the same with the parts that only move to the music (see live())
   // These depend on the canvas size, so layout() sets them (and resize() changes them).
   let W;        // canvas width in game pixels
   let H;        // canvas height in game pixels
@@ -223,6 +244,7 @@ function createElevator(canvas, hooks = {}) {
     CAR_X = SHAFT_X + (SHAFT_W - CAR_W) / 2;
     ROOMS = [[0, SHAFT_X], [ROOM_R, W]];
     floorCache.clear(); // the floors are laid out again
+    musicCache.clear();
   }
   layout(canvas.width, canvas.height);
 
@@ -245,6 +267,60 @@ function createElevator(canvas, hooks = {}) {
   let notes = [];      // music notes floating out of the car: { x, y, vx, vy, age, glyph, color }
   let nextNote = 0;
   let rider = 'male';  // who's riding (see AVATAR_LOOKS in avatar.js)
+
+  // ---------- moving to the music ----------
+  // vibe: what the building moves to this frame. With Web Audio it comes from
+  // the music itself (beat.js: its level, bands and beat, timed to what's
+  // heard); without it, the old steady clock (the speakers pump at about 120
+  // beats a minute, as they always did) and nothing else reacts.
+  const vibe = {
+    real: false,        // following the actual music (false: the old clock)
+    on: 0,              // 0–1: how much is moving to music now (settles calmly to 0 when it stops)
+    level: 0,           // 0–1 loudness, against this song's own loud parts
+    bass: 0,
+    beat: 0,            // 0–1 through the beat (0 = on it)
+    bar: 0,             // counts the beats
+    pulse: 0,           // 1 on the beat, dying away
+    bands: new Float32Array(7),
+    hurry: 0,           // 0–1: the last five seconds of a song
+  };
+  let hurrying = false;
+  let lastNoteBar = 0;
+  const HURRY = '#ff4a1c';   // the lights' red-amber in the last five seconds
+  function listen(now, dt) {
+    const B = typeof Beat !== 'undefined' ? Beat.update(now) : null;
+    vibe.real = Boolean(B && B.source === 'music');
+    if (vibe.real) {
+      // once the song stops, only settle (never rise again until the next one)
+      vibe.on = music ? B.presence : Math.min(vibe.on, B.presence);
+      vibe.level = B.level;
+      vibe.bass = B.bass;
+      vibe.beat = B.beat;
+      vibe.bar = B.bar;
+      vibe.pulse = B.pulse;
+      vibe.bands.set(B.bands);
+    } else {
+      vibe.on = music ? 1 : 0;
+      vibe.beat = (time * 2) % 1;
+      vibe.bar = Math.floor(time * 2);
+      vibe.pulse = music && vibe.beat < 0.3 ? 1 : 0;
+      vibe.level = 0.5;
+      vibe.bass = 0;
+    }
+    vibe.hurry = hurrying ? Math.min(1, vibe.hurry + dt / 0.4) : Math.max(0, vibe.hurry - dt / 0.6);
+    if (hooks.onVibe) hooks.onVibe(vibe);
+  }
+  // Are the lights reacting right now? (Music through Web Audio, or the last five seconds.)
+  const lightsReact = () => (vibe.real && vibe.on > 0.02) || vibe.hurry > 0;
+  // How hard this beat hits the lights, 0–1
+  const lightHit = () => (vibe.real ? vibe.on * vibe.pulse * (0.4 + 0.6 * vibe.level) : 0);
+  // A light's colour now: brighter on the beat, red-amber in the last five seconds
+  // (pulsing on each beat, or on the old clock without Web Audio).
+  function lit(color, extra = 0) {
+    let c = extra > 0 ? mix(color, '#ffffff', extra) : color;
+    if (vibe.hurry > 0) c = mix(c, HURRY, vibe.hurry * (0.55 + 0.45 * (vibe.real ? vibe.pulse : (time * 2) % 1 < 0.3 ? 1 : 0)));
+    return c;
+  }
 
   // ---------- drawing helpers ----------
   function rect(x, y, w, h, color) {
@@ -407,42 +483,111 @@ function createElevator(canvas, hooks = {}) {
       for (let i = 0; i < count; i++) spots.push([x0, x1, Math.round(x0 + ((i + 0.5) * (x1 - x0)) / count)]);
     }
     for (const [x0, x1, cx] of spots) {
+      // With music playing (Web Audio), each zone's lights move to it in their
+      // own way, and in a song's last five seconds they all turn red-amber and
+      // pulse on each beat. Otherwise they're exactly as they always were.
       if (tier === 0) {
         rect(cx, top, 1, 4, '#222222');
         live(() => {
-          const flicker = seededRandom(n * 31 + Math.floor(time * 8))() < 0.15;
-          rect(cx - 1, top + 4, 3, 2, flicker ? '#5a5030' : P.light);
+          let color;
+          if (vibe.real && vibe.on > 0.02) {
+            // the bulbs stutter on the beat: a quick flicker just after each one
+            const hit = lightHit();
+            const stutter = !reduceMotion && hit > 0.35 && Math.floor(time * 24 + n) % 2 === 0;
+            color = stutter ? '#5a5030' : mix(P.light, '#fff4c8', hit * 0.8);
+          } else {
+            const flicker = seededRandom(n * 31 + Math.floor(time * 8))() < 0.15;
+            color = flicker ? '#5a5030' : P.light;
+          }
+          rect(cx - 1, top + 4, 3, 2, vibe.hurry > 0 ? lit(color) : color);
         }, [cx - 1, top + 4, 3, 2]);
       } else if (tier === 1) {
         rect(cx - 8, top + 1, 16, 1, '#8a8a80');
         rect(cx - 7, top + 2, 14, 1, P.light);
+        live(() => { // the fluorescent tubes buzz brighter, with a glow under them
+          if (!lightsReact()) return;
+          const glow = vibe.real ? vibe.on * (0.3 * vibe.level + 0.55 * lightHit()) : 0;
+          const buzz = !reduceMotion && vibe.real && vibe.on > 0.5 && Math.floor(time * 30) % 3 === 0 ? 0.1 * vibe.level : 0;
+          const color = lit(P.light, glow + buzz);
+          rect(cx - 7, top + 2, 14, 1, color);
+          ctx.globalAlpha = Math.min(0.6, 0.15 + 0.5 * glow) * (vibe.real && vibe.on > 0.02 ? 1 : vibe.hurry);
+          rect(cx - 6, top + 3, 12, 1, color);
+          ctx.globalAlpha = 1;
+        }, [cx - 7, top + 2, 14, 2], true);
       } else if (tier === 2) {
-        for (const sx of [Math.max(x0 + 2, cx - 16), Math.min(x1 - 4, cx + 14)]) {
+        const sconces = [Math.max(x0 + 2, cx - 16), Math.min(x1 - 4, cx + 14)];
+        for (const sx of sconces) {
           rect(sx, top + 9, 2, 3, P.trim);
           rect(sx, top + 7, 2, 2, P.light);
         }
+        live(() => { // the sconces glint on the beat
+          if (!lightsReact()) return;
+          const hit = lightHit();
+          for (const sx of sconces) {
+            rect(sx, top + 7, 2, 2, lit(P.light, hit * 0.7));
+            if (hit > 0.45) rect(sx + (vibe.bar % 2), top + 6, 1, 1, lit('#ffffff'));
+          }
+        }, [Math.min(...sconces), top + 6, Math.max(...sconces) - Math.min(...sconces) + 2, 3], true);
       } else if (tier === 3) {
         rect(cx - 10, top + 1, 20, 1, P.light);
+        live(() => { // the strip lights glow
+          if (!lightsReact()) return;
+          const glow = vibe.real ? vibe.on * (0.35 * vibe.level + 0.5 * lightHit()) : 0;
+          const color = lit(P.light, glow);
+          rect(cx - 10, top + 1, 20, 1, color);
+          ctx.globalAlpha = Math.min(0.55, 0.12 + 0.45 * glow);
+          rect(cx - 9, top + 2, 18, 1, color);
+          ctx.globalAlpha = Math.min(0.3, 0.06 + 0.25 * glow);
+          rect(cx - 8, top + 3, 16, 1, color);
+          ctx.globalAlpha = 1;
+        }, [cx - 10, top + 1, 20, 3], true);
       } else if (tier === 4) {
         rect(cx, top + 1, 1, 3, P.trim);
         rect(cx - 5, top + 4, 11, 1, P.trim);
         for (const dx of [-5, -2, 2, 5]) rect(cx + dx, top + 2, 1, 2, P.light);
-        live(() => {
+        live(() => { // the chandelier's candles, red-amber at the end
+          if (vibe.hurry <= 0) return;
+          for (const dx of [-5, -2, 2, 5]) rect(cx + dx, top + 2, 1, 2, lit(P.light));
+        }, [cx - 5, top + 2, 11, 2], true);
+        live(() => { // it sparkles on the beat (more of it when it's loud)
+          if (vibe.real && vibe.on > 0.02) {
+            const hit = lightHit();
+            const sparkle = hit > 0.4 ? '#ffffff' : P.light;
+            rect(cx - 3, top + 5, 1, 1, lit(sparkle));
+            rect(cx + 3, top + 5, 1, 1, lit(sparkle));
+            if (hit > 0.6 && vibe.level > 0.6) { rect(cx - 1, top + 5, 1, 1, '#ffffff'); rect(cx + 1, top + 5, 1, 1, '#ffffff'); }
+            return;
+          }
           const sparkle = Math.sin(time * 5 + n) > 0.4 ? '#ffffff' : P.light;
-          rect(cx - 3, top + 5, 1, 1, sparkle);
-          rect(cx + 3, top + 5, 1, 1, sparkle);
+          rect(cx - 3, top + 5, 1, 1, vibe.hurry > 0 ? lit(sparkle) : sparkle);
+          rect(cx + 3, top + 5, 1, 1, vibe.hurry > 0 ? lit(sparkle) : sparkle);
         }, [cx - 3, top + 5, 7, 1]);
         rect(cx, top + 6, 1, 1, '#ffffff');
       } else if (tier === 5) {
-        live(() => rect(x0 + 2, top + 2, x1 - x0 - 4, 1, Math.sin(time * 4 + n) > 0 ? P.trim : '#ff3ad0'), [x0 + 2, top + 2, x1 - x0 - 4, 1]);
-      } else { // floating will-o'-the-wisps
+        live(() => { // the neon pulses on the beat (with music) instead of its own slow wave
+          let color;
+          if (vibe.real && vibe.on > 0.02) {
+            const hit = lightHit();
+            color = reduceMotion ? mix(P.trim, '#ff3ad0', hit) : hit > 0.35 ? '#ff3ad0' : P.trim;
+          } else color = Math.sin(time * 4 + n) > 0 ? P.trim : '#ff3ad0';
+          rect(x0 + 2, top + 2, x1 - x0 - 4, 1, vibe.hurry > 0 ? lit(color) : color);
+        }, [x0 + 2, top + 2, x1 - x0 - 4, 1]);
+      } else { // floating will-o'-the-wisps: they bob to the beat while music plays
         live(() => {
+          const moving = vibe.real && vibe.on > 0.02;
           for (const [dx, phase] of [[-10, 0], [9, 2]]) {
-            const wy = top + 4 + Math.round(2 * Math.sin(time * 1.6 + phase + n));
-            ctx.globalAlpha = 0.35;
-            rect(cx + dx - 1, wy - 1, 4, 4, P.light);
+            let wy = top + 4 + Math.round(2 * Math.sin(time * 1.6 + phase + n));
+            let halo = 0.35;
+            if (moving) {
+              const hit = lightHit();
+              if (reduceMotion) halo = 0.35 + 0.3 * hit;   // brighter, not bouncing
+              else wy = top + 4 + Math.round(2 * Math.sin(time * 1.6 + phase + n) * (1 - vibe.on)) - Math.round(2 * hit);
+            }
+            const color = vibe.hurry > 0 ? lit(P.light) : P.light;
+            ctx.globalAlpha = halo;
+            rect(cx + dx - 1, wy - 1, 4, 4, color);
             ctx.globalAlpha = 1;
-            rect(cx + dx, wy, 2, 2, '#ffffff');
+            rect(cx + dx, wy, 2, 2, vibe.hurry > 0 ? lit('#ffffff') : '#ffffff');
           }
         }, [cx - 11, top + 1, 23, 9]);
       }
@@ -702,6 +847,17 @@ function createElevator(canvas, hooks = {}) {
     const plateW = textWidth(label) + 4;
     rect(SHAFT_X - plateW - 2, top + 3, plateW, 9, '#000000');
     text(label, SHAFT_X - plateW, top + 5, P.digit);
+    live(() => { // a faint glow on each beat
+      const glow = vibe.real ? vibe.on * vibe.pulse : 0;
+      if (glow < 0.05) return;
+      text(label, SHAFT_X - plateW, top + 5, mix(P.digit, '#ffffff', 0.45 * glow));
+      ctx.globalAlpha = 0.35 * glow;
+      rect(SHAFT_X - plateW - 3, top + 2, plateW + 2, 1, P.digit);
+      rect(SHAFT_X - plateW - 3, top + 12, plateW + 2, 1, P.digit);
+      rect(SHAFT_X - plateW - 3, top + 3, 1, 9, P.digit);
+      rect(SHAFT_X - 2, top + 3, 1, 9, P.digit);
+      ctx.globalAlpha = 1;
+    }, [SHAFT_X - plateW - 3, top + 2, plateW + 2, 11], true);
   }
 
   // ---------- the still parts of each floor, drawn once ----------
@@ -713,10 +869,11 @@ function createElevator(canvas, hooks = {}) {
   // nothing still that comes after it in paintFloor() overlaps its box, and
   // between two layers (in its original place) when something does.
   // Only floors near the camera are kept; resize() empties the cache.
-  // To add something animated to a floor (say a light that reacts to the beat),
-  // draw it with live(() => ..., [x, y, w, h]), the box being everywhere it can
-  // ever draw: it then costs only its own drawing each frame. The pixel tests
-  // check every box (checkLiveBoxes).
+  // To add something animated to a floor, draw it with live(() => ..., [x, y, w, h]),
+  // the box being everywhere it can ever draw: it then costs only its own drawing
+  // each frame. Something that only moves to the music (a light reacting to the
+  // beat) adds `true`: live(() => ..., box, true), and must draw nothing unless
+  // lightsReact(). The pixel tests check every box (checkLiveBoxes).
   const CACHE_FLOORS = 16;        // (floorCache is declared at the top)
   const makeCanvas = (w, h) => {
     if (typeof document !== 'undefined' && document.createElement) {
@@ -730,6 +887,7 @@ function createElevator(canvas, hooks = {}) {
   };
   const canCache = Boolean(makeCanvas(1, 1));
   let recording = null;           // the floor being recorded: still rectangles and moving parts, in order
+  let recordingMusic = false;     // … with the parts that only move to the music?
 
   // A stand-in for the canvas while recording: it writes the rectangles down.
   const recorder = {
@@ -741,8 +899,13 @@ function createElevator(canvas, hooks = {}) {
     },
   };
 
-  function live(fn, box) {
+  // musicOnly: a part that draws only while the lights move to the music (or in
+  // a song's last five seconds), and nothing otherwise. Each floor is recorded
+  // without these (exactly as it always was, in as few layers as before) and,
+  // once the lights react, with them: the quiet building costs no more than it did.
+  function live(fn, box, musicOnly = false) {
     if (!recording) { fn(); return; }  // drawing straight to the canvas: just draw it
+    if (musicOnly && !recordingMusic) return;
     const [x, y, w, h] = box;
     recording.push({ fn, box: { x: Math.floor(x), y: Math.floor(y), w: Math.ceil(x + w) - Math.floor(x), h: Math.ceil(y + h) - Math.floor(y) } });
   }
@@ -750,9 +913,10 @@ function createElevator(canvas, hooks = {}) {
   const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
   // Record a floor drawn with its top at y = 0: a list of layers and moving parts.
-  function recordFloor(n) {
+  function recordFloor(n, withMusic = false) {
     const items = [];
     recording = items;
+    recordingMusic = withMusic;
     ctx = recorder;
     recorder.globalAlpha = 1;
     try {
@@ -805,11 +969,16 @@ function createElevator(canvas, hooks = {}) {
 
   // For the tests: run every moving part of the floors in the cache at these
   // times and list any that drew outside its box.
-  function checkLiveBoxes(times) {
+  // `states`: music states to try each moving part in, e.g. { real: true, on: 1, pulse: 1 }.
+  function checkLiveBoxes(times, states = [{}]) {
     const problems = [];
     const saved = time;
-    for (const [n, layers] of floorCache) {
-      for (const part of layers.parts) {
+    const savedVibe = { ...vibe, bands: Float32Array.from(vibe.bands) };
+    for (const state of states) {
+    Object.assign(vibe, savedVibe, state);
+    if (state.bands) vibe.bands = Float32Array.from(state.bands); else vibe.bands = Float32Array.from(savedVibe.bands);
+    for (const n of new Set([...floorCache.keys(), ...musicCache.keys()])) {
+      for (const part of recordFloor(n, true).parts) {
         const probe = {
           fillStyle: '', globalAlpha: 1,
           fillRect(x, y, w, h) {
@@ -822,7 +991,9 @@ function createElevator(canvas, hooks = {}) {
         try { for (const t of times) { time = t; part.fn(); } } finally { ctx = screen; }
       }
     }
+    }
     time = saved;
+    Object.assign(vibe, savedVibe);
     return problems;
   }
 
@@ -830,11 +1001,12 @@ function createElevator(canvas, hooks = {}) {
     const top = bottom - FLOOR_H;
     if (bottom < 0 || top > H) return;
     if (!canCache) { paintFloor(n, bottom); return; }
-    let layers = floorCache.get(n);
-    if (layers) floorCache.delete(n);   // (re-added below: the Map keeps the most recent last)
-    else layers = recordFloor(n);
-    floorCache.set(n, layers);
-    if (floorCache.size > CACHE_FLOORS) floorCache.delete(floorCache.keys().next().value);
+    const cache = lightsReact() ? musicCache : floorCache;
+    let layers = cache.get(n);
+    if (layers) cache.delete(n);   // (re-added below: the Map keeps the most recent last)
+    else layers = recordFloor(n, cache === musicCache);
+    cache.set(n, layers);
+    if (cache.size > CACHE_FLOORS) cache.delete(cache.keys().next().value);
     for (const layer of layers) {
       if (typeof layer === 'function') {
         ctx.save();
@@ -896,21 +1068,44 @@ function createElevator(canvas, hooks = {}) {
     ctx.globalAlpha = 0.18;
     rect(x + 4, doorY + 1, 22, doorH - 3, P.light);
     ctx.globalAlpha = 1;
-    const pump = beat();
-    for (const sx of [x + 4, x + 22]) {
-      rect(sx, doorY + 2, 4, 5, '#141414');
-      rect(sx + 1, doorY + 3, 2, 2, pump ? '#d8d8d8' : '#6a6a6a'); // the cone moves
-      if (pump) { rect(sx, doorY + 2, 4, 1, P.digit); rect(sx, doorY + 6, 4, 1, P.digit); }
-      rect(sx + 1, doorY + 6, 2, 1, '#3a3a3a');
+    if (vibe.real) {
+      // The cones pump on the real beat, harder (bigger, brighter) on louder
+      // passages. Reduced motion: brighter only, never bigger.
+      const hit = vibe.on * vibe.pulse * (0.45 + 0.55 * vibe.level);
+      for (const sx of [x + 4, x + 22]) {
+        rect(sx, doorY + 2, 4, 5, '#141414');
+        const cone = mix('#6a6a6a', '#ffffff', Math.min(1, hit * 1.1));
+        if (!reduceMotion && hit > 0.62) rect(sx, doorY + 3, 4, 2, cone);   // pushed right out
+        else rect(sx + 1, doorY + 3, 2, 2, cone);
+        if (hit > 0.3) {
+          const ring = hit > 0.55 ? P.digit : mix('#141414', P.digit, (hit - 0.3) / 0.25);
+          rect(sx, doorY + 2, 4, 1, ring);
+          rect(sx, doorY + 6, 4, 1, ring);
+        }
+        rect(sx + 1, doorY + 6, 2, 1, '#3a3a3a');
+      }
+    } else {
+      const pump = beat();
+      for (const sx of [x + 4, x + 22]) {
+        rect(sx, doorY + 2, 4, 5, '#141414');
+        rect(sx + 1, doorY + 3, 2, 2, pump ? '#d8d8d8' : '#6a6a6a'); // the cone moves
+        if (pump) { rect(sx, doorY + 2, 4, 1, P.digit); rect(sx, doorY + 6, 4, 1, P.digit); }
+        rect(sx + 1, doorY + 6, 2, 1, '#3a3a3a');
+      }
     }
-    // Your rider, between the speakers: vibing while the music plays.
+    // Your rider, between the speakers: vibing while the music plays (to its
+    // real beat, bigger when it's louder). Reduced motion: standing still.
     ctx.save();
     ctx.beginPath();
     ctx.rect(x + 3, doorY, 24, doorH);
     ctx.clip();
+    const dancing = !reduceMotion && (vibe.real ? vibe.on > 0.05 : music);
     drawAvatar(rect, {
       kind: rider, x: x + 15, foot: doorY + doorH - 2, h: 11, t: time,
-      pose: music ? 'vibe' : 'stand', beat: (time * 2) % 1, bar: Math.floor(time * 2),
+      pose: dancing ? 'vibe' : 'stand',
+      beat: vibe.real ? vibe.beat : (time * 2) % 1,
+      bar: vibe.real ? vibe.bar : Math.floor(time * 2),
+      intensity: vibe.real ? vibe.on * (0.2 + 0.8 * vibe.level) : 0.5,
     });
     ctx.restore();
   }
@@ -963,6 +1158,23 @@ function createElevator(canvas, hooks = {}) {
         ctx.clip();
         doorFace(tier, x, doorY, doorH);
         ctx.restore();
+      }
+    }
+
+    // A tiny equalizer on the roof while the music plays: five bars, low to
+    // high, in the zone's display colour. Reduced motion: they glow brighter
+    // and dimmer instead of growing.
+    if (vibe.real && vibe.on > 0.02) {
+      const B = vibe.bands;
+      const bars = [B[0], (B[1] + B[2]) / 2, B[3], (B[4] + B[5]) / 2, B[6]];
+      for (let i = 0; i < 5; i++) {
+        const v = bars[i] * vibe.on;
+        const bx = x + 10 + i * 2;
+        if (reduceMotion) rect(bx, y - 4, 1, 2, mix(P.carDark, P.digit, 0.3 + 0.7 * v));
+        else {
+          const h = 1 + Math.round(v * 4);
+          rect(bx, y - 2 - h, 1, h, mix(P.carDark, P.digit, Math.min(1, vibe.on * 1.5)));
+        }
       }
     }
 
@@ -1053,8 +1265,21 @@ function createElevator(canvas, hooks = {}) {
       n.y += n.vy * dt;
     }
     notes = notes.filter((n) => n.age < 2.2);
+    if (vibe.real) {
+      // Following the music: notes come out on the beats (or the hits, before
+      // the beat is found), more of them when it's loud, fewer when it's quiet.
+      const beats = vibe.bar - lastNoteBar;
+      lastNoteBar = vibe.bar;
+      if (beats <= 0 || vibe.on < 0.5 || doors < 1) return;
+      const count = vibe.level < 0.3 ? (vibe.bar % 2 ? 0 : 1) : vibe.level > 0.72 ? 2 : 1;
+      for (let i = 0; i < count; i++) addNote();
+      return;
+    }
     if (!music || doors < 1 || time < nextNote) return;
     nextNote = time + 0.2 + Math.random() * 0.18;
+    addNote();
+  }
+  function addNote() {
     const tier = tierForFloor(Math.floor(shown + 1e-6));
     const P = PALETTES[tier];
     const left = notes.length % 2 === 0;
@@ -1099,6 +1324,7 @@ function createElevator(canvas, hooks = {}) {
     const dt = Math.min(0.05, (now - lastFrame) / 1000);
     lastFrame = now;
     lastDraw = now;
+    listen(now, dt);
     update(dt);
     draw();
     return motion() ? 0 : 1000 / STILL_FPS;
@@ -1130,6 +1356,8 @@ function createElevator(canvas, hooks = {}) {
     // phone's short building strip is centred on it.
     carMiddle() { return BASE_Y - CAR_H / 2; },
     setMusic(on) { music = on; },
+    // The last five seconds of a song: the lights turn red-amber and pulse on each beat.
+    setHurry(on) { hurrying = Boolean(on); },
     setRider(kind) { rider = kind; },
     // Change the canvas size (in game pixels); the building re-lays itself out
     // (and is drawn again straight away: resizing clears the canvas).
@@ -1149,7 +1377,7 @@ function createElevator(canvas, hooks = {}) {
     },
     isPaused: () => pausedByGame,
     // Forget the floors' still pictures (call it if a zone's look changes).
-    redrawScenery() { floorCache.clear(); },
+    redrawScenery() { floorCache.clear(); musicCache.clear(); },
     checkLiveBoxes,
     // Is the car moving, or are its doors on the way open or shut?
     isMoving() { return shown < target || doorMotion !== 0 || (!held && doors < 1); },

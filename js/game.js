@@ -93,11 +93,30 @@
     onPass: onFloorPass,
     onArrive: onFloorArrive,
     onDoors: (opening) => Sfx.doors(opening),
+    onVibe: panelVibe,
   });
   const lobby = createLobby($('lobbyCanvas'), {
     onSound: (name, tier, data) => Sfx.lobby(name, tier, data),
   });
   const compare = createCompare($('compareCanvas'));
+
+  // While a song plays (and Web Audio can hear it), the panel moves with it a
+  // little: the timer bar throbs with the bass and the guess box glows faintly
+  // on each beat (style.css, from --bass and --beat). Off otherwise.
+  // Each value goes on the one element that uses it (so only that element is
+  // restyled), in steps of 1/32, and only when it has changed.
+  let panelVibing = false;
+  let shownBass = -1;
+  let shownBeat = -1;
+  function panelVibe(vibe) {
+    const on = vibe.real && vibe.on > 0.01;
+    if (on !== panelVibing) { panelVibing = on; $('screen-round').classList.toggle('vibing', on); }
+    if (!on) return;
+    const bass = Math.round(vibe.bass * vibe.on * 32) / 32;
+    const beat = Math.round(vibe.pulse * vibe.on * 32) / 32;
+    if (bass !== shownBass) { shownBass = bass; $('timer').style.setProperty('--bass', bass); }
+    if (beat !== shownBeat) { shownBeat = beat; $('guessInput').style.setProperty('--beat', beat); }
+  }
 
   // ---------- small helpers ----------
   function el(tag, className, textContent) {
@@ -260,10 +279,11 @@
     music.loop = true;
     routeMusic(); // the volume carries from song to song
     const attempt = startMusic();
-    if (!attempt) { Mixer.startSong(); beginTimer(); return; }
+    if (!attempt) { Mixer.startSong(); Beat.songStarted(); beginTimer(); return; }
     attempt.then(() => {
       $('tapToPlay').hidden = true;
       Mixer.startSong();   // fades in from silence and evens out its loudness; the timer starts as before
+      Beat.songStarted();  // the building starts listening for its beat
       beginTimer();
     }).catch((err) => {
       if (err && err.name === 'NotAllowedError') {
@@ -292,6 +312,7 @@
   // A smooth fade, then pause. If the next song starts first, it isn't paused.
   function fadeOutMusic() {
     musicWanted = false;   // it's ending: don't let it restart while it fades
+    Beat.songEnding(MIX.fadeOut);   // the building settles down as it fades
     Mixer.fadeOutSong(() => stopMusic());
   }
 
@@ -402,6 +423,7 @@
     renderYearStatus();
     setTimer(CONFIG.roundSeconds);
     $('timer').classList.remove('low');
+    elevator.setHurry(false);
     $('guessInput').value = '';
     $('guessInput').disabled = true;
     $('tapToPlay').hidden = true;
@@ -438,6 +460,7 @@
       setTimer(left);
       if (left <= 5) {
         $('timer').classList.add('low');
+        elevator.setHurry(true);   // the building's lights turn red-amber and pulse on each beat
         const second = Math.ceil(left);
         if (second > 0 && second !== state.lastTick) {
           state.lastTick = second;
@@ -725,6 +748,7 @@
     if (state.mode === 'daily') saveDaily('playing');
     fadeOutMusic();
     elevator.setMusic(false);
+    elevator.setHurry(false);
     // The doors close: straight away for Close Doors; otherwise after a moment
     // to read the message. Once they're shut, up we go with everything banked.
     const rideId = state.rideId;
