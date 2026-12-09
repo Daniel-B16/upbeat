@@ -1,0 +1,24 @@
+✓ [firefox] no-preference: beat locked; 5 chimes (small, medium, big ×3), steps 0–4, waits 0.16 0.00 0.09 0.03 0.03 s (on the beat when > 0; Shellback 0.12 s after Max Martin); the miss and the repeat silent
+✓ [firefox] no-preference: 5 lit buttons 2 8 16 28 40
+✓ [firefox] the "+8" flew 909 px to the header floor display
+✓ [firefox] the climb: all 5 buttons went dark, 4 soft chimes and the arrival ding
+✓ [firefox] reduce: beat locked; 5 chimes (small, medium, big ×3), steps 0–4, waits 0.18 0.00 0.09 0.03 0.03 s (on the beat when > 0; Shellback 0.12 s after Max Martin); the miss and the repeat silent
+✓ [firefox] reduce: 5 lit buttons 2 8 16 28 40
+✓ [firefox] reduced motion: the "+N" fades in place at the car
+[firefox] 7 checks passed
+✓ [webkit] no-preference: beat locked; 5 chimes (small, medium, big ×3), steps 0–4, waits 0.00 0.08 0.00 0.22 0.22 s (on the beat when > 0; Shellback 0.12 s after Max Martin); the miss and the repeat silent
+✓ [webkit] no-preference: 5 lit buttons 2 8 16 28 40
+✓ [webkit] the "+8" flew 907 px to the header floor display
+✓ [webkit] the climb: all 5 buttons went dark, 4 soft chimes and the arrival ding
+✓ [webkit] reduce: beat locked; 5 chimes (small, medium, big ×3), steps 0–4, waits 0.15 0.00 0.06 0.00 0.00 s (on the beat when > 0; Shellback 0.12 s after Max Martin); the miss and the repeat silent
+✓ [webkit] reduce: 5 lit buttons 2 8 16 28 40
+✓ [webkit] reduced motion: the "+N" fades in place at the car
+[webkit] 7 checks passed
+✓ [webkit-iPhone13] no-preference: beat locked; 5 chimes (small, medium, big ×3), steps 0–4, waits 0.00 0.15 0.00 0.00 0.00 s (on the beat when > 0; Shellback 0.12 s after Max Martin); the miss and the repeat silent
+✓ [webkit-iPhone13] no-preference: 5 lit buttons 2 8 16 28 40
+✓ [webkit-iPhone13] the "+8" flew 59 px to the banked counter (keyboard up)
+✓ [webkit-iPhone13] the climb: all 5 buttons went dark, 4 soft chimes and the arrival ding
+✓ [webkit-iPhone13] reduce: beat locked; 5 chimes (small, medium, big ×3), steps 0–4, waits 0.00 0.18 0.00 0.00 0.00 s (on the beat when > 0; Shellback 0.12 s after Max Martin); the miss and the repeat silent
+✓ [webkit-iPhone13] reduce: 5 lit buttons 2 8 16 28 40
+✓ [webkit-iPhone13] reduced motion: the "+N" fades in place at the car
+[webkit-iPhone13] 7 checks passed
