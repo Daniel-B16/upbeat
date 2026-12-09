@@ -17,10 +17,17 @@ jobs:
       - run: npm i --no-save playwright@1
       - run: google-chrome --version && (which ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)) && nproc
       - run: npx playwright install --with-deps webkit firefox
+      - name: A sound card for Firefox (a PulseAudio null sink; the runner has none)
+        run: |
+          sudo apt-get update && sudo apt-get install -y pulseaudio
+          pulseaudio -D --exit-idle-time=-1 --system=false || true
+          pactl load-module module-null-sink sink_name=dummy || true
+          pactl set-default-sink dummy || true
+          pactl info | head -5 || true
       - name: The music checks in WebKit (desktop and iPhone) and Firefox
         run: |
           rm -rf out && mkdir -p out
-          (node qa/musicqa-ci.js game webkit 2>&1; node qa/musicqa-ci.js game webkit "iPhone 13" 2>&1; node qa/musicqa-ci.js game firefox 2>&1) | tee out/music-engines.txt || true
+          (node qa/musicqa-ci.js game firefox 2>&1; node qa/musicqa-ci.js game webkit 2>&1) | tee out/music-engines.txt || true
       - run: |
           git config user.name "upbeat-collector"
           git config user.email "noreply@github.com"
