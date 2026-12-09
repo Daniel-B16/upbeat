@@ -1,8 +1,8 @@
 # Temporary: the end-of-song climb in WebKit (desktop, iPhone 13) and Firefox.
-name: climb-qa
+name: rider-qa
 on:
   push:
-    branches: [tmp-climb]
+    branches: [tmp-rider]
 permissions:
   contents: write
 jobs:
@@ -23,11 +23,11 @@ jobs:
           pactl set-default-sink dummy || true
       - run: |
           rm -rf out && mkdir -p out
-          (node qa/climb-ci.js game firefox 2>&1; node qa/climb-ci.js game webkit 2>&1; node qa/climb-ci.js game webkit "iPhone 13" 2>&1) | tee out/climb-engines.txt || true
+          (node qa/rider-ci.js game firefox 2>&1; node qa/rider-ci.js game webkit 2>&1; node qa/rider-ci.js game webkit "iPhone 13" 2>&1) | tee out/rider-engines.txt || true
       - run: |
           git config user.name "upbeat-collector"
           git config user.email "noreply@github.com"
           git add out
-          git commit -m "Climb QA results" || echo nothing
+          git commit -m "Rider QA results" || echo nothing
           git pull --rebase || true
           git push

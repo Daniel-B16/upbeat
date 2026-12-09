@@ -33,7 +33,7 @@
     trackHit: 'condemned', trackDeep: 'grand',  // album tracks: a hit 2F, a lesser-known one 5F
   };
   // The colour of each theme, for things drawn or coloured in code (the "+N",
-  // the floor buttons, the car's ceiling light): bright versions of the zones'.
+  // the car's ceiling light): bright versions of the zones'.
   const THEME_COLOURS = {
     condemned: '#ffb466', offices: '#9ff5d6', grand: '#ff7f90',
     sky: '#8fd8ff', penthouse: '#ffd85a', orbital: '#4ff0ff',
@@ -189,7 +189,6 @@
     $('floorNum').textContent = floorLabel(floor);
     Sfx.blip(floor, { target });
     followRide();
-    passLitFloors(floor);
     const tier = tierForFloor(floor);
     if (tier > state.tier) {
       state.tier = tier;
@@ -218,8 +217,7 @@
   }
 
   // ---------- a right answer is an event ----------
-  // Each right answer (with floors) chimes, lights a floor button with the
-  // floor it takes you to, sends its "+N" out of the car to the floor display,
+  // Each right answer (with floors) chimes, sends its "+N" out of the car to the floor display,
   // flashes the car's ceiling light with a puff of notes, and a big one kicks
   // the camera. If the beat is a quarter of a second away or less, all of it
   // lands on that beat; otherwise right away. Misses and repeats stay quiet.
@@ -252,52 +250,10 @@
 
   function answerVisuals(a) {
     const color = THEME_COLOURS[a.theme] || '#ffffff';
-    addFloorButton(a.floor, color);
     flyPoints(a, color);
     elevator.cheer(color, { small: 2, medium: 3, big: 5 }[answerSize(a)]);
+    elevator.react(a.floors >= 8 ? 'hop' : 'pump');   // with the chime (on the beat, if it waited for one)
     if (a.floors >= 8) elevator.kick(a.floors >= 12 ? 2 : 1);
-  }
-
-  // The floor buttons: lit as answers come in, dark again as the climb passes them.
-  function addFloorButton(floor, color) {
-    const button = el('span', 'fbtn lit press', floorLabel(floor));
-    button.setAttribute('role', 'listitem');
-    button.title = `Floor ${floorLabel(floor)}`;
-    button.dataset.floor = String(floor);
-    button.style.setProperty('--btn', color);
-    $('floorButtons').appendChild(button);
-    fitFloorButtons();
-  }
-  // More than fit: the newest ones, and a "+N more" chip for the rest.
-  function fitFloorButtons() {
-    const panel = $('floorButtons');
-    const buttons = [...panel.querySelectorAll('.fbtn')];
-    const old = panel.querySelector('.fmore');
-    if (old) old.remove();
-    buttons.forEach((b) => { b.hidden = false; });
-    if (!buttons.length || !panel.clientWidth) return;
-    const css = getComputedStyle(panel);
-    const gap = parseFloat(css.columnGap) || 0;
-    const room = panel.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
-    const each = buttons[0].offsetWidth + gap;
-    if (buttons.length * each - gap <= room) return;
-    const more = el('span', 'fmore', `+${buttons.length} more`);
-    panel.prepend(more);
-    const fit = Math.max(1, Math.floor((room - more.offsetWidth) / each));
-    buttons.slice(0, buttons.length - fit).forEach((b) => { b.hidden = true; });
-    more.textContent = `+${buttons.length - fit} more`;
-  }
-  function clearFloorButtons() {
-    $('floorButtons').textContent = '';
-  }
-  function passLitFloors(floor) {
-    for (const button of $('floorButtons').querySelectorAll('.fbtn.lit')) {
-      const at = Number(button.dataset.floor);
-      if (at > floor) continue;
-      button.classList.remove('lit', 'press');
-      button.classList.add('done');
-      if (at !== state.floor) Sfx.lightOff();   // (the last one gets the arrival ding)
-    }
   }
 
   // "+N" pops out of the car and flies to the floor display in the header (or,
@@ -358,13 +314,13 @@
   function onScreen(c) {
     return c && c.r.bottom > 0 && c.r.top < window.innerHeight && c.r.right > 0 && c.r.left < window.innerWidth;
   }
-  // The middle of the car on the page (null when the building isn't showing)
+  // The top of the car on the page (null when the building isn't showing)
   function carOnPage() {
     const scene = $('scene');
     const r = scene.getBoundingClientRect();
     if (!r.width || !r.height || !scene.width) return null;
-    const p = elevator.carPoint();
-    const at = { x: r.left + (p.x / scene.width) * r.width, y: r.top + (p.y / scene.height) * r.height };
+    const p = elevator.carOnCanvas('top');   // (above the car's roof, following the close-up: the rider stays in view)
+    const at = { x: r.left + p.x * r.width, y: r.top + p.y * r.height };
     const box = $('sceneBox').getBoundingClientRect();   // (the phone strip shows only part of the canvas)
     if (at.y < box.top || at.y > box.bottom) return null;
     return at;
@@ -408,8 +364,10 @@
     endSongMusic(climbing ? Math.max(elevator.rideTime(state.floor), MIX.rideMinFade) : MIX.emptyFade, climbing ? state.floor : null);
     if (climbing) {
       $('indicator').classList.add('moving');
+      const fromTier = state.tier;
       elevator.goTo(state.floor);
-      elevator.openDoors(done);   // doors stay shut for the ride, then open on arrival
+      // doors stay shut for the ride, then open on arrival; in a new zone, the rider looks around, impressed
+      elevator.openDoors(() => { if (state.tier > fromTier) elevator.react('impressed'); done(); });
     } else {
       setTimeout(done, CONFIG.shutPause);
     }
@@ -629,7 +587,6 @@
     showBanked();
     $('foundList').textContent = '';
     settleAnswers(false);
-    clearFloorButtons();
     elevator.setMuffled(false);
     answerStep = 0;   // each song's chimes climb from the bottom of the scale
     renderYearStatus();
@@ -652,7 +609,10 @@
     state.playing = true;
     state.timeLeft = seconds;
     state.lastTick = null;
+    if (seconds === CONFIG.roundSeconds) state.hurried = false;   // (a fresh song: the wrist glance can come again)
     elevator.openDoors();   // the doors open (if the last song shut them) as the music starts
+    elevator.setPhones(true);    // the rider puts their headphones on
+    elevator.setCloseUp(true);   // and the view closes in on the car
     const input = $('guessInput');
     input.disabled = false;
     $('keyboardKeeper').value = ''; // anything typed before the music started doesn't count
@@ -672,6 +632,7 @@
       setTimer(left);
       if (left <= 5) {
         $('timer').classList.add('low');
+        if (!state.hurried) { state.hurried = true; elevator.react('watch'); }   // a glance at the wrist
         elevator.setHurry(true);   // the building's lights turn red-amber and pulse on each beat
         const second = Math.ceil(left);
         if (second > 0 && second !== state.lastTick) {
@@ -769,11 +730,17 @@
       setFeedback('No match yet.', 'quiet');
       missed = true;
     }
-    if (missed && !result.gained) shakeInput();
+    if (missed && !result.gained) {
+      shakeInput();
+      // a friendly shrug, at most every 1.5 s (spamming guesses doesn't turn into constant shrugging)
+      if (performance.now() - lastShrug >= 1500) { lastShrug = performance.now(); elevator.react('shrug'); }
+    }
     else if (result.found.some(({ slot }) => ANSWER_THEME[slot.cat] === 'orbital')) shakeInput();   // a connection: shake plus sparkle
 
     if (roundComplete(round)) endRound(round.floors >= maxFloors(round.song) ? 'perfect' : 'cleared');
   }
+
+  let lastShrug = -Infinity;
 
   // A light shake of the answer box: that guess matched nothing.
   function shakeInput() {
@@ -917,6 +884,7 @@
     state.playing = false;
     clearInterval(state.timer);
     stopMusic();
+    elevator.react('scratch');   // the rider scratches their head as the song changes
     $('guessInput').disabled = true;
     $('tapToPlay').hidden = true;
     updateSwapButton();
@@ -959,6 +927,7 @@
     if (reason === 'perfect') {
       setFeedback(`PERFECT! All ${round.floors} floors found.`, 'good');
       Sfx.fanfare();
+      elevator.react('celebrate');   // a little dance (a pose of its own: see AVATAR_REACTIONS)
     } else if (reason === 'cleared') {
       setFeedback('Board cleared! Doors closing…', 'good');
     } else if (reason === 'time') {
@@ -985,6 +954,8 @@
     const shut = () => {
       if (rideId !== state.rideId) return;
       muffleMusic();                 // the music is outside now
+      elevator.setPhones(false);     // the rider lowers their headphones
+      elevator.setCloseUp(false);    // and the view steps back out for the climb
       elevator.closeDoors(() => {
         if (rideId !== state.rideId) return;
         rideUp(() => {
@@ -1532,6 +1503,8 @@
     clearInterval(state.timer);
     stopMusic();
     Sfx.hush('sting');
+    elevator.setPhones(false);
+    elevator.setCloseUp(false);
     elevator.setMusic(false);
     if (state.mode === 'daily') {
       const saved = store.get(`daily.${state.dayKey}`, null);
@@ -1632,7 +1605,7 @@
     const scale = Math.max(2, Math.floor(box.height / 150));
     const width = Math.max(100, Math.floor(box.width / scale));
     const height = Math.max(100, Math.floor(box.height / scale));
-    elevator.resize(width, height);
+    elevator.resize(width, height, scale);   // (the canvas is made `scale` times bigger: the close-up scales up from there)
     canvas.style.width = `${width * scale}px`;
     canvas.style.height = `${height * scale}px`;
   }
@@ -1715,7 +1688,6 @@
       if (was) {
         body.classList.remove('kb', 'kb-side', 'kb-nostrip');
         sizeScene();
-        fitFloorButtons();
       }
       return;
     }
@@ -1728,7 +1700,6 @@
     app.style.setProperty('--vv-h', `${Math.round(vv.height)}px`);
     app.style.setProperty('--strip', `${strip}px`);
     fitStrip();
-    fitFloorButtons();
   }
 
   // The building strip: the canvas at the phone's usual scale (2), bigger than the
@@ -1748,7 +1719,8 @@
     const width = Math.ceil(innerW / scale);
     const height = Math.max(110, Math.ceil(innerH / scale) * 2);
     const canvas = $('scene');
-    if (canvas.width !== width || canvas.height !== height) elevator.resize(width, height);
+    const now = elevator.size();
+    if (now.width !== width || now.height !== height || now.pixel !== scale) elevator.resize(width, height, scale);
     canvas.style.width = `${width * scale}px`;
     canvas.style.height = `${height * scale}px`;
     canvas.style.left = `${Math.floor((innerW - width * scale) / 2)}px`;
@@ -1838,7 +1810,7 @@
     let resizeTimer = null;
     window.addEventListener('resize', () => {
       clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(() => { fitKeyboard(); sizeScene(); sizeCompare(); layoutLobby(); fitFloorButtons(); }, 120);
+      resizeTimer = setTimeout(() => { fitKeyboard(); sizeScene(); sizeCompare(); layoutLobby(); }, 120);
     });
     if (document.fonts && document.fonts.ready) {
       document.fonts.ready.then(() => { alignLogoArrow(); sizeScene(); sizeCompare(); layoutLobby(); });

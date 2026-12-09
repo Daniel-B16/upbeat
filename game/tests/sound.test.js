@@ -1,9 +1,7 @@
 /*
- * Tests for the climb's sounds (js/sound.js): the floor blips play a rising
- * C major tune that ends on B so the ding's C resolves it, stays in hearing
- * range on any climb, still rises on a fast replay; the lit buttons going
- * dark ring C major chord tones; each zone has a short sting, and a new one
- * cuts off the last.
+ * Tests for the climb's sounds (js/sound.js): the classic floor blips, which
+ * soften on a fast climb; each zone has a short sting, and a new one cuts
+ * off the last.
  * Run them with:   node tests/sound.test.js
  *
  * sound.js makes its notes with Web Audio, so the test gives it a pretend
@@ -69,84 +67,18 @@ function makeSfx() {
 
 // The note a blip plays: the pitch class of its loudest part (0 = C … 11 = B)
 const pitchClass = (f) => ((Math.round(12 * Math.log2(f / 261.63)) % 12) + 12) % 12;
-const C_MAJOR = [0, 2, 4, 5, 7, 9, 11];
-// Each blip is a few octaves of one note; group the oscillators made in one call.
-function blips(sfx, calls) {
-  const out = [];
-  for (const [floor, target, wait] of calls) {
-    const before = sfx.notes.length;
-    sfx.Sfx.blip(floor, { target });
-    const made = sfx.notes.slice(before);
-    if (made.length) {
-      const loudest = made.reduce((a, b) => ((b.vol || 0) > (a.vol || 0) ? b : a));
-      out.push({ floor, pcs: [...new Set(made.map((m) => pitchClass(m.freq)))], loud: loudest.freq, freqs: made.map((m) => m.freq), level: Math.sqrt(made.reduce((a, m) => a + m.vol * m.vol, 0)) });
-    }
-    sfx.advance(wait);
-  }
-  return out;
-}
-// A climb from `from` to `to` at the elevator's speeds (fast: the replay)
-function climb(from, to, fast = false) {
-  const calls = [];
-  let at = from;
-  let last = from;
-  while (at < to) {
-    const speed = Math.min(fast ? 90 : 18, 2.5 + (to - at) * 1.2);
-    at = Math.min(to, at + speed / 60);
-    const whole = Math.floor(at + 1e-6);
-    while (last < whole) { last++; calls.push([last, to, 0]); }
-    if (calls.length) calls[calls.length - 1][2] += 1000 / 60;
-  }
-  return calls;
-}
-// how many scale steps from one note to the next, taking the short way round (−3…+3)
-const step = (a, b) => { let d = C_MAJOR.indexOf(b) - C_MAJOR.indexOf(a); if (d > 3) d -= 7; if (d < -3) d += 7; return d; };
-
-test('a small climb: each floor the next note up C major, the floor you stop on is B (the ding resolves it to C)', () => {
+test('the floor blips are the classic ones: a pitch per floor, repeating every 12 floors', () => {
   const sfx = makeSfx();
-  const played = blips(sfx, climb(5, 9));
-  assert.equal(played.length, 4);
-  for (const b of played) { assert.equal(b.pcs.length, 1, 'one note in a few octaves'); assert.ok(C_MAJOR.includes(b.pcs[0])); }
-  assert.deepEqual(played.map((b) => b.pcs[0]), [5, 7, 9, 11]);   // F G A B
-});
-
-test('a big climb (0 → 55): one step up per floor all the way, ending on B, never out of hearing range', () => {
-  const sfx = makeSfx();
-  const played = blips(sfx, climb(0, 55));
-  assert.equal(played.length, 55, 'every floor blips at the normal speed');
-  for (let i = 1; i < played.length; i++) assert.equal(step(played[i - 1].pcs[0], played[i].pcs[0]), 1, `floor ${played[i].floor}`);
-  assert.equal(played[played.length - 1].pcs[0], 11);
-  const all = played.flatMap((b) => b.freqs);
-  assert.ok(Math.min(...all) > 120 && Math.max(...all) < 4200, `${Math.min(...all)}–${Math.max(...all)} Hz`);
-  const loud = played.map((b) => b.loud);
-  assert.ok(Math.max(...loud) < 1000 && Math.min(...loud) > 240, `loudest part ${Math.min(...loud)}–${Math.max(...loud)} Hz`);
-  assert.ok(loud[loud.length - 1] > loud[loud.length - 16] * 1.5, 'brighter over the last floors');
-});
-
-test('the fast replay (0 → 90 at 90 floors a second): still one step up per blip, ending on B', () => {
-  const sfx = makeSfx();
-  const played = blips(sfx, climb(0, 90, true));
-  assert.ok(played.length >= 25 && played.length < 90, `${played.length} blips (the 45 ms guard skips floors)`);
-  let catchUps = 0;
-  for (let i = 1; i < played.length; i++) { const d = step(played[i - 1].pcs[0], played[i].pcs[0]); assert.ok(d >= 0 && d <= 2, `floor ${played[i].floor}: ${d}`); if (d !== 1) catchUps++; }
-  assert.ok(catchUps <= 3, `at most three skipped or repeated notes where it slows down (${catchUps})`);
-  assert.equal(played[played.length - 1].pcs[0], 11);
+  const freqs = [];
+  for (const floor of [1, 2, 13]) { const before = sfx.notes.length; sfx.Sfx.blip(floor); freqs.push(sfx.notes[before].freq); sfx.advance(300); }
+  assert.deepEqual(freqs, [370, 410, 370]);
 });
 
 test('blips on a fast climb get quieter, down to half (they can\'t pile up)', () => {
   const sfx = makeSfx();
-  const played = blips(sfx, climb(0, 90, true));
-  const levels = played.map((b) => b.level);
-  assert.ok(Math.abs(levels[0] - 0.028) < 0.001, `a blip is as loud as before (${levels[0]})`);
-  assert.ok(levels.every((v) => v <= 0.0281), 'never louder');
-  assert.ok(Math.abs(Math.min(...levels) - 0.014) < 0.001, `down to half in the rush (${Math.min(...levels)})`);
-});
-
-test('the lit buttons going dark ring up a C major chord: C, E, G, C…', () => {
-  const sfx = makeSfx();
-  const pcs = [];
-  for (let i = 0; i < 5; i++) { const before = sfx.notes.length; sfx.Sfx.lightOff(); pcs.push(pitchClass(sfx.notes[before].freq)); sfx.advance(300); }
-  assert.deepEqual(pcs, [0, 4, 7, 0, 4]);
+  const vols = [];
+  for (let floor = 1; floor <= 40; floor++) { const before = sfx.notes.length; sfx.Sfx.blip(floor); if (sfx.notes.length > before) vols.push(sfx.notes[before].vol); sfx.advance(50); }
+  assert.ok(Math.abs(vols[0] - 0.028) < 1e-6 && Math.abs(Math.min(...vols) - 0.014) < 1e-6, `${vols[0]} → ${Math.min(...vols)}`);
 });
 
 test('each zone has a short sting (Offices to Spirit Realm), and a new one cuts off the last', () => {

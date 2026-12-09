@@ -19,11 +19,11 @@ function test(name, fn) {
 }
 
 // A canvas whose 2D context accepts every call and draws nothing.
-// `log` (optional) collects the camera's moves: translate() calls made by draw()
+// `log` (optional) collects the camera's moves: translate() calls made by drawScene()
 // itself (the whole scene), not by the parts it draws.
 function fakeCanvas(log = null) {
   const ctx = new Proxy({}, {
-    get: (t, k) => (k in t ? t[k] : k === 'translate' && log ? (x, y) => { if (/at draw \(/.test(new Error().stack.split('\n')[2])) log.push(y); } : () => {}),
+    get: (t, k) => (k in t ? t[k] : k === 'translate' && log ? (x, y) => { if (/at drawScene \(/.test(new Error().stack.split('\n')[2])) log.push(y); } : () => {}),
     set: (t, k, v) => { t[k] = v; return true; },
   });
   return { width: 300, height: 200, getContext: () => ctx };
@@ -185,6 +185,54 @@ test('carPoint is the middle of the car', () => {
   const p = elevator.carPoint();
   assert.equal(p.y, elevator.carMiddle());
   assert.ok(p.x > 100 && p.x < 200, `in the middle of the 300-wide scene (${p.x})`);
+});
+
+test('the close-up: in and out in whole-number steps (2× by default), a cut with reduced motion', () => {
+  const steps = (reduce) => {
+    const { elevator, run } = makeElevator({ reduceMotion: reduce });
+    elevator.resize(300, 200, 4);
+    const seen = [];
+    elevator.setCloseUp(true);
+    for (let i = 0; i < 30; i++) { run(1 / 60); const z = elevator.zoom(); if (seen[seen.length - 1] !== z) seen.push(z); }
+    elevator.setCloseUp(false);
+    for (let i = 0; i < 30; i++) { run(1 / 60); const z = elevator.zoom(); if (seen[seen.length - 1] !== z) seen.push(z); }
+    return seen;
+  };
+  assert.deepEqual(steps(false), [1.25, 1.5, 1.75, 2, 1.75, 1.5, 1.25, 1]);
+  assert.deepEqual(steps(true), [2, 1]);
+});
+
+test('a resize lands straight on the right zoom; the "+N" point follows the close-up, the car\'s middle stays put', () => {
+  const { elevator, run } = makeElevator();
+  elevator.resize(300, 200, 3);
+  const mid = elevator.carOnCanvas();
+  elevator.setCloseUp(true);
+  run(0.5);
+  elevator.resize(240, 160, 2);
+  assert.equal(elevator.zoom(), 2);
+  assert.equal(JSON.stringify(elevator.carOnCanvas()), JSON.stringify({ x: elevator.carPoint().x / 240, y: elevator.carPoint().y / 160 }));
+  assert.ok(mid.x > 0.45 && mid.x < 0.55);
+});
+
+test('reactions: the newest wins, each ends by itself; the headphones go on in 0.4 s', () => {
+  const { elevator, run } = makeElevator();
+  elevator.react('shrug');
+  run(0.2);
+  assert.equal(elevator.reacting(), 'shrug');
+  elevator.react('pump');
+  assert.equal(elevator.reacting(), 'pump');
+  run(0.7);
+  assert.equal(elevator.reacting(), null, 'never stuck');
+  elevator.react('nonsense');
+  assert.equal(elevator.reacting(), null);
+  elevator.setPhones(true);
+  run(0.2);
+  assert.ok(elevator.phones() > 0.3 && elevator.phones() < 0.7, `${elevator.phones()}`);
+  run(0.25);
+  assert.equal(elevator.phones(), 1);
+  elevator.setPhones(false);
+  run(0.45);
+  assert.equal(elevator.phones(), 0);
 });
 
 console.log(`${passed} passed, ${failed} failed`);
