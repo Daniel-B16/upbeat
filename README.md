@@ -108,7 +108,7 @@ Plain HTML, CSS and JavaScript. No frameworks and no build step, so every line y
 | `tests/daily.test.js` | Automatic checks for the daily song picker |
 | `tests/avatar.test.js` | Automatic checks that your rider fits in the car and stands on the floor |
 | `tests/mixer.test.js` | Automatic checks of the loudness nudge limits and the no-Web-Audio fallback (fades on the element's volume) |
-| `tests/elevator.test.js` | Automatic checks that the ride elevator's doors close and open where the car stands, stay shut while held, and still close for a ride up |
+| `tests/elevator.test.js` | Automatic checks that the ride elevator's doors close and open where the car stands, stay shut while held, and still close for a ride up; and that a big answer's camera kick is short, doesn't stack, and is off with reduced motion |
 | `tests/fire.test.js` | Automatic checks that the streak flame climbs the zones and grows |
 | `tests/beat.test.js` | Automatic checks of the beat tracker on made-up songs (`tests/beat-songs.js`: pop, dance, a fast one, boom-bap, trap, a ballad, a quiet intro, a tempo change, no drums, silence): the tempo, how fast it locks on, where the beats land, the delay for Bluetooth, the cost |
 | `tests/vibe.test.js` | Automatic checks of the building moving to the music: the rider and speakers on the beat, notes on the beats, reduced motion, no Web Audio, settling when the song stops |
@@ -120,7 +120,7 @@ Plain HTML, CSS and JavaScript. No frameworks and no build step, so every line y
 1. **Daily ride** or **Unlimited ride** is clicked → `startGame()` in `game.js`. For a daily ride, `Daily.songOrder()` in `daily.js` turns today's date into the same song list everyone gets; then `pickSongs()` asks `itunes.js` for previews.
 2. `startRound()` turns the song into hidden "slots" (the facts to find) with `buildSlots()` from `match.js`, then plays the music.
 3. Each time you press Enter → `onGuess()` → `scoreGuess()` in `match.js` decides what you found and what it's worth (the year's best award, the two paid connections). Titles and albums are checked before years, so "1999" can score a song called 1999 without using up your year guess.
-4. Right answers call `award()`, which banks the floors (you'll see the total next to the song number). While the song plays, the elevator waits with its doors open and its speakers sending out music notes.
+4. Right answers call `award()`, which banks the floors (you'll see the total next to the song number), and `celebrate()`, which makes each one an event (see **A right answer** below). While the song plays, the elevator waits with its doors open and its speakers sending out music notes.
 5. Time runs out, you press Close Doors, or you find everything → `endRound()`: the doors close (`elevator.closeDoors()`, with the door sound), at once for Close Doors and after a short pause (`CONFIG.readPause`) otherwise, so "Time's up!" can be read. Close Doors is then disabled for that song. Once they're shut, `rideUp()`: with floors banked, the elevator `goTo()`s the new floor and the doors open on arrival; with nothing banked, it stays put with the doors shut and the recap follows after `CONFIG.shutPause`. The next song opens the doors (`elevator.openDoors()`) as its music starts. As it passes each floor, `onFloorPass()` checks whether you've reached a new zone and re-themes the page. Then `showSummary()`.
 
 ### Drawing (and keeping it cheap)
@@ -145,8 +145,19 @@ sound effects ──────────────────────
 - **Fades.** Each song fades in from silence over 1.2 s (the timer starts as before) and fades out over 0.8 s with smooth gain ramps.
 - **Evening out loudness.** iTunes previews are mastered at very different levels (about 9 dB apart). The analyser measures each preview's average level in its first 1.5 s and nudges it toward −16 dB, by no more than −6 dB down or +3 dB up, glided in so it can't be heard; it resets for each song. The analyser sits before every gain, so it hears the preview as mastered: `Mixer.musicAnalyser()` is there for anything else that wants to follow the music (say, a building that reacts to the beat).
 - **Limiter.** A gentle DynamicsCompressor on the master catches peaks, so music and effects can't stack up into something harsh.
-- **Effects levels** are set to sit under the music at the default volumes. The frequent ones are the softest: floor blips are triangle waves that get quieter over a long climb (down to half), and the countdown tick is a filtered square wave.
+- **Effects levels** are set to sit under the music at the default volumes (the right-answer chime too: it's a bell, not a fanfare). The frequent ones are the softest: floor blips are triangle waves that get quieter over a long climb (down to half), and the countdown tick is a filtered square wave.
 - **Without Web Audio** (or if a preview can't be routed), the `<audio>` element's own volume is used, with the same fades in small steps. iPhones ignore that volume, which is why the mix normally goes through Web Audio (Apple's preview server allows it with CORS).
+
+### A right answer
+
+Each right answer that earns floors (in `game.js`, under "a right answer is an event"; misses, repeats and "already found" stay quiet, as before):
+
+- **A chime** (`Sfx.chime(size, step, tier, at)` in `sound.js`, through the effects channel): one note for a small answer (2–4 floors), two for a medium one (5–8: the song, the album, a deep cut), a bright little chord for a big one (a connection, 12, or the exact year, 8). Each answer in a song starts one step higher on a pentatonic scale, so a good song plays a rising tune; it starts again at the bottom each song. The bell follows the zone: slightly rusty in the Condemned Lobby, warmer and brassier higher up, a synth bell in the Orbital Deck, a harp in the Spirit Realm. Several close together each get a little quieter.
+- **On the beat.** If the beat is locked and the next one is 0.25 s away or less (`Beat.secondsToNextBeat()`), the chime is scheduled on it (`Beat.nextBeatTime()`) and the visuals wait for it too (plus the output latency, so they land when it's heard). Otherwise everything happens at once. Nothing waits longer than 0.25 s, and the song ending or Close Doors lands any answer still waiting straight away.
+- **A lit floor button** in the elevator's button panel under the song line (`#floorButtons`): round, showing the floor the answer takes you to (your floor plus everything banked so far), in the answer's colour, with a small press. On a phone with the keyboard up it's a compact row inside the building strip. When more than fit, the newest show with a "+N more" chip. On the climb, each goes dark as the car passes its floor, with a soft tink (`Sfx.lightOff()`); the last one gets the arrival ding. The panel clears for the next song.
+- **"+N" flies from the car** (`elevator.carPoint()`, converted to page pixels) to the floor display in the header, which bumps when it lands; when the header is hidden (phone, keyboard up), to the banked counter. Its colour is the answer's, bigger answers get bigger text, and quick answers each pop out a lane lower than the ones still waiting, so they don't overlap (they fly off top first).
+- **The car reacts** (`elevator.cheer(colour, notes)`): its ceiling light flashes in the answer's colour and the speakers puff out a burst of notes (more for bigger answers). An answer of 8 floors or more also kicks the camera down a game pixel or two for 0.15 s (`elevator.kick(px)`); kicks closer than 0.45 s apart don't add up into a shake.
+- **Reduced motion:** no camera kick and no flying: the "+N" fades in and out at the car. The chime and the buttons stay. **Effects volume 0:** silent, everything else as above.
 
 ### Moving to the music
 

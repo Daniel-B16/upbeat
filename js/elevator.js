@@ -253,6 +253,14 @@ function createElevator(canvas, hooks = {}) {
   let shown = 0;       // the floor the car is drawn at (fractional while moving)
   let target = 0;      // the floor it's heading to
   let lastWhole = 0;   // last whole floor we told the game about
+  // A right answer: the car's ceiling light flashes in its colour (cheer()),
+  // and a big one kicks the camera down a pixel or two for a moment (kick()).
+  let flashColor = null;
+  let flashAt = -10;
+  let kickAt = -10;
+  let kickPx = 0;
+  const FLASH = 0.45;  // seconds the ceiling light takes to fade back
+  const KICK = 0.15;   // seconds the camera takes to settle
   let time = 0;        // seconds since start, for flicker and twinkle
   let arriveGlow = 0;
   let topSpeed = 18;   // floors per second; faster when replaying a saved ride
@@ -1064,10 +1072,12 @@ function createElevator(canvas, hooks = {}) {
     rect(x + 3, doorY, 24, doorH, shade(base, 0.45));
     rect(x + 3, doorY + doorH - 2, 24, 2, shade(base, 0.65));       // the floor
     rect(x + 3, doorY + 8, 24, 1, P.trim);                         // handrail
-    rect(x + 6, doorY, 18, 1, '#ffffff');                          // ceiling light
-    ctx.globalAlpha = 0.18;
-    rect(x + 4, doorY + 1, 22, doorH - 3, P.light);
+    const flash = flashColor ? Math.max(0, 1 - (time - flashAt) / FLASH) : 0;   // a right answer
+    rect(x + 6, doorY, 18, 1, flash > 0 ? mix('#ffffff', flashColor, flash) : '#ffffff');   // ceiling light
+    ctx.globalAlpha = 0.18 + 0.32 * flash;
+    rect(x + 4, doorY + 1, 22, doorH - 3, flash > 0 ? mix(P.light, flashColor, flash) : P.light);
     ctx.globalAlpha = 1;
+    if (flash > 0.5) rect(x + 9, doorY + 1, 12, 1, flashColor);   // the light's glow on the ceiling
     if (vibe.real) {
       // The cones pump on the real beat, harder (bigger, brighter) on louder
       // passages. Reduced motion: brighter only, never bigger.
@@ -1279,25 +1289,33 @@ function createElevator(canvas, hooks = {}) {
     nextNote = time + 0.2 + Math.random() * 0.18;
     addNote();
   }
-  function addNote() {
+  function addNote(color = null, burst = false) {
     const tier = tierForFloor(Math.floor(shown + 1e-6));
     const P = PALETTES[tier];
     const left = notes.length % 2 === 0;
+    const speed = burst ? 1.6 : 1;
     const y = BASE_Y - CAR_H + 12;
     notes.push({
       x: left ? CAR_X + 3 : CAR_X + CAR_W - 7,
       y,
-      vx: (left ? -1 : 1) * (6 + Math.random() * 10),
-      vy: -(9 + Math.random() * 8),
+      vx: (left ? -1 : 1) * (6 + Math.random() * 10) * speed,
+      vy: -(9 + Math.random() * 8) * speed,
       age: 0,
       phase: Math.random() * 6,
       glyph: [0, 0, 1, 1, 2][Math.floor(Math.random() * 5)],
-      color: [P.digit, '#ffffff', P.light][Math.floor(Math.random() * 3)],
+      color: color && Math.random() < 0.7 ? color : [P.digit, '#ffffff', P.light][Math.floor(Math.random() * 3)],
     });
   }
 
   function draw() {
     rect(0, 0, W, H, '#000000');
+    const k = time - kickAt;
+    const kickY = k >= 0 && k < KICK ? Math.round(kickPx * (1 - k / KICK)) : 0;   // a big answer's kick
+    if (kickY) { ctx.save(); ctx.translate(0, kickY); }
+    drawBuilding();
+    if (kickY) ctx.restore();
+  }
+  function drawBuilding() {
     const moving = shown < target;
     const carTier = tierForFloor(Math.floor(shown + 1e-6));
     const jitter = moving && carTier === 0 ? Math.round(Math.sin(time * 70)) : 0; // the old car rattles
@@ -1341,6 +1359,7 @@ function createElevator(canvas, hooks = {}) {
     },
     reset() {
       shown = 0; target = 0; lastWhole = 0; doors = 1; settled = []; notes = [];
+      flashColor = null; kickAt = -10;
       held = false; shutWaiting = []; doorMotion = 0;
     },
     // Call fn once the car has stopped and its doors are open again.
@@ -1355,6 +1374,24 @@ function createElevator(canvas, hooks = {}) {
     // How far down the canvas the middle of the car is (in game pixels): the
     // phone's short building strip is centred on it.
     carMiddle() { return BASE_Y - CAR_H / 2; },
+    // The middle of the car, in canvas pixels (for things that pop out of it)
+    carPoint() { return { x: CAR_X + CAR_W / 2, y: BASE_Y - CAR_H / 2 }; },
+    // A right answer: the ceiling light flashes in `color` and the speakers puff
+    // out a burst of notes (more for a bigger answer: notes = 2, 3 or 5).
+    cheer(color, count = 2) {
+      flashColor = color;
+      flashAt = time;
+      if (doors >= 1) for (let i = 0; i < count; i++) addNote(color, true);
+      loop.wake();
+    },
+    // A big answer: the camera kicks down `px` game pixels and settles in
+    // 0.15 s. Kicks close together don't add up to a shake; none with reduced motion.
+    kick(px = 1) {
+      if (reduceMotion || time - kickAt < 0.45) return;
+      kickAt = time;
+      kickPx = px;
+      loop.wake();
+    },
     setMusic(on) { music = on; },
     // The last five seconds of a song: the lights turn red-amber and pulse on each beat.
     setHurry(on) { hurrying = Boolean(on); },

@@ -19,8 +19,13 @@ function test(name, fn) {
 }
 
 // A canvas whose 2D context accepts every call and draws nothing.
-function fakeCanvas() {
-  const ctx = new Proxy({}, { get: (t, k) => (k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } });
+// `log` (optional) collects the camera's moves: translate() calls made by draw()
+// itself (the whole scene), not by the parts it draws.
+function fakeCanvas(log = null) {
+  const ctx = new Proxy({}, {
+    get: (t, k) => (k in t ? t[k] : k === 'translate' && log ? (x, y) => { if (/at draw \(/.test(new Error().stack.split('\n')[2])) log.push(y); } : () => {}),
+    set: (t, k, v) => { t[k] = v; return true; },
+  });
   return { width: 300, height: 200, getContext: () => ctx };
 }
 
@@ -40,7 +45,8 @@ function makeElevator({ reduceMotion = false } = {}) {
   }
   const sounds = [];
   const events = [];
-  const elevator = vm.runInContext('createElevator', sandbox)(fakeCanvas(), {
+  const moves = [];
+  const elevator = vm.runInContext('createElevator', sandbox)(fakeCanvas(moves), {
     onDoors: (opening) => sounds.push(opening ? 'open' : 'close'),
     onArrive: (floor) => events.push(`arrive ${floor}`),
   });
@@ -49,7 +55,7 @@ function makeElevator({ reduceMotion = false } = {}) {
   const run = (seconds) => {
     for (let i = 0; i < Math.round(seconds * 60); i++) { now += 1000 / 60; frame(now); }
   };
-  return { elevator, sounds, events, run };
+  return { elevator, sounds, events, run, moves };
 }
 
 test('closeDoors shuts the doors where the car stands, with one door sound, and they stay shut', () => {
@@ -141,6 +147,44 @@ test('with reduced motion the doors still close and open, just quickly', () => {
   run(0.15);
   assert.equal(elevator.doorsShut(), false);
   assert.deepEqual(sounds, ['close', 'open']);
+});
+
+test('a big answer kicks the camera down for 0.15 s; kicks close together don\'t stack into a shake', () => {
+  const { elevator, run, moves } = makeElevator();
+  run(0.5);
+  moves.length = 0;
+  elevator.kick(2);
+  run(0.3);
+  assert.ok(moves.length > 0 && moves.length <= 10, `the kick lasts a few frames (${moves.length})`);
+  assert.equal(Math.max(...moves), 2, 'two game pixels at most');
+  assert.ok(moves.every((y) => y > 0), 'it only moves down');
+  // three quick kicks: the first one only
+  moves.length = 0;
+  run(0.5);
+  elevator.kick(2); run(0.1); elevator.kick(2); run(0.1); elevator.kick(2);
+  run(0.5);
+  assert.ok(moves.length <= 10, `no long shake (${moves.length} frames moved)`);
+  // a while later, it can kick again
+  moves.length = 0;
+  elevator.kick(1);
+  run(0.3);
+  assert.ok(moves.length > 0 && Math.max(...moves) === 1, 'a later kick still lands');
+});
+
+test('no camera kick with reduced motion; the ceiling flash and notes still come', () => {
+  const { elevator, run, moves } = makeElevator({ reduceMotion: true });
+  run(0.5);
+  elevator.cheer('#ffd85a', 5);
+  elevator.kick(2);
+  run(0.3);
+  assert.equal(moves.length, 0);
+});
+
+test('carPoint is the middle of the car', () => {
+  const { elevator } = makeElevator();
+  const p = elevator.carPoint();
+  assert.equal(p.y, elevator.carMiddle());
+  assert.ok(p.x > 100 && p.x < 200, `in the middle of the 300-wide scene (${p.x})`);
 });
 
 console.log(`${passed} passed, ${failed} failed`);
