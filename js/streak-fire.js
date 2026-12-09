@@ -76,16 +76,16 @@ const StreakFire = (() => {
     }
 
     const old = running.get(canvas);
-    if (old) cancelAnimationFrame(old.id);
-    if (still || typeof requestAnimationFrame !== 'function') { frame(0); return level; }
-    const anim = { id: 0 };
-    const tick = (ms) => {
-      if (!canvas.isConnected) return;                              // gone from the page: stop
-      if (canvas.offsetParent !== null) frame(ms / 1000);           // only draw while it can be seen
-      anim.id = requestAnimationFrame(tick);
-    };
-    anim.id = requestAnimationFrame(tick);
-    running.set(canvas, anim);
+    if (old) old.stop();
+    if (still || typeof requestAnimationFrame !== 'function' || typeof createFrameLoop !== 'function') { frame(0); return level; }
+    const loop = createFrameLoop((ms) => {
+      if (!canvas.isConnected) { loop.stop(); return 0; }           // gone from the page: stop
+      if (canvas.offsetParent === null) return 250;                 // out of sight: look again in a moment
+      frame(ms / 1000);
+      return 0;
+    });
+    loop.start();
+    running.set(canvas, loop);
     return level;
   }
 

@@ -137,6 +137,58 @@ const NOTE_GLYPHS = [
   ['..cccc', '..c..c', '..c..c', '..c..c', 'ccc.cc', 'ccc.cc'],
 ];
 
+// ---------- an animation loop that sleeps between drawings ----------
+// tick(now) draws one frame (or decides not to) and returns how many
+// milliseconds it wants to wait before the next call: 0 = the next display
+// frame. Longer waits sleep on a timer, then wake on a display frame, so the
+// page isn't woken 60 or 120 times a second for nothing. stop()/start() pause
+// and resume it; while the tab is in the background it doesn't run at all, and
+// onResume() (if given) is called when it starts again. wake() cuts a sleep
+// short (something changed). lobby.js, compare.js and streak-fire.js use it too.
+function createFrameLoop(tick, { onResume } = {}) {
+  const hasTimer = typeof setTimeout === 'function';
+  const hasDocument = typeof document !== 'undefined' && document && typeof document.addEventListener === 'function';
+  const tabHidden = () => hasDocument && document.hidden === true;
+  let running = false;
+  let rafId = 0;
+  let timer = null;
+  function onFrame(now) {
+    rafId = 0;
+    if (!running || tabHidden()) return;
+    later(tick(now));
+  }
+  function later(wait) {
+    if (!running || tabHidden() || rafId || timer !== null) return;
+    // Wake ~10 ms early on the timer, then wait for the next display frame.
+    if (hasTimer && wait > 14) timer = setTimeout(() => { timer = null; later(0); }, wait - 10);
+    else rafId = requestAnimationFrame(onFrame);
+  }
+  function cancel() {
+    if (timer !== null) { clearTimeout(timer); timer = null; }
+    if (rafId && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
+    rafId = 0;
+  }
+  if (hasDocument) {
+    document.addEventListener('visibilitychange', () => {
+      if (!running) return;
+      if (tabHidden()) { cancel(); return; }
+      if (onResume) onResume();
+      later(0);
+    });
+  }
+  return {
+    start() {
+      if (running) return;
+      running = true;
+      if (onResume) onResume();
+      later(0);
+    },
+    stop() { running = false; cancel(); },
+    wake() { if (!running || rafId) return; cancel(); later(0); },
+    isRunning: () => running,
+  };
+}
+
 // A colour, darkened: shade('#c99a36', 0.5) is half as bright.
 function shade(hex, amount) {
   const n = parseInt(hex.slice(1), 16);
@@ -145,13 +197,15 @@ function shade(hex, amount) {
 }
 
 function createElevator(canvas, hooks = {}) {
-  const ctx = canvas.getContext('2d');
+  const screen = canvas.getContext('2d');
+  let ctx = screen;   // where rect() draws: the canvas, or a floor's still layer being recorded
   const FLOOR_H = 32;                  // height of one floor
   const SHAFT_W = 40;
   const CAR_W = 30;
   const CAR_H = 25;
   const SLOT_W = 40;                   // each piece of furniture gets this much room
 
+  const floorCache = new Map();   // floor number -> its still layers and live parts (see drawFloor)
   // These depend on the canvas size, so layout() sets them (and resize() changes them).
   let W;        // canvas width in game pixels
   let H;        // canvas height in game pixels
@@ -168,6 +222,7 @@ function createElevator(canvas, hooks = {}) {
     ROOM_R = SHAFT_X + SHAFT_W;
     CAR_X = SHAFT_X + (SHAFT_W - CAR_W) / 2;
     ROOMS = [[0, SHAFT_X], [ROOM_R, W]];
+    floorCache.clear(); // the floors are laid out again
   }
   layout(canvas.width, canvas.height);
 
@@ -197,7 +252,24 @@ function createElevator(canvas, hooks = {}) {
     ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
   }
 
+  // On the canvas, a solid sprite is copied from a small picture of it made the
+  // first time it's needed (one copy instead of a rectangle per pixel). While a
+  // floor is being recorded, or when it's drawn see-through, it's drawn pixel by
+  // pixel as before (a see-through copy would blend a shade differently).
+  const spritePictures = {};
   function sprite(name, x, y) {
+    if (ctx === screen && canCache && ctx.globalAlpha === 1) { // (see-through: per pixel, which blends a shade differently)
+      let picture = spritePictures[name];
+      if (!picture) {
+        const { rows, colors } = SPRITES[name];
+        picture = makeCanvas(Math.max(...rows.map((r) => r.length)), rows.length);
+        const pctx = picture.getContext('2d');
+        rows.forEach((row, r) => [...row].forEach((ch, c) => { if (ch !== '.') { pctx.fillStyle = colors[ch]; pctx.fillRect(c, r, 1, 1); } }));
+        spritePictures[name] = picture;
+      }
+      ctx.drawImage(picture, Math.round(x), Math.round(y));
+      return;
+    }
     const { rows, colors } = SPRITES[name];
     for (let r = 0; r < rows.length; r++) {
       for (let c = 0; c < rows[r].length; c++) {
@@ -236,6 +308,20 @@ function createElevator(canvas, hooks = {}) {
   }
   const textWidth = (str) => str.length * 4 - 1;
 
+  // A strip h pixels tall whose height changes along x: yAt(x) for x0 <= x < x1.
+  function ribbon(x0, x1, yAt, h, color) {
+    let from = x0;
+    let y = yAt(x0);
+    for (let x = x0 + 1; x <= x1; x++) {
+      const next = x < x1 ? yAt(x) : null;
+      if (next !== y) {
+        rect(from, y, x - from, h, color);
+        from = x;
+        y = next;
+      }
+    }
+  }
+
   // ---------- wall patterns: the "wallpaper" of each zone ----------
   function wallPattern(tier, P, top, floorY, rnd) {
     for (const [x0, x1] of ROOMS) {
@@ -270,9 +356,12 @@ function createElevator(canvas, hooks = {}) {
           const bh = 2 + Math.floor(rnd() * 5);
           rect(bx + rnd() * 4, wy + wh - bh, 5, bh, '#8fb0c8');
         }
-        const cloudX = x0 + 2 + ((time * 3 + rnd() * 60) % (w - 10)); // drifting cloud
-        rect(cloudX, wy + 4, 7, 2, '#ffffff');
-        rect(cloudX + 2, wy + 3, 3, 1, '#ffffff');
+        const seed = rnd();
+        live(() => { // drifting cloud
+          const cloudX = x0 + 2 + ((time * 3 + seed * 60) % (w - 10));
+          rect(cloudX, wy + 4, 7, 2, '#ffffff');
+          rect(cloudX + 2, wy + 3, 3, 1, '#ffffff');
+        }, [x0 + 2, wy + 3, w - 3, 3]);
         for (let x = x0 + 2; x < x1 - 2; x += 12) rect(x, wy, 1, wh, P.trim);
         rect(x0 + 2, wy + wh, w - 4, 1, P.trim);
       } else if (tier === 4) {
@@ -285,21 +374,26 @@ function createElevator(canvas, hooks = {}) {
         for (let i = 0; i < 10; i++) { // twinkling stars
           const sx = x0 + rnd() * w;
           const sy = top + 2 + rnd() * (FLOOR_H - 7);
-          const on = Math.sin(time * 3 + i * 1.7 + sx) > -0.3;
-          rect(sx, sy, 1, 1, on ? (i % 3 ? '#ffffff' : '#00f0ff') : '#333355');
+          live(() => {
+            const on = Math.sin(time * 3 + i * 1.7 + sx) > -0.3;
+            rect(sx, sy, 1, 1, on ? (i % 3 ? '#ffffff' : '#00f0ff') : '#333355');
+          }, [Math.round(sx), Math.round(sy), 1, 1]);
         }
         rect(x0, top, w, 1, P.trim);
       } else { // Spirit Realm: drifting aurora ribbons and sparkles
-        ctx.globalAlpha = 0.55;
-        for (let x = x0; x < x1; x++) {
-          rect(x, top + 6 + Math.round(3 * Math.sin(x * 0.18 + time * 0.9)), 1, 2, '#3fcf9f');
-          rect(x, top + 13 + Math.round(3 * Math.sin(x * 0.13 - time * 0.7 + 2)), 1, 1, '#e07ac8');
-        }
-        ctx.globalAlpha = 1;
+        live(() => {
+          // Two ribbons, one pixel column at a time; neighbouring columns at the
+          // same height are filled together (columns never overlap, so it looks
+          // the same, and each pink pixel is still drawn after the green under it).
+          ctx.globalAlpha = 0.55;
+          ribbon(x0, x1, (x) => top + 6 + Math.round(3 * Math.sin(x * 0.18 + time * 0.9)), 2, '#3fcf9f');
+          ribbon(x0, x1, (x) => top + 13 + Math.round(3 * Math.sin(x * 0.13 - time * 0.7 + 2)), 1, '#e07ac8');
+          ctx.globalAlpha = 1;
+        }, [x0, top + 3, w, 14]);
         for (let i = 0; i < 6; i++) {
-          const on = Math.sin(time * 2.5 + i * 2.1) > 0.2;
-          if (on) rect(x0 + rnd() * w, top + 2 + rnd() * (FLOOR_H - 8), 1, 1, '#ffffff');
-          else rnd(), rnd();
+          const sx = x0 + rnd() * w;
+          const sy = top + 2 + rnd() * (FLOOR_H - 8);
+          live(() => { if (Math.sin(time * 2.5 + i * 2.1) > 0.2) rect(sx, sy, 1, 1, '#ffffff'); }, [Math.round(sx), Math.round(sy), 1, 1]);
         }
       }
     }
@@ -314,9 +408,11 @@ function createElevator(canvas, hooks = {}) {
     }
     for (const [x0, x1, cx] of spots) {
       if (tier === 0) {
-        const flicker = seededRandom(n * 31 + Math.floor(time * 8))() < 0.15;
         rect(cx, top, 1, 4, '#222222');
-        rect(cx - 1, top + 4, 3, 2, flicker ? '#5a5030' : P.light);
+        live(() => {
+          const flicker = seededRandom(n * 31 + Math.floor(time * 8))() < 0.15;
+          rect(cx - 1, top + 4, 3, 2, flicker ? '#5a5030' : P.light);
+        }, [cx - 1, top + 4, 3, 2]);
       } else if (tier === 1) {
         rect(cx - 8, top + 1, 16, 1, '#8a8a80');
         rect(cx - 7, top + 2, 14, 1, P.light);
@@ -328,24 +424,27 @@ function createElevator(canvas, hooks = {}) {
       } else if (tier === 3) {
         rect(cx - 10, top + 1, 20, 1, P.light);
       } else if (tier === 4) {
-        const sparkle = Math.sin(time * 5 + n) > 0.4 ? '#ffffff' : P.light;
         rect(cx, top + 1, 1, 3, P.trim);
         rect(cx - 5, top + 4, 11, 1, P.trim);
         for (const dx of [-5, -2, 2, 5]) rect(cx + dx, top + 2, 1, 2, P.light);
-        rect(cx - 3, top + 5, 1, 1, sparkle);
-        rect(cx + 3, top + 5, 1, 1, sparkle);
+        live(() => {
+          const sparkle = Math.sin(time * 5 + n) > 0.4 ? '#ffffff' : P.light;
+          rect(cx - 3, top + 5, 1, 1, sparkle);
+          rect(cx + 3, top + 5, 1, 1, sparkle);
+        }, [cx - 3, top + 5, 7, 1]);
         rect(cx, top + 6, 1, 1, '#ffffff');
       } else if (tier === 5) {
-        const pulse = Math.sin(time * 4 + n) > 0 ? P.trim : '#ff3ad0';
-        rect(x0 + 2, top + 2, x1 - x0 - 4, 1, pulse);
+        live(() => rect(x0 + 2, top + 2, x1 - x0 - 4, 1, Math.sin(time * 4 + n) > 0 ? P.trim : '#ff3ad0'), [x0 + 2, top + 2, x1 - x0 - 4, 1]);
       } else { // floating will-o'-the-wisps
-        for (const [dx, phase] of [[-10, 0], [9, 2]]) {
-          const wy = top + 4 + Math.round(2 * Math.sin(time * 1.6 + phase + n));
-          ctx.globalAlpha = 0.35;
-          rect(cx + dx - 1, wy - 1, 4, 4, P.light);
-          ctx.globalAlpha = 1;
-          rect(cx + dx, wy, 2, 2, '#ffffff');
-        }
+        live(() => {
+          for (const [dx, phase] of [[-10, 0], [9, 2]]) {
+            const wy = top + 4 + Math.round(2 * Math.sin(time * 1.6 + phase + n));
+            ctx.globalAlpha = 0.35;
+            rect(cx + dx - 1, wy - 1, 4, 4, P.light);
+            ctx.globalAlpha = 1;
+            rect(cx + dx, wy, 2, 2, '#ffffff');
+          }
+        }, [cx - 11, top + 1, 23, 9]);
       }
     }
   }
@@ -429,7 +528,7 @@ function createElevator(canvas, hooks = {}) {
         rect(x + 3, fy - 7, 1, 7, '#9aa4b0');
         rect(x + 24, fy - 7, 1, 7, '#9aa4b0');
         rect(x + 8, fy - 18, 11, 8, '#1a1f26');
-        rect(x + 9, fy - 17, 9, 6, Math.sin(time * 2) > 0 ? '#5fd0ff' : '#4fc0ef');
+        live(() => rect(x + 9, fy - 17, 9, 6, Math.sin(time * 2) > 0 ? '#5fd0ff' : '#4fc0ef'), [x + 9, fy - 17, 9, 6]); // the screen glows
         rect(x + 13, fy - 10, 2, 1, '#1a1f26');
       },
       function plant(x, fy) { spriteOnFloor('whitePlant', x + 10, fy); },
@@ -489,28 +588,33 @@ function createElevator(canvas, hooks = {}) {
       function robot(x, fy) { spriteOnFloor('robot', x + 12, fy); },
       function hologram(x, fy) {
         rect(x + 8, fy - 2, 12, 2, '#333366');
-        ctx.globalAlpha = 0.25 + 0.15 * Math.sin(time * 8);
-        for (let i = 0; i < 12; i++) rect(x + 14 - Math.floor(i / 2), fy - 3 - i, 1 + Math.floor(i / 2) * 2, 1, '#00f0ff');
-        ctx.globalAlpha = 1;
-        sprite('note', x + 11, fy - 13 + Math.round(Math.sin(time * 2)));
+        live(() => {
+          ctx.globalAlpha = 0.25 + 0.15 * Math.sin(time * 8);
+          for (let i = 0; i < 12; i++) rect(x + 14 - Math.floor(i / 2), fy - 3 - i, 1 + Math.floor(i / 2) * 2, 1, '#00f0ff');
+          ctx.globalAlpha = 1;
+          sprite('note', x + 11, fy - 13 + Math.round(Math.sin(time * 2)));
+        }, [x + 9, fy - 14, 11, 12]);
       },
     ],
     [ // 6 Spirit Realm
       function ghost(x, fy, P, rnd, n) {
-        ctx.globalAlpha = 0.85;
-        sprite('ghost', x + 12, fy - 13 + Math.round(2 * Math.sin(time * 2 + n)));
-        ctx.globalAlpha = 1;
+        live(() => {
+          ctx.globalAlpha = 0.85;
+          sprite('ghost', x + 12, fy - 13 + Math.round(2 * Math.sin(time * 2 + n)));
+          ctx.globalAlpha = 1;
+        }, [x + 12, fy - 15, SPRITES.ghost.rows[0].length, SPRITES.ghost.rows.length + 4]);
         rect(x + 12, fy - 1, 7, 1, '#1c1033'); // its shadow
       },
       function crystals(x, fy) {
         spriteOnFloor('crystal', x + 6, fy);
         spriteOnFloor('crystal', x + 15, fy);
-        const glint = Math.sin(time * 3) > 0.6;
-        if (glint) rect(x + 18, fy - 6, 1, 1, '#ffffff');
+        live(() => { if (Math.sin(time * 3) > 0.6) rect(x + 18, fy - 6, 1, 1, '#ffffff'); }, [x + 18, fy - 6, 1, 1]); // a glint
       },
       function lanterns(x, fy, P, rnd, n) {
-        sprite('lantern', x + 6, fy - 22 + Math.round(Math.sin(time * 1.5 + n)));
-        sprite('lantern', x + 18, fy - 15 + Math.round(Math.sin(time * 1.5 + n + 2)));
+        live(() => {
+          sprite('lantern', x + 6, fy - 22 + Math.round(Math.sin(time * 1.5 + n)));
+          sprite('lantern', x + 18, fy - 15 + Math.round(Math.sin(time * 1.5 + n + 2)));
+        }, [x + 6, fy - 23, 17, 16]);
       },
     ],
   ];
@@ -526,10 +630,14 @@ function createElevator(canvas, hooks = {}) {
   }
 
   // ---------- one floor of the building ----------
-  function drawFloor(n, bottom) {
+  // paintFloor() paints a whole floor. Its still parts (walls, wallpaper,
+  // furniture, the slab, the shaft and the number plate) are drawn with rect()
+  // as they are; anything that moves or changes with time is wrapped in
+  // live(() => ...), and any random numbers it needs are drawn before that,
+  // outside it, so every floor keeps the same furniture. See drawFloor() below.
+  function paintFloor(n, bottom) {
     const top = bottom - FLOOR_H;
     const floorY = bottom - 3;
-    if (bottom < 0 || top > H) return;
 
     if (n < 0) { // underground: dirt and the bottom of the shaft
       const rnd = seededRandom(1000 + n);
@@ -594,6 +702,149 @@ function createElevator(canvas, hooks = {}) {
     const plateW = textWidth(label) + 4;
     rect(SHAFT_X - plateW - 2, top + 3, plateW, 9, '#000000');
     text(label, SHAFT_X - plateW, top + 5, P.digit);
+  }
+
+  // ---------- the still parts of each floor, drawn once ----------
+  // The first time a floor comes into view, paintFloor() is run once with
+  // rect() writing into a list instead of the canvas. The still parts become a
+  // small offscreen picture (a "layer"); the moving parts are kept as functions.
+  // Each frame copies the layers in and runs the moving parts, which reproduces
+  // the original exactly: a moving part is drawn after the still picture when
+  // nothing still that comes after it in paintFloor() overlaps its box, and
+  // between two layers (in its original place) when something does.
+  // Only floors near the camera are kept; resize() empties the cache.
+  // To add something animated to a floor (say a light that reacts to the beat),
+  // draw it with live(() => ..., [x, y, w, h]), the box being everywhere it can
+  // ever draw: it then costs only its own drawing each frame. The pixel tests
+  // check every box (checkLiveBoxes).
+  const CACHE_FLOORS = 16;        // (floorCache is declared at the top)
+  const makeCanvas = (w, h) => {
+    if (typeof document !== 'undefined' && document.createElement) {
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      return c;
+    }
+    if (typeof OffscreenCanvas === 'function') return new OffscreenCanvas(w, h);
+    return null;
+  };
+  const canCache = Boolean(makeCanvas(1, 1));
+  let recording = null;           // the floor being recorded: still rectangles and moving parts, in order
+
+  // A stand-in for the canvas while recording: it writes the rectangles down.
+  const recorder = {
+    fillStyle: '#000000',
+    globalAlpha: 1,
+    fillRect(x, y, w, h) {
+      if (this.globalAlpha !== 1) throw new Error('see-through drawing belongs in live()');
+      recording.push({ x: Math.min(x, x + w), y: Math.min(y, y + h), w: Math.abs(w), h: Math.abs(h), color: this.fillStyle });
+    },
+  };
+
+  function live(fn, box) {
+    if (!recording) { fn(); return; }  // drawing straight to the canvas: just draw it
+    const [x, y, w, h] = box;
+    recording.push({ fn, box: { x: Math.floor(x), y: Math.floor(y), w: Math.ceil(x + w) - Math.floor(x), h: Math.ceil(y + h) - Math.floor(y) } });
+  }
+
+  const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+  // Record a floor drawn with its top at y = 0: a list of layers and moving parts.
+  function recordFloor(n) {
+    const items = [];
+    recording = items;
+    ctx = recorder;
+    recorder.globalAlpha = 1;
+    try {
+      paintFloor(n, FLOOR_H);
+    } finally {
+      ctx = screen;
+      recording = null;
+    }
+    // Which moving parts can go on top of everything? Work back from the end:
+    // a part can move up if nothing still after it, and no part after it that
+    // has to stay where it is, touches its box.
+    const stays = new Set();
+    for (let i = items.length - 1; i >= 0; i--) {
+      if (!items[i].fn) continue;
+      for (let j = i + 1; j < items.length; j++) {
+        const other = items[j];
+        if ((!other.fn || stays.has(other)) && overlaps(items[i].box, other.fn ? other.box : other)) { stays.add(items[i]); break; }
+      }
+    }
+    const layers = [];
+    let still = [];
+    const finish = () => { if (still.length) { const layer = makeLayer(still); if (layer) layers.push(layer); still = []; } };
+    for (const item of items) {
+      if (!item.fn) still.push(item);
+      else if (stays.has(item)) { finish(); layers.push(item.fn); }
+    }
+    finish();
+    for (const item of items) if (item.fn && !stays.has(item)) layers.push(item.fn);
+    layers.parts = items.filter((item) => item.fn); // (for checkLiveBoxes)
+    return layers;
+  }
+
+  // Paint still rectangles into one small offscreen picture.
+  function makeLayer(rects) {
+    let x0 = Infinity; let y0 = Infinity; let x1 = -Infinity; let y1 = -Infinity;
+    for (const r of rects) {
+      x0 = Math.min(x0, r.x); x1 = Math.max(x1, r.x + r.w);
+      y0 = Math.min(y0, r.y); y1 = Math.max(y1, r.y + r.h);
+    }
+    x0 = Math.max(x0, 0); x1 = Math.min(x1, W);   // the canvas would cut off the rest anyway
+    if (x1 <= x0 || y1 <= y0) return null;
+    const picture = makeCanvas(x1 - x0, y1 - y0);
+    const pctx = picture.getContext('2d');
+    for (const r of rects) {
+      pctx.fillStyle = r.color;
+      pctx.fillRect(r.x - x0, r.y - y0, r.w, r.h);
+    }
+    return { picture, x: x0, y: y0 };
+  }
+
+  // For the tests: run every moving part of the floors in the cache at these
+  // times and list any that drew outside its box.
+  function checkLiveBoxes(times) {
+    const problems = [];
+    const saved = time;
+    for (const [n, layers] of floorCache) {
+      for (const part of layers.parts) {
+        const probe = {
+          fillStyle: '', globalAlpha: 1,
+          fillRect(x, y, w, h) {
+            const r = { x: Math.min(x, x + w), y: Math.min(y, y + h), w: Math.abs(w), h: Math.abs(h) };
+            const b = part.box;
+            if (r.w && r.h && (r.x < b.x || r.y < b.y || r.x + r.w > b.x + b.w || r.y + r.h > b.y + b.h)) problems.push({ floor: n, box: b, drew: r, time });
+          },
+        };
+        ctx = probe;
+        try { for (const t of times) { time = t; part.fn(); } } finally { ctx = screen; }
+      }
+    }
+    time = saved;
+    return problems;
+  }
+
+  function drawFloor(n, bottom) {
+    const top = bottom - FLOOR_H;
+    if (bottom < 0 || top > H) return;
+    if (!canCache) { paintFloor(n, bottom); return; }
+    let layers = floorCache.get(n);
+    if (layers) floorCache.delete(n);   // (re-added below: the Map keeps the most recent last)
+    else layers = recordFloor(n);
+    floorCache.set(n, layers);
+    if (floorCache.size > CACHE_FLOORS) floorCache.delete(floorCache.keys().next().value);
+    for (const layer of layers) {
+      if (typeof layer === 'function') {
+        ctx.save();
+        ctx.translate(0, top);
+        layer();
+        ctx.restore();
+      } else {
+        ctx.drawImage(layer.picture, layer.x, top + layer.y);
+      }
+    }
   }
 
   // ---------- the elevator car (it gets fancier too) ----------
@@ -834,19 +1085,33 @@ function createElevator(canvas, hooks = {}) {
     drawNotes();
   }
 
+  // ---------- the loop ----------
+  // About 30 frames a second while everything stands still (lights flicker,
+  // notes float, the rider dances: all by the clock, so they move at the same
+  // speed); every display frame while the car moves or its doors slide, so the
+  // climb stays smooth. It doesn't run at all while the building is out of sight
+  // (pause()) or the tab is in the background, and picks up where it was.
+  const STILL_FPS = 30;
+  let lastDraw = -Infinity;
+  const motion = () => shown < target || doorMotion !== 0 || (!held && doors < 1) || (held && doors > 0);
   function frame(now) {
+    if (!motion() && now - lastDraw < 1000 / STILL_FPS - 2) return 1000 / STILL_FPS - (now - lastDraw);
     const dt = Math.min(0.05, (now - lastFrame) / 1000);
     lastFrame = now;
+    lastDraw = now;
     update(dt);
     draw();
-    requestAnimationFrame(frame);
+    return motion() ? 0 : 1000 / STILL_FPS;
   }
-  requestAnimationFrame(frame);
+  const loop = createFrameLoop(frame, { onResume() { lastFrame = performance.now(); } });
+  let pausedByGame = false;
+  loop.start();
 
   return {
     goTo(floor, fast = false) {
       target = Math.max(target, floor);
       topSpeed = fast ? 90 : 18;
+      loop.wake();
     },
     reset() {
       shown = 0; target = 0; lastWhole = 0; doors = 1; settled = []; notes = [];
@@ -856,22 +1121,36 @@ function createElevator(canvas, hooks = {}) {
     onceSettled(fn) { settled.push(fn); },
     // Close the doors where the car stands (with the door sound) and hold them
     // shut; fn runs once they're fully shut (straight away, next frame, if they already are).
-    closeDoors(fn) { held = true; if (fn) shutWaiting.push(fn); },
+    closeDoors(fn) { held = true; if (fn) shutWaiting.push(fn); loop.wake(); },
     // Stop holding them shut: a standing car opens up (with the door sound).
     // fn runs once they're open and the car has stopped.
-    openDoors(fn) { held = false; if (fn) settled.push(fn); },
+    openDoors(fn) { held = false; if (fn) settled.push(fn); loop.wake(); },
     doorsShut() { return doors <= 0; },
     // How far down the canvas the middle of the car is (in game pixels): the
     // phone's short building strip is centred on it.
     carMiddle() { return BASE_Y - CAR_H / 2; },
     setMusic(on) { music = on; },
     setRider(kind) { rider = kind; },
-    // Change the canvas size (in game pixels); the building re-lays itself out.
+    // Change the canvas size (in game pixels); the building re-lays itself out
+    // (and is drawn again straight away: resizing clears the canvas).
     resize(width, height) {
       canvas.width = width;
       canvas.height = height;
       layout(width, height);
+      draw();
     },
+    // Stop drawing while the building can't be seen (the lobby, the VS screen),
+    // and start again where it left off. Nothing moves while it's paused.
+    pause() { pausedByGame = true; loop.stop(); },
+    resume() {
+      if (!pausedByGame) return;
+      pausedByGame = false;
+      loop.start();
+    },
+    isPaused: () => pausedByGame,
+    // Forget the floors' still pictures (call it if a zone's look changes).
+    redrawScenery() { floorCache.clear(); },
+    checkLiveBoxes,
     // Is the car moving, or are its doors on the way open or shut?
     isMoving() { return shown < target || doorMotion !== 0 || (!held && doors < 1); },
   };

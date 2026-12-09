@@ -120,7 +120,8 @@ function chooseLobbyFit(room, width) {
 }
 
 function createLobby(canvas, { onSound } = {}) {
-  const ctx = canvas.getContext('2d');
+  const screen = canvas.getContext('2d');
+  let ctx = screen;   // where rect() draws: the canvas, or one of the kept pictures below
   let W = 0;
   let H = 0;
   let tier = 0;
@@ -207,6 +208,60 @@ function createLobby(canvas, { onSound } = {}) {
       rect(cx - half, cy + dy, half * 2 + 1, 1, color);
     }
   }
+  // ---------- still pictures ----------
+  // The wall and the floor don't move in most zones, so each is painted once into
+  // a picture the size of the canvas and copied in after that (again whenever
+  // the zone, the size or the elevator's place changes). Only solid colours go
+  // in a picture, so the copy matches drawing it afresh pixel for pixel.
+  const makeCanvas = (w, h) => {
+    if (typeof document === 'undefined' || !document.createElement) return null;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    return c;
+  };
+  // Each picture covers only its own rows, y0 to y1 (the wall is above the
+  // floor line, the floor below it), so it copies no empty space.
+  const stills = {};   // 'wall' or 'floor' -> { key, picture, y0 }
+  function still(kind, key, y0, y1, paint) {
+    let kept = stills[kind];
+    if (!kept || kept.key !== key) {
+      const picture = y1 > y0 ? makeCanvas(W, y1 - y0) : null;
+      if (!picture) { paint(); return; }
+      ctx = picture.getContext('2d');
+      ctx.translate(0, -y0);
+      try { paint(); } finally { ctx = screen; }
+      kept = stills[kind] = { key, picture, y0 };
+    }
+    ctx.drawImage(kept.picture, 0, kept.y0);
+  }
+  // A strip `thick` pixels tall whose height changes along the canvas: columns
+  // next to each other at the same height are filled together (they never
+  // overlap, so it looks the same, see-through or not).
+  function ribbon(yAt, thick, color) {
+    let from = 0;
+    let y = Math.round(yAt(0));
+    for (let x = 1; x <= W; x++) {
+      const next = x < W ? Math.round(yAt(x)) : null;
+      if (next !== y) { rect(from, y, x - from, thick, color); from = x; y = next; }
+    }
+  }
+  // One puff of the Spirit Realm's cloud floor, as a small picture (solid colours only).
+  const puffs = {};
+  function puff(x, y, color) {
+    let picture = puffs[color];
+    if (picture === undefined) {
+      picture = makeCanvas(9, 9);
+      if (picture) {
+        ctx = picture.getContext('2d');
+        try { disc(4, 4, 4, color); rect(2, 0, 4, 1, '#b4a8e6'); } finally { ctx = screen; }
+      }
+      puffs[color] = picture;
+    }
+    if (!picture) { disc(x, y, 4, color); rect(x - 2, y - 4, 4, 1, '#b4a8e6'); return; }
+    ctx.drawImage(picture, Math.round(x) - 4, Math.round(y) - 4);
+  }
+
   // Draw a line of sign text. colorFor(i) picks each letter's colour.
   function signText(str, x, y, colorFor) {
     let cx = x;
@@ -263,10 +318,7 @@ function createLobby(canvas, { onSound } = {}) {
       const ribbons = [[0.18, '#3fcf9f', 3, 0.7], [0.3, '#7affd4', 2, -0.5], [0.45, '#e07ac8', 2, 0.4]];
       for (const [at, color, thick, speed] of ribbons) {
         const base = ceilH + (floorY - ceilH) * at;
-        for (let x = 0; x < W; x++) {
-          const y = base + 5 * Math.sin(x * 0.06 + time * speed) + 2 * Math.sin(x * 0.17 - time);
-          rect(x, y, 1, thick, color);
-        }
+        ribbon((x) => base + 5 * Math.sin(x * 0.06 + time * speed) + 2 * Math.sin(x * 0.17 - time), thick, color);
       }
       ctx.globalAlpha = 1;
     }
@@ -545,10 +597,7 @@ function createLobby(canvas, { onSound } = {}) {
     } else if (tier === 6) { // a floor of soft clouds, drifting slowly
       for (let y = floorY + 2, row = 0; y < H + 4; y += 7, row++) {
         const drift = (time * (row % 2 ? 2 : -2)) % 16;
-        for (let x = -16 + (row % 2) * 8 + drift; x < W + 16; x += 16) {
-          disc(x, y, 4, L.floorB);
-          rect(x - 2, y - 4, 4, 1, '#b4a8e6');
-        }
+        for (let x = -16 + (row % 2) * 8 + drift; x < W + 16; x += 16) puff(x, y, L.floorB);
       }
       ctx.globalAlpha = 0.35; // a glowing path from the elevator
       for (let y = floorY; y < H; y++) {
@@ -998,7 +1047,8 @@ function createLobby(canvas, { onSound } = {}) {
     const keepClearL = cx - doorW / 2 - 34 - riderRoom(doorH);
     const keepClearR = cx + doorW / 2 + 52;
 
-    wall(P, L, floorY, ceilH);
+    if (tier <= 4) still('wall', [tier, W, H, floorY, ceilH].join(), 0, floorY, () => wall(P, L, floorY, ceilH)); // (5 and 6 twinkle)
+    else wall(P, L, floorY, ceilH);
     const reach = Math.ceil(W / bay) + 1;
     for (let k = -reach; k <= reach; k++) {
       const bx = cx + k * bay;
@@ -1012,7 +1062,8 @@ function createLobby(canvas, { onSound } = {}) {
     if (tier === 0) rect(0, 3, W, 2, '#3a3530'); // an exposed pipe
     for (let k = -reach; k <= reach; k++) if (k !== 0) light(cx + k * bay, ceilH);
 
-    floor(L, floorY, cx, doorW);
+    if (tier !== 6) still('floor', [tier, W, H, floorY, cx, doorW].join(), floorY, H, () => floor(L, floorY, cx, doorW)); // (6 drifts)
+    else floor(L, floorY, cx, doorW);
     quietCarpet(L);
     for (let k = -reach; k <= reach; k++) {
       const bx = cx + k * bay;
@@ -1051,20 +1102,22 @@ function createLobby(canvas, { onSound } = {}) {
     if (!feature && time >= nextFeature) startFeature();
   }
 
+  // ~12 frames a second is plenty for 8-bit, but moving doors and
+  // surprises get ~25 so they glide instead of jumping. Between drawings the
+  // loop sleeps (createFrameLoop in elevator.js) instead of waking every frame.
+  const busy = () => feature || openAt !== Infinity || doorPos !== doorGoal || (riderT >= 0 && !riderDone);
   function frame(now) {
-    if (!running) return;
-    // ~12 frames a second is plenty for 8-bit, but moving doors and
-    // surprises get ~25 so they glide instead of jumping.
-    const busy = feature || openAt !== Infinity || doorPos !== doorGoal || (riderT >= 0 && !riderDone);
-    if (now - lastFrame > (busy ? 38 : 80)) {
+    if (!running) return 0;
+    if (now - lastFrame > (busy() ? 38 : 80)) {
       const before = time;
       time += Math.min(0.2, (now - lastFrame) / 1000);
       lastFrame = now;
       events(before);
       if (W && H) draw();
     }
-    requestAnimationFrame(frame);
+    return (busy() ? 38 : 80) - (now - lastFrame);
   }
+  const loop = createFrameLoop(frame);
 
   return {
     // cssWidth/cssHeight: size of the area to cover. scale: CSS pixels per game
@@ -1096,9 +1149,9 @@ function createLobby(canvas, { onSound } = {}) {
       if (running) return;
       running = true;
       lastFrame = performance.now();
-      requestAnimationFrame(frame);
+      loop.start();
     },
-    stop() { running = false; },
+    stop() { running = false; loop.stop(); },
     // What's clickable at this point (in game pixels): "button", "feature" or null.
     hotspotAt(x, y) {
       const hit = spots.find((sp) => x >= sp.x && x < sp.x + sp.w && y >= sp.y && y < sp.y + sp.h);
@@ -1113,6 +1166,7 @@ function createLobby(canvas, { onSound } = {}) {
         startFeature();
       }
       if (what && W && H) draw();
+      loop.wake(); // (a surprise may have started: it runs at the faster pace)
       return Boolean(what);
     },
     // Open the doors if they're shut, shut them if they're open
@@ -1122,6 +1176,7 @@ function createLobby(canvas, { onSound } = {}) {
       if (doorsOpenOrOpening()) closeDoors();
       else openDoors();
       if (W && H) draw();
+      loop.wake();
     },
     // You've just walked in: the elevator arrives with a ding and its doors
     // open and stay open. The zone's first surprise comes soon after.
@@ -1134,6 +1189,7 @@ function createLobby(canvas, { onSound } = {}) {
       nextFeature = time + 3.5;
       openDoors();
       if (W && H) draw();
+      loop.wake();
     },
   };
 }

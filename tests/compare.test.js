@@ -162,8 +162,12 @@ test('resize lays the picture out again at the new size', () => {
   compare.resize(300, 220);
   assert.deepEqual([canvas.width, canvas.height], [300, 220]);
   compare.drawFrame({ center: 57, floorH: 7, spread: 1 }, 40, 69, true, 5);
-  const sky = calls.filter((c) => c.h === 1 && c.w === 300 && c.x === 0);
-  assert.equal(sky.length, 220, 'the sky should cover every row of the new canvas');
+  // the sky comes first: full-width bands (rows of one colour are filled together) covering every row
+  const sky = [];
+  for (const c of calls) { if (c.x === 0 && c.w === 300) sky.push(c); else break; }
+  let row = 0;
+  for (const band of sky) { assert.equal(band.y, row, 'the sky bands follow on from each other'); row += band.h; }
+  assert.equal(row, 220, 'the sky should cover every row of the new canvas');
   const ys = calls.map((c) => c.y + c.h);
   assert.ok(Math.max(...ys.slice(0, 220)) <= 220);
   // and the same size again changes nothing
