@@ -1,16 +1,19 @@
-  webkit: {"source":"music","locked":true,"bpm":126.3,"presence":1,"level":0.82,"hits":13,"bar":12,"latency":0.003,"vibing":true,"beatVar":"0.625"} baseLatency 0.0029024943310657597 outputLatency 0
-✓ webkit: listening, 13 kicks heard, locked at 126.3 BPM, panel glowing
+  audio: {"ctx":"running","routed":true,"paused":false,"time":7.43,"src":"https://audio.test/peaches.wav","peak":0.078094482421875}
+  webkit: {"source":"music","locked":true,"bpm":127.8,"presence":1,"level":0.67,"hits":14,"bar":13,"latency":0.003,"vibing":true,"beatVar":"0.15625"} baseLatency 0.0029024943310657597 outputLatency 0
+✓ webkit: listening, 14 kicks heard, locked at 127.8 BPM, panel glowing
 ✓ webkit: the guess box glow rises and falls with the beat
 ✓ webkit: the building moves
 ✓ webkit: music volume 0: still moving
 ✓ webkit: Close Doors: settles to rest, panel back to normal
 webkit: 5 checks, no page errors
-  webkit iPhone 13: {"source":"music","locked":true,"bpm":128.2,"presence":1,"level":0.59,"hits":13,"bar":13,"latency":0.003,"vibing":true,"beatVar":"0.09375"} baseLatency 0.0029024943310657597 outputLatency 0
-✓ webkit iPhone 13: listening, 13 kicks heard, locked at 128.2 BPM, panel glowing
+  audio: {"ctx":"running","routed":true,"paused":false,"time":7.06,"src":"https://audio.test/what-ive-done.wav","peak":0.076904296875}
+  webkit iPhone 13: {"source":"music","locked":true,"bpm":128.6,"presence":1,"level":0.56,"hits":14,"bar":11,"latency":0.003,"vibing":true,"beatVar":"0.09375"} baseLatency 0.0029024943310657597 outputLatency 0
+✓ webkit iPhone 13: listening, 14 kicks heard, locked at 128.6 BPM, panel glowing
 ✓ webkit iPhone 13: the guess box glow rises and falls with the beat
 ✓ webkit iPhone 13: the building moves
 ✓ webkit iPhone 13: music volume 0: still moving
 ✓ webkit iPhone 13: Close Doors: settles to rest, panel back to normal
 webkit iPhone 13: 5 checks, no page errors
+  audio: {"ctx":"suspended","routed":true,"paused":false,"time":6.01,"src":"https://audio.test/6-foot-7-foot.wav","peak":0}
   firefox: {"source":"music","locked":false,"bpm":0,"presence":0,"level":0,"hits":0,"bar":1,"latency":0,"vibing":false,"beatVar":""} baseLatency 0 outputLatency 0
 FAIL firefox : hears the kicks (0)
