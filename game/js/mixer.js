@@ -243,6 +243,7 @@ const Mixer = (() => {
       for (const [param, v] of [[muffleFilter.frequency, hz], [muffleGain.gain, gain]]) { param.cancelScheduledValues(now); param.setValueAtTime(v, now); }
       return;
     }
+    if (muffled > 0) hold(fadeGain.gain);   // a song still fading in stops rising: it's outside now
     hold(muffleFilter.frequency);
     muffleFilter.frequency.exponentialRampToValueAtTime(hz, now + seconds);   // even steps to the ear
     glide(muffleGain.gain, gain, seconds);

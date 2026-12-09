@@ -188,6 +188,7 @@
   function onFloorPass(floor, target) {
     $('floorNum').textContent = floorLabel(floor);
     Sfx.blip(floor, { target });
+    followRide();
     passLitFloors(floor);
     const tier = tierForFloor(floor);
     if (tier > state.tier) {
@@ -404,7 +405,7 @@
     const climbing = state.round.floors > 0 || elevator.isMoving();
     // The music outside fades with the climb, gone as the car arrives (at least
     // a second on a short one); with nothing banked, over a second.
-    endSongMusic(climbing ? Math.max(elevator.rideTime(state.floor), MIX.rideMinFade) : MIX.emptyFade);
+    endSongMusic(climbing ? Math.max(elevator.rideTime(state.floor), MIX.rideMinFade) : MIX.emptyFade, climbing ? state.floor : null);
     if (climbing) {
       $('indicator').classList.add('moving');
       elevator.goTo(state.floor);
@@ -491,15 +492,29 @@
     Mixer.muffle(1, 0.45);           // as the doors slide shut (they take 0.45 s)
     elevator.setMuffled(true);       // the lights react at a little over half strength
   }
-  function endSongMusic(seconds) {
+  let rideFade = null;   // the fade over the end-of-song climb: { round, target, endsAt }
+  function endSongMusic(seconds, target = null) {
     if (!muffledEnding() || !musicWanted) return;
-    const round = state.round;
     Beat.songEnding(seconds);        // the building settles as the music fades
     elevator.setMusic(false);
+    rideFade = { round: state.round, target, endsAt: 0 };
+    fadeRide(seconds);
+  }
+  function fadeRide(seconds) {
+    const { round } = rideFade;
+    rideFade.endsAt = performance.now() + seconds * 1000;
     Mixer.fadeTo(MIX.rideEndLevel, seconds, () => {
       // (not if the next song has started meanwhile)
       if (state.round === round && !state.playing && MIX.rideEndLevel <= 0) stopMusic();
     });
+  }
+  // On the climb: the fade follows the car. A slow device can fall behind
+  // the planned climb; then the fade is stretched so it still ends as the car arrives.
+  function followRide() {
+    if (!rideFade || rideFade.target === null || rideFade.round !== state.round || state.playing) return;
+    const left = elevator.rideTime(rideFade.target);
+    const planned = (rideFade.endsAt - performance.now()) / 1000;
+    if (left - planned > 0.1) fadeRide(left);
   }
 
   // A smooth fade, then pause. If the next song starts first, it isn't paused.
