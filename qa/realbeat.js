@@ -270,16 +270,19 @@ async function hitsRun() {
 // floor: where the car waits (a zone); clips: [from, seconds, hurry?] of the preview
 const FRAME_SONGS = [
   { id: 'blinding-lights', floor: 102, clips: [[9, 4]] },
-  { id: 'stay-with-me', floor: 27, clips: [[9, 4.5]] },
+  { id: 'stay-with-me', floor: 27, clips: [[20, 5]] },
+  { id: 'hotline-bling', floor: 72, clips: [[16, 4.5]] },
   { id: 'humble', floor: 47, clips: [[9, 4.5]] },
-  { id: 'someone-like-you', floor: 72, clips: [[9, 4.5]] },
+  { id: 'someone-like-you', floor: 152, clips: [[9, 4.5]] },
   { id: 'titanium', floor: 2, clips: [[9, 4], [24.6, 3, true]] },
 ];
+// (FRAMES=id,id… films only those)
 async function framesRun() {
   const previews = JSON.parse(fs.readFileSync(path.join(outDir, 'previews.json'), 'utf8'));
   const browser = await pw.chromium.launch({ executablePath: CHROME, args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
   for (const f of FRAME_SONGS) {
     if (only.length && !only.includes(f.id)) continue;
+    if (process.env.FRAMES && !process.env.FRAMES.split(',').includes(f.id)) continue;
     const song = SONGS.find((s) => s.id === f.id);
     if (!previews[f.id]) continue;
     const p = await newPage(browser);

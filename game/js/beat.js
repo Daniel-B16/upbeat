@@ -40,16 +40,23 @@
  *    i.e. how much the bass has just got louder, against a threshold that
  *    follows the song (its recent average plus a margin). A hit's exact time
  *    is found in the raw audio, to a couple of milliseconds.
- *  - tempo: every half second, the gaps between the last 8 seconds of hits vote
- *    for tempos between 70 and 180 BPM (a gap of 2 beats votes for its half,
- *    and so on); the best few candidates, with their halves and doubles, are
- *    scored by how well the hits line up on each one's grid, with a mild
- *    preference for tempos near 115. Half-time hip-hop: when the slower grid
- *    has its hits on the beat and almost nothing halfway between, it wins.
- *  - phase: the hits line up into a beat grid; each new hit then nudges the
- *    grid (and its tempo) a little toward itself, like a metronome being
- *    corrected. A clear new tempo for a second or so replaces the old one.
+ *  - tempo: a few times a second, every tempo from 70 to 180 BPM is scored by
+ *    how well the last 8 seconds of hits line up on its grid, on its eighths
+ *    and on its sixteenths (running sums, so it costs little), with a mild
+ *    preference for tempos near 115. Half-time hip-hop and ballads: when the
+ *    slower grid has its hits on the beat and hardly any halfway between, it
+ *    wins. Where the beats fall is wherever the hits line up, or the kicks and
+ *    bass do, whichever fits better (off-beat hats can't drag it half a beat).
+ *  - lock: three estimates in a row that agree, with enough kick/bass hits to
+ *    trust. Then each new hit nudges the grid (and its tempo) a little toward
+ *    itself, like a metronome being corrected. A different tempo only takes
+ *    over once the hits stop fitting the old one (a 3-3-2 or dotted rhythm
+ *    keeps suggesting tempos that aren't the beat); half or double takes three
+ *    seconds of agreement.
  *  - confidence: how well the last few seconds of hits sit on the grid.
+ *
+ * Tried on 51 real previews from the pool (see the README): steady 4/4 songs
+ * lock in about 3 seconds; songs without drums, or in 6/8, are the hard ones.
  *
  * createBeatTracker() is the part that does the listening; Beat wires it to
  * the game's analyser. The tests feed the tracker made-up songs.
@@ -535,43 +542,50 @@ function createBeatTracker(sampleRate = 44100, fftSize = 2048, cfg = BEAT_CFG) {
     return share * clamp01((a / (a + b + 1e-9) - 0.35) / 0.25);
   }
 
-  // Where a grid of period p has its beats (the time of one): where the kicks
-  // and bass land (their circular mean). The mids count only a little, so the
-  // hats and claps between the kicks can't pull the grid half a beat out.
-  function phaseTime(p, from, midW = 0.3) {
-    let re = 0;
-    let im = 0;
-    for (let c = from; c < hitCount; c++) {
-      const i = c % HITS;
-      const w = hitLow[i] ? hitS[i] : midW * hitS[i];
-      const a = (2 * Math.PI * hitT[i]) / p;
-      re += w * Math.cos(a);
-      im += w * Math.sin(a);
-    }
-    return (Math.atan2(im, re) / (2 * Math.PI)) * p;
-  }
-
   // Where the beats are for a tempo: where all the hits line up, or where the
   // kicks and bass do, whichever fits the hits better. (A dance track's hats
   // on the off-beats can pull the first half a beat out; a hip-hop track's
   // syncopated 808 can pull the second.)
   function phaseOf(p, from) {
-    lineUp(p, from, hitCount);
-    const all = (fitPhase / (2 * Math.PI)) * p;
-    const kicks = phaseTime(p, from);
-    return gridFit(p, kicks, from, hitCount, -Infinity) > gridFit(p, all, from, hitCount, -Infinity) ? kicks : all;
-  }
-
-  // The strength of the hits within a tenth of a beat of a grid's beats
-  function weightNear(p, phaseT, from) {
-    let w = 0;
+    let re = 0;
+    let im = 0;
+    let rk = 0;
+    let ik = 0;
     for (let c = from; c < hitCount; c++) {
       const i = c % HITS;
-      let x = (hitT[i] - phaseT) / p;
-      x -= Math.floor(x);
-      if (x < 0.1 || x > 0.9) w += hitS[i];
+      const a = (2 * Math.PI * hitT[i]) / p;
+      const x = Math.cos(a);
+      const y = Math.sin(a);
+      re += hitS[i] * x;
+      im += hitS[i] * y;
+      const w = hitLow[i] ? hitS[i] : 0.3 * hitS[i];   // (the mids count a little, for songs with few low hits)
+      rk += w * x;
+      ik += w * y;
     }
-    return w;
+    const all = (Math.atan2(im, re) / (2 * Math.PI)) * p;
+    const kicks = (Math.atan2(ik, rk) / (2 * Math.PI)) * p;
+    const fitAll = gridFit(p, all, from, hitCount, -Infinity);
+    const fitKicks = gridFit(p, kicks, from, hitCount, -Infinity);
+    phaseFit = Math.max(fitAll, fitKicks);
+    return fitKicks > fitAll ? kicks : all;
+  }
+  let phaseFit = 0;   // (phaseOf: how well the hits fit the grid it chose)
+
+  // The strength of the hits near every other beat of a grid of period p
+  // (within a fifth of a beat): those near the even beats from phaseT go in
+  // evenW, those near the odd ones in oddW.
+  let evenW = 0;
+  let oddW = 0;
+  function weightNear(p, phaseT, from) {
+    evenW = 0;
+    oddW = 0;
+    for (let c = from; c < hitCount; c++) {
+      const i = c % HITS;
+      let x = (hitT[i] - phaseT) / (2 * p);
+      x -= Math.floor(x);
+      if (x < 0.1 || x > 0.9) evenW += hitS[i];
+      else if (Math.abs(x - 0.5) < 0.1) oddW += hitS[i];
+    }
   }
 
   const inRange = (p) => p >= pMin * 0.999 && p <= pMax * 1.001;
@@ -613,6 +627,7 @@ function createBeatTracker(sampleRate = 44100, fftSize = 2048, cfg = BEAT_CFG) {
       if (den < 0) bpm += Math.max(-0.5, Math.min(0.5, (l - r) / (2 * den)));
     }
     let bestP = 60 / bpm;
+    const p0 = bestP;
     let gridT = phaseOf(bestP, from);             // a beat of the estimated grid
     // 3. Which level is the beat? If the slower grid (half the tempo) has its
     //    hits on the beat and hardly any halfway between, it's the beat people
@@ -621,8 +636,9 @@ function createBeatTracker(sampleRate = 44100, fftSize = 2048, cfg = BEAT_CFG) {
     if (inRange(bestP * 2)) {
       // The slower grid's beats are every other beat of this one: the even ones or the odd ones.
       const g = gridT;
-      const evenOn = weightNear(bestP * 2, g, from);
-      const oddOn = weightNear(bestP * 2, g + bestP, from);
+      weightNear(bestP, g, from);
+      const evenOn = evenW;
+      const oddOn = oddW;
       const on = Math.max(evenOn, oddOn);
       const off = Math.min(evenOn, oddOn);
       const share = (on + off) / weight;   // how much of it all sits on this grid's beats
@@ -645,7 +661,7 @@ function createBeatTracker(sampleRate = 44100, fftSize = 2048, cfg = BEAT_CFG) {
     //    isn't full yet).
     const heard = Math.max(1, Math.min(span, t - t0));
     const drums = clamp01((lows / (heard / bestP) - 0.2) / 0.25);
-    const conf = gridFit(bestP, gridT, from, hitCount, -Infinity) * drums;
+    const conf = (bestP === p0 ? phaseFit : gridFit(bestP, gridT, from, hitCount, -Infinity)) * drums;
 
     if (cfg.onEstimate) cfg.onEstimate(t, 60 / bestP, conf);   // (tests)
     if (!locked) {
