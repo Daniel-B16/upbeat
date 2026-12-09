@@ -16,10 +16,11 @@ jobs:
         with: { node-version: '20' }
       - run: npm i --no-save playwright@1
       - run: google-chrome --version && (which ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)) && nproc
-      - run: rm -rf out && mkdir -p out && node qa/realbeat.js game out lookup
-      - name: Film the building following two songs
+      - run: npx playwright install --with-deps webkit firefox
+      - name: The music checks in WebKit (desktop and iPhone) and Firefox
         run: |
-          FRAMES=stay-with-me,hotline-bling node qa/realbeat.js game out frames 2>&1 | tee out/run-frames.log
+          rm -rf out && mkdir -p out
+          (node qa/musicqa-ci.js game webkit 2>&1; node qa/musicqa-ci.js game webkit "iPhone 13" 2>&1; node qa/musicqa-ci.js game firefox 2>&1) | tee out/music-engines.txt || true
       - run: |
           git config user.name "upbeat-collector"
           git config user.email "noreply@github.com"
