@@ -25,11 +25,13 @@ try { pw = require('playwright'); } catch { pw = require('/opt/npm-tools/node_mo
 
 const [gameDir, outDir, mode = 'bpm', ...rest] = process.argv.slice(2);
 const rate = mode === 'bpm' ? Number(rest.shift() || 1) : 1;
+const shard = mode === 'hits' ? (rest.shift() || '0/1').split('/').map(Number) : [0, 1];
 const only = rest;
 const LOCAL = process.env.LOCAL || '';
 const CHROME = process.env.CHROME || '/usr/bin/google-chrome';
 const TMP = '/tmp/previews';
-const SONGS = JSON.parse(fs.readFileSync(path.join(__dirname, 'real-songs.json'), 'utf8'));
+const SONGS = JSON.parse(fs.readFileSync(path.join(__dirname, 'real-songs.json'), 'utf8'))
+  .concat(fs.existsSync(path.join(__dirname, 'extra-songs.json')) ? JSON.parse(fs.readFileSync(path.join(__dirname, 'extra-songs.json'), 'utf8')) : []);
 fs.mkdirSync(outDir, { recursive: true });
 fs.mkdirSync(TMP, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -168,7 +170,7 @@ async function bpmRun() {
   const all = [];
   const lines = [];
   for (const song of SONGS) {
-    if (only.length && !only.includes(song.id)) continue;
+    if (only.length ? !only.includes(song.id) : song.extra) continue;
     if (!previews[song.id]) { lines.push(`${song.title}: no preview`); continue; }
     const p = await newPage(browser);
     const cdp = await p.context().newCDPSession(p);
@@ -213,6 +215,54 @@ async function bpmRun() {
   }
   fs.writeFileSync(path.join(outDir, `real-${rate}x.json`), JSON.stringify(all));
   fs.writeFileSync(path.join(outDir, `real-${rate}x.txt`), lines.join('\n') + '\n');
+  await browser.close();
+}
+
+// ---------- every hit heard, frame by frame (to try the tempo logic on real songs, offline) ----------
+async function hitsRun() {
+  const previews = JSON.parse(fs.readFileSync(path.join(outDir, 'previews.json'), 'utf8'));
+  const browser = await pw.chromium.launch({ executablePath: CHROME, args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
+  const all = [];
+  const songs = SONGS.filter((s, i) => i % shard[1] === shard[0] && (!only.length || only.includes(s.id)));
+  for (const song of songs) {
+    if (!previews[song.id]) continue;
+    const p = await newPage(browser);
+    // everything the tempo logic sees, in order: hits, then a frame's time
+    await p.evaluate(() => {
+      window.__events = [];
+      BEAT_CFG.onFrame = (t) => window.__events.push(['f', t]);
+      BEAT_CFG.onHit = (time, low, flux, threshold) => window.__events.push(['h', time, low, flux, threshold]);
+    });
+    const st = await start(p, song, previews[song.id]);
+    if (st.error) { say(song.id, st.error); await p.context().close(); continue; }
+    const res = await p.evaluate(() => new Promise((done) => {
+      const el = window.__el;
+      const ctx = Mixer.context();
+      const t0 = window.__t0;
+      const log = [];
+      let lastDraw = 0;
+      const stop = setTimeout(finish, 45000);
+      function finish() {
+        clearTimeout(stop);
+        const s = Beat.state;
+        done({ t0, lockedAt: s.lockedAt, events: window.__events, est: window.__est, log });
+      }
+      function frame(now) {
+        if (el.ended || el.error || (el.duration && el.currentTime > el.duration - 0.15)) return finish();
+        if (now - lastDraw >= 1000 / 30 - 2) {
+          lastDraw = now;
+          const s = Beat.update(now);
+          log.push([+(ctx.currentTime - t0).toFixed(3), s.locked ? 1 : 0, +s.bpm.toFixed(2)]);
+        }
+        requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+    }));
+    all.push({ id: song.id, title: song.title, artist: song.artist, year: song.year, kind: song.kind, via: st.via, routed: st.routed, errors: p.errors, ...res });
+    say('hits', song.id, res.events.filter((e) => e[0] === 'h').length, 'hits, locked at', res.lockedAt.toFixed(1));
+    await p.context().close();
+  }
+  fs.writeFileSync(path.join(outDir, `hits-${shard[0]}.json`), JSON.stringify(all));
   await browser.close();
 }
 
@@ -287,5 +337,6 @@ async function framesRun() {
   if (mode === 'lookup') await lookup();
   else if (mode === 'bpm') await bpmRun();
   else if (mode === 'frames') await framesRun();
+  else if (mode === 'hits') await hitsRun();
   else throw new Error('mode: lookup, bpm or frames');
 })().catch((e) => { console.log('FAIL', e.stack); process.exit(1); });

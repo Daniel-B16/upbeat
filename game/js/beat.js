@@ -74,7 +74,8 @@ const BEAT_CFG = {
   silenceDb: -62,       // quieter than this is silence
   maxLatency: 0.6,      // seconds: a sanity limit on what the browser reports
   displayLead: 0.012,   // seconds: a drawn frame reaches the screen about this much later
-  // (tests can add onHit(time, isLow) and onEstimate(time, bpm, confidence) to watch it work)
+  // (tests can add onHit(time, isLow, flux, threshold), onFrame(time) and
+  // onEstimate(time, bpm, confidence) to watch it work)
 };
 
 function createBeatTracker(sampleRate = 44100, fftSize = 2048, cfg = BEAT_CFG) {
@@ -348,6 +349,7 @@ function createBeatTracker(sampleRate = 44100, fftSize = 2048, cfg = BEAT_CFG) {
     midDev += a * (Math.abs(midFlux - midMean) - midDev);
     lastFlux = flux;
 
+    if (cfg.onFrame) cfg.onFrame(t);   // (tests: the hits so far, then this, is everything the tempo logic sees)
     expire(longWin, t);
     expire(shortWin, t);
     if (t >= nextEstimate) {
@@ -433,7 +435,7 @@ function createBeatTracker(sampleRate = 44100, fftSize = 2048, cfg = BEAT_CFG) {
   }
 
   function addMidHit(time, flux, threshold) {
-    if (cfg.onHit) cfg.onHit(time, 0);
+    if (cfg.onHit) cfg.onHit(time, 0, flux, threshold);
     lastMidT = time;
     const i = hitCount % HITS;
     hitT[i] = time;
@@ -444,7 +446,7 @@ function createBeatTracker(sampleRate = 44100, fftSize = 2048, cfg = BEAT_CFG) {
   }
 
   function addHit(time, flux, threshold) {
-    if (cfg.onHit) cfg.onHit(time, 1);
+    if (cfg.onHit) cfg.onHit(time, 1, flux, threshold);
     const strength = Math.min(1, 0.35 + 0.65 * (flux - threshold) / (threshold + 1e-6));
     const i = hitCount % HITS;
     hitT[i] = time;
@@ -745,6 +747,22 @@ function createBeatTracker(sampleRate = 44100, fftSize = 2048, cfg = BEAT_CFG) {
       return beatT + Math.ceil((now - beatT + 1e-3) / period) * period;
     },
     debug: () => ({ period, beatT, locked, confidence, hits: hitCount, lockedAt: state.lockedAt }),
+    // (tests) One frame of a song heard before, as the hits it found then
+    // ([time, low, flux, threshold], from onHit): tries the tempo logic on
+    // real songs without their audio.
+    replay(t, hits) {
+      lastT = t;
+      frames++;
+      for (const [time, low, flux, threshold] of hits) {
+        if (low) addHit(time, flux, threshold); else addMidHit(time, flux, threshold);
+      }
+      expire(longWin, t);
+      expire(shortWin, t);
+      if (t >= nextEstimate) {
+        nextEstimate = t + (locked ? cfg.every : cfg.every / 2);
+        estimate(t);
+      }
+    },
   };
 }
 

@@ -226,6 +226,7 @@ function createElevator(canvas, hooks = {}) {
   const SLOT_W = 40;                   // each piece of furniture gets this much room
 
   const floorCache = new Map();   // floor number -> its still layers and live parts (see drawFloor)
+  const musicCache = new Map();   // the same with the parts that only move to the music (see live())
   // These depend on the canvas size, so layout() sets them (and resize() changes them).
   let W;        // canvas width in game pixels
   let H;        // canvas height in game pixels
@@ -243,6 +244,7 @@ function createElevator(canvas, hooks = {}) {
     CAR_X = SHAFT_X + (SHAFT_W - CAR_W) / 2;
     ROOMS = [[0, SHAFT_X], [ROOM_R, W]];
     floorCache.clear(); // the floors are laid out again
+    musicCache.clear();
   }
   layout(canvas.width, canvas.height);
 
@@ -511,7 +513,7 @@ function createElevator(canvas, hooks = {}) {
           ctx.globalAlpha = Math.min(0.6, 0.15 + 0.5 * glow) * (vibe.real && vibe.on > 0.02 ? 1 : vibe.hurry);
           rect(cx - 6, top + 3, 12, 1, color);
           ctx.globalAlpha = 1;
-        }, [cx - 7, top + 2, 14, 2]);
+        }, [cx - 7, top + 2, 14, 2], true);
       } else if (tier === 2) {
         const sconces = [Math.max(x0 + 2, cx - 16), Math.min(x1 - 4, cx + 14)];
         for (const sx of sconces) {
@@ -525,7 +527,7 @@ function createElevator(canvas, hooks = {}) {
             rect(sx, top + 7, 2, 2, lit(P.light, hit * 0.7));
             if (hit > 0.45) rect(sx + (vibe.bar % 2), top + 6, 1, 1, lit('#ffffff'));
           }
-        }, [Math.min(...sconces), top + 6, Math.max(...sconces) - Math.min(...sconces) + 2, 3]);
+        }, [Math.min(...sconces), top + 6, Math.max(...sconces) - Math.min(...sconces) + 2, 3], true);
       } else if (tier === 3) {
         rect(cx - 10, top + 1, 20, 1, P.light);
         live(() => { // the strip lights glow
@@ -538,7 +540,7 @@ function createElevator(canvas, hooks = {}) {
           ctx.globalAlpha = Math.min(0.3, 0.06 + 0.25 * glow);
           rect(cx - 8, top + 3, 16, 1, color);
           ctx.globalAlpha = 1;
-        }, [cx - 10, top + 1, 20, 3]);
+        }, [cx - 10, top + 1, 20, 3], true);
       } else if (tier === 4) {
         rect(cx, top + 1, 1, 3, P.trim);
         rect(cx - 5, top + 4, 11, 1, P.trim);
@@ -546,7 +548,7 @@ function createElevator(canvas, hooks = {}) {
         live(() => { // the chandelier's candles, red-amber at the end
           if (vibe.hurry <= 0) return;
           for (const dx of [-5, -2, 2, 5]) rect(cx + dx, top + 2, 1, 2, lit(P.light));
-        }, [cx - 5, top + 2, 11, 2]);
+        }, [cx - 5, top + 2, 11, 2], true);
         live(() => { // it sparkles on the beat (more of it when it's loud)
           if (vibe.real && vibe.on > 0.02) {
             const hit = lightHit();
@@ -855,7 +857,7 @@ function createElevator(canvas, hooks = {}) {
       rect(SHAFT_X - plateW - 3, top + 3, 1, 9, P.digit);
       rect(SHAFT_X - 2, top + 3, 1, 9, P.digit);
       ctx.globalAlpha = 1;
-    }, [SHAFT_X - plateW - 3, top + 2, plateW + 2, 11]);
+    }, [SHAFT_X - plateW - 3, top + 2, plateW + 2, 11], true);
   }
 
   // ---------- the still parts of each floor, drawn once ----------
@@ -867,10 +869,11 @@ function createElevator(canvas, hooks = {}) {
   // nothing still that comes after it in paintFloor() overlaps its box, and
   // between two layers (in its original place) when something does.
   // Only floors near the camera are kept; resize() empties the cache.
-  // To add something animated to a floor (say a light that reacts to the beat),
-  // draw it with live(() => ..., [x, y, w, h]), the box being everywhere it can
-  // ever draw: it then costs only its own drawing each frame. The pixel tests
-  // check every box (checkLiveBoxes).
+  // To add something animated to a floor, draw it with live(() => ..., [x, y, w, h]),
+  // the box being everywhere it can ever draw: it then costs only its own drawing
+  // each frame. Something that only moves to the music (a light reacting to the
+  // beat) adds `true`: live(() => ..., box, true), and must draw nothing unless
+  // lightsReact(). The pixel tests check every box (checkLiveBoxes).
   const CACHE_FLOORS = 16;        // (floorCache is declared at the top)
   const makeCanvas = (w, h) => {
     if (typeof document !== 'undefined' && document.createElement) {
@@ -884,6 +887,7 @@ function createElevator(canvas, hooks = {}) {
   };
   const canCache = Boolean(makeCanvas(1, 1));
   let recording = null;           // the floor being recorded: still rectangles and moving parts, in order
+  let recordingMusic = false;     // … with the parts that only move to the music?
 
   // A stand-in for the canvas while recording: it writes the rectangles down.
   const recorder = {
@@ -895,8 +899,13 @@ function createElevator(canvas, hooks = {}) {
     },
   };
 
-  function live(fn, box) {
+  // musicOnly: a part that draws only while the lights move to the music (or in
+  // a song's last five seconds), and nothing otherwise. Each floor is recorded
+  // without these (exactly as it always was, in as few layers as before) and,
+  // once the lights react, with them: the quiet building costs no more than it did.
+  function live(fn, box, musicOnly = false) {
     if (!recording) { fn(); return; }  // drawing straight to the canvas: just draw it
+    if (musicOnly && !recordingMusic) return;
     const [x, y, w, h] = box;
     recording.push({ fn, box: { x: Math.floor(x), y: Math.floor(y), w: Math.ceil(x + w) - Math.floor(x), h: Math.ceil(y + h) - Math.floor(y) } });
   }
@@ -904,9 +913,10 @@ function createElevator(canvas, hooks = {}) {
   const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
   // Record a floor drawn with its top at y = 0: a list of layers and moving parts.
-  function recordFloor(n) {
+  function recordFloor(n, withMusic = false) {
     const items = [];
     recording = items;
+    recordingMusic = withMusic;
     ctx = recorder;
     recorder.globalAlpha = 1;
     try {
@@ -967,8 +977,8 @@ function createElevator(canvas, hooks = {}) {
     for (const state of states) {
     Object.assign(vibe, savedVibe, state);
     if (state.bands) vibe.bands = Float32Array.from(state.bands); else vibe.bands = Float32Array.from(savedVibe.bands);
-    for (const [n, layers] of floorCache) {
-      for (const part of layers.parts) {
+    for (const n of new Set([...floorCache.keys(), ...musicCache.keys()])) {
+      for (const part of recordFloor(n, true).parts) {
         const probe = {
           fillStyle: '', globalAlpha: 1,
           fillRect(x, y, w, h) {
@@ -991,11 +1001,12 @@ function createElevator(canvas, hooks = {}) {
     const top = bottom - FLOOR_H;
     if (bottom < 0 || top > H) return;
     if (!canCache) { paintFloor(n, bottom); return; }
-    let layers = floorCache.get(n);
-    if (layers) floorCache.delete(n);   // (re-added below: the Map keeps the most recent last)
-    else layers = recordFloor(n);
-    floorCache.set(n, layers);
-    if (floorCache.size > CACHE_FLOORS) floorCache.delete(floorCache.keys().next().value);
+    const cache = lightsReact() ? musicCache : floorCache;
+    let layers = cache.get(n);
+    if (layers) cache.delete(n);   // (re-added below: the Map keeps the most recent last)
+    else layers = recordFloor(n, cache === musicCache);
+    cache.set(n, layers);
+    if (cache.size > CACHE_FLOORS) cache.delete(cache.keys().next().value);
     for (const layer of layers) {
       if (typeof layer === 'function') {
         ctx.save();
@@ -1366,7 +1377,7 @@ function createElevator(canvas, hooks = {}) {
     },
     isPaused: () => pausedByGame,
     // Forget the floors' still pictures (call it if a zone's look changes).
-    redrawScenery() { floorCache.clear(); },
+    redrawScenery() { floorCache.clear(); musicCache.clear(); },
     checkLiveBoxes,
     // Is the car moving, or are its doors on the way open or shut?
     isMoving() { return shown < target || doorMotion !== 0 || (!held && doors < 1); },

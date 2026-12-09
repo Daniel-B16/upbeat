@@ -103,14 +103,19 @@
   // While a song plays (and Web Audio can hear it), the panel moves with it a
   // little: the timer bar throbs with the bass and the guess box glows faintly
   // on each beat (style.css, from --bass and --beat). Off otherwise.
+  // Each value goes on the one element that uses it (so only that element is
+  // restyled), in steps of 1/32, and only when it has changed.
   let panelVibing = false;
+  let shownBass = -1;
+  let shownBeat = -1;
   function panelVibe(vibe) {
     const on = vibe.real && vibe.on > 0.01;
-    const round = document.getElementById('screen-round');
-    if (on !== panelVibing) { panelVibing = on; round.classList.toggle('vibing', on); }
+    if (on !== panelVibing) { panelVibing = on; $('screen-round').classList.toggle('vibing', on); }
     if (!on) return;
-    round.style.setProperty('--bass', (vibe.bass * vibe.on).toFixed(2));
-    round.style.setProperty('--beat', (vibe.pulse * vibe.on).toFixed(2));
+    const bass = Math.round(vibe.bass * vibe.on * 32) / 32;
+    const beat = Math.round(vibe.pulse * vibe.on * 32) / 32;
+    if (bass !== shownBass) { shownBass = bass; $('timer').style.setProperty('--bass', bass); }
+    if (beat !== shownBeat) { shownBeat = beat; $('guessInput').style.setProperty('--beat', beat); }
   }
 
   // ---------- small helpers ----------
