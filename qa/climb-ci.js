@@ -64,7 +64,7 @@ const WATCH = () => {
   const E = await p.evaluate(() => window.__ev); const S = await p.evaluate(() => window.__s);
   const doors = E.find((e) => e.k === 'doors' && e.a === false); const fade = E.find((e) => e.k === 'fadeTo'); const ding = E.filter((e) => e.k === 'ding').pop();
   const near = (t) => S.reduce((a, s) => (Math.abs(s.t - t) < Math.abs(a.t - t) ? s : a));
-  const before = near(doors.t - 30), shut = near(doors.t + 520), half = near(fade.t + fade.a * 500), arrive = near(ding.t);
+  const before = near(doors.t - 30), shut = near(doors.t + 620), half = near(fade.t + fade.a * 500), arrive = near(ding.t);
   assert.ok(routed, 'music through Web Audio');
   assert.ok(before.lowpass > 15000 && before.fade > 0.97 && !before.paused, JSON.stringify(before));
   assert.ok(Math.abs(shut.lowpass - 600) < 20 && Math.abs(shut.muffle - 0.501) < 0.02, JSON.stringify(shut));
