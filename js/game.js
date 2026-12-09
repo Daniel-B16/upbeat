@@ -33,7 +33,7 @@
     trackHit: 'condemned', trackDeep: 'grand',  // album tracks: a hit 2F, a lesser-known one 5F
   };
   // The colour of each theme, for things drawn or coloured in code (the "+N",
-  // the floor buttons, the car's ceiling light): bright versions of the zones'.
+  // the car's ceiling light): bright versions of the zones'.
   const THEME_COLOURS = {
     condemned: '#ffb466', offices: '#9ff5d6', grand: '#ff7f90',
     sky: '#8fd8ff', penthouse: '#ffd85a', orbital: '#4ff0ff',
@@ -189,7 +189,6 @@
     $('floorNum').textContent = floorLabel(floor);
     Sfx.blip(floor, { target });
     followRide();
-    passLitFloors(floor);
     const tier = tierForFloor(floor);
     if (tier > state.tier) {
       state.tier = tier;
@@ -218,8 +217,7 @@
   }
 
   // ---------- a right answer is an event ----------
-  // Each right answer (with floors) chimes, lights a floor button with the
-  // floor it takes you to, sends its "+N" out of the car to the floor display,
+  // Each right answer (with floors) chimes, sends its "+N" out of the car to the floor display,
   // flashes the car's ceiling light with a puff of notes, and a big one kicks
   // the camera. If the beat is a quarter of a second away or less, all of it
   // lands on that beat; otherwise right away. Misses and repeats stay quiet.
@@ -252,52 +250,9 @@
 
   function answerVisuals(a) {
     const color = THEME_COLOURS[a.theme] || '#ffffff';
-    addFloorButton(a.floor, color);
     flyPoints(a, color);
     elevator.cheer(color, { small: 2, medium: 3, big: 5 }[answerSize(a)]);
     if (a.floors >= 8) elevator.kick(a.floors >= 12 ? 2 : 1);
-  }
-
-  // The floor buttons: lit as answers come in, dark again as the climb passes them.
-  function addFloorButton(floor, color) {
-    const button = el('span', 'fbtn lit press', floorLabel(floor));
-    button.setAttribute('role', 'listitem');
-    button.title = `Floor ${floorLabel(floor)}`;
-    button.dataset.floor = String(floor);
-    button.style.setProperty('--btn', color);
-    $('floorButtons').appendChild(button);
-    fitFloorButtons();
-  }
-  // More than fit: the newest ones, and a "+N more" chip for the rest.
-  function fitFloorButtons() {
-    const panel = $('floorButtons');
-    const buttons = [...panel.querySelectorAll('.fbtn')];
-    const old = panel.querySelector('.fmore');
-    if (old) old.remove();
-    buttons.forEach((b) => { b.hidden = false; });
-    if (!buttons.length || !panel.clientWidth) return;
-    const css = getComputedStyle(panel);
-    const gap = parseFloat(css.columnGap) || 0;
-    const room = panel.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
-    const each = buttons[0].offsetWidth + gap;
-    if (buttons.length * each - gap <= room) return;
-    const more = el('span', 'fmore', `+${buttons.length} more`);
-    panel.prepend(more);
-    const fit = Math.max(1, Math.floor((room - more.offsetWidth) / each));
-    buttons.slice(0, buttons.length - fit).forEach((b) => { b.hidden = true; });
-    more.textContent = `+${buttons.length - fit} more`;
-  }
-  function clearFloorButtons() {
-    $('floorButtons').textContent = '';
-  }
-  function passLitFloors(floor) {
-    for (const button of $('floorButtons').querySelectorAll('.fbtn.lit')) {
-      const at = Number(button.dataset.floor);
-      if (at > floor) continue;
-      button.classList.remove('lit', 'press');
-      button.classList.add('done');
-      if (at !== state.floor) Sfx.lightOff();   // (the last one gets the arrival ding)
-    }
   }
 
   // "+N" pops out of the car and flies to the floor display in the header (or,
@@ -629,7 +584,6 @@
     showBanked();
     $('foundList').textContent = '';
     settleAnswers(false);
-    clearFloorButtons();
     elevator.setMuffled(false);
     answerStep = 0;   // each song's chimes climb from the bottom of the scale
     renderYearStatus();
@@ -1715,7 +1669,6 @@
       if (was) {
         body.classList.remove('kb', 'kb-side', 'kb-nostrip');
         sizeScene();
-        fitFloorButtons();
       }
       return;
     }
@@ -1728,7 +1681,6 @@
     app.style.setProperty('--vv-h', `${Math.round(vv.height)}px`);
     app.style.setProperty('--strip', `${strip}px`);
     fitStrip();
-    fitFloorButtons();
   }
 
   // The building strip: the canvas at the phone's usual scale (2), bigger than the
@@ -1838,7 +1790,7 @@
     let resizeTimer = null;
     window.addEventListener('resize', () => {
       clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(() => { fitKeyboard(); sizeScene(); sizeCompare(); layoutLobby(); fitFloorButtons(); }, 120);
+      resizeTimer = setTimeout(() => { fitKeyboard(); sizeScene(); sizeCompare(); layoutLobby(); }, 120);
     });
     if (document.fonts && document.fonts.ready) {
       document.fonts.ready.then(() => { alignLogoArrow(); sizeScene(); sizeCompare(); layoutLobby(); });

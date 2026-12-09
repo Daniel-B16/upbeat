@@ -1,7 +1,7 @@
 /*
  * Tests for the climb's sounds (js/sound.js): the classic floor blips, which
- * soften on a fast climb; the lit buttons going dark ring C major chord
- * tones; each zone has a short sting, and a new one cuts off the last.
+ * soften on a fast climb; each zone has a short sting, and a new one cuts
+ * off the last.
  * Run them with:   node tests/sound.test.js
  *
  * sound.js makes its notes with Web Audio, so the test gives it a pretend
@@ -79,13 +79,6 @@ test('blips on a fast climb get quieter, down to half (they can\'t pile up)', ()
   const vols = [];
   for (let floor = 1; floor <= 40; floor++) { const before = sfx.notes.length; sfx.Sfx.blip(floor); if (sfx.notes.length > before) vols.push(sfx.notes[before].vol); sfx.advance(50); }
   assert.ok(Math.abs(vols[0] - 0.028) < 1e-6 && Math.abs(Math.min(...vols) - 0.014) < 1e-6, `${vols[0]} → ${Math.min(...vols)}`);
-});
-
-test('the lit buttons going dark ring up a C major chord: C, E, G, C…', () => {
-  const sfx = makeSfx();
-  const pcs = [];
-  for (let i = 0; i < 5; i++) { const before = sfx.notes.length; sfx.Sfx.lightOff(); pcs.push(pitchClass(sfx.notes[before].freq)); sfx.advance(300); }
-  assert.deepEqual(pcs, [0, 4, 7, 0, 4]);
 });
 
 test('each zone has a short sting (Offices to Spirit Realm), and a new one cuts off the last', () => {

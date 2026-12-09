@@ -198,9 +198,7 @@ const Sfx = (() => {
   };
 
   // ---------- the climb's scale ----------
-    const CHORD = [84, 88, 91, 96, 100, 103];      // C6 E6 G6 C7 E7 G7: the lit buttons going dark
-  let lightRun = 0;
-
+  
   // ---------- zone stings: about a second of each zone's lobby surprise ----------
   const stings = {
     // Walk-up Offices: a quick double ring of the desk phone
@@ -260,7 +258,6 @@ const Sfx = (() => {
 
   // ---------- the right-answer bell ----------
   let recentChimes = [];   // AudioContext times of the latest chimes
-  let lastLightOff = 0;
   // Step n of a major pentatonic scale from C5 (C D E G A, then the next octave up)
   const PENTA = [0, 2, 4, 7, 9];
   const pentatonic = (n) => 523.25 * 2 ** ((PENTA[n % 5] + 12 * Math.floor(n / 5)) / 12);
@@ -381,19 +378,6 @@ const Sfx = (() => {
         bell(pentatonic(n), t, (size === 'big' ? 0.026 : 0.036) * level * (tier === 5 ? 1.8 : tier >= 6 ? 1.3 : 1), tier);
       });
       if (size === 'big') tone(pentatonic(s) * 2, at + 0.02, 0.5, 'sine', 0.01 * level, { attack: 0.01 }); // a little sparkle on top
-    },
-
-    // A lit floor button going dark as the car passes it on the climb: a soft
-    // tink, each one the next note of a C major chord (C, E, G, C…), so they
-    // ring as chord tones in the key of the ding (C) and the right-answer chimes.
-    lightOff() {
-      const now = performance.now();
-      if (now - lastLightOff < 70) return; // a fast climb passes them in a rush
-      lightRun = now - lastLightOff < 2500 ? lightRun + 1 : 0;
-      lastLightOff = now;
-      const note = CHORD[Math.min(lightRun, CHORD.length - 1)];
-      tone(hz(note), 0, 0.22, 'sine', 0.018);
-      tone(hz(note + 12), 0.015, 0.16, 'sine', 0.007);
     },
 
     // Entering a new zone on the climb: a short, quiet sting made from that
