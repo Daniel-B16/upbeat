@@ -1669,14 +1669,19 @@ function createElevator(canvas, hooks = {}) {
 
   // The notes floating out of the speakers, drawn on top of everything.
   function drawNotes() {
+    const up = tierForFloor(Math.floor(shown + 1e-6)) === 6;
     for (const n of notes) {
       ctx.globalAlpha = Math.min(1, Math.max(0, 1.4 - n.age / 1.6));
       const glyph = NOTE_GLYPHS[n.glyph];
       const nx = Math.round(n.x + 2 * Math.sin(n.age * 4 + n.phase));
-      glyph.forEach((row, r) => [...row].forEach((ch, c) => { if (ch === 'c') rect(nx + c, Math.round(n.y) + r, 1, 1, n.color); }));
+      const color = noteColor(n, up);
+      glyph.forEach((row, r) => [...row].forEach((ch, c) => { if (ch === 'c') rect(nx + c, Math.round(n.y) + r, 1, 1, color); }));
     }
     ctx.globalAlpha = 1;
   }
+  // (up in the Spirit Realm, notes still out from below it take its colours too:
+  // white and mint wouldn't show on its pale sky)
+  const noteColor = (n, up) => (up ? spiritAccent(n.color) : n.color);
 
   // ---------- animation ----------
   function update(dt) {
@@ -2024,7 +2029,7 @@ function createElevator(canvas, hooks = {}) {
     redrawScenery() { floorCache.clear(); musicCache.clear(); },
     checkLiveBoxes,
     // For the tests: the Spirit Realm's arrival and covers
-    spiritState: () => ({ done: spiritDone, at: spiritAt, quick: spiritQuick, time, covers: covers.map((c) => Boolean(c.picture)), notes: notes.map((n) => n.color) }),
+    spiritState: () => ({ done: spiritDone, at: spiritAt, quick: spiritQuick, time, covers: covers.map((c) => Boolean(c.picture)), notes: notes.map((n) => noteColor(n, tierForFloor(Math.floor(shown + 1e-6)) === 6)) }),
     // For the tests: where the residents stand on the car's floor right now ([] when nobody's about)
     residents() { return residentsAt === null ? [] : lastSpots.get(residentsAt) || []; },
     // Is the car moving, or are its doors on the way open or shut?

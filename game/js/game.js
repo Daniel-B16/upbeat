@@ -105,6 +105,7 @@
     onSound: (name, tier, data) => Sfx.lobby(name, tier, data),
     onTalk: () => deskTalk(),   // the desk bell rang: the receptionist answers
   });
+  window.__lobby = lobby;
   const compare = createCompare($('compareCanvas'));
 
   // While a song plays (and Web Audio can hear it), the panel moves with it a
@@ -449,10 +450,12 @@
   function muffleMusic() {
     if (!muffledEnding() || !musicWanted) return;
     Mixer.muffle(1, 0.45);           // as the doors slide shut (they take 0.45 s)
+    Sfx.padMuffle(0.45);             // the Spirit Realm's ringing chord dips with it
     elevator.setMuffled(true);       // the lights react at a little over half strength
   }
   let rideFade = null;   // the fade over the end-of-song climb: { round, target, endsAt }
   function endSongMusic(seconds, target = null) {
+    Sfx.padFade(seconds);            // the Spirit Realm's ringing chord fades away with the music
     if (!muffledEnding() || !musicWanted) return;
     Beat.songEnding(seconds);        // the building settles as the music fades
     elevator.setMusic(false);
@@ -479,6 +482,7 @@
   // A smooth fade, then pause. If the next song starts first, it isn't paused.
   function fadeOutMusic() {
     musicWanted = false;   // it's ending: don't let it restart while it fades
+    Sfx.padFade(MIX.fadeOut);
     Beat.songEnding(MIX.fadeOut);   // the building settles down as it fades
     Mixer.fadeOutSong(() => stopMusic());
   }
@@ -576,6 +580,7 @@
   // ---------- a round ----------
   function startRound(index) {
     state.index = index;
+    Sfx.padStop();   // each song's ringing chord starts from nothing
     const { song, preview, swapped } = state.rounds[index];
     state.round = {
       ...startScoring(song), // the facts to find and what's been found (match.js)
@@ -886,6 +891,7 @@
     state.playing = false;
     clearInterval(state.timer);
     stopMusic();
+    Sfx.padStop();
     elevator.react('scratch');   // the rider scratches their head as the song changes
     $('guessInput').disabled = true;
     $('tapToPlay').hidden = true;
@@ -1700,6 +1706,7 @@
     state.playing = false;
     clearInterval(state.timer);
     stopMusic();
+    Sfx.padStop();
     Sfx.hush('sting');
     elevator.setPhones(false);
     elevator.setCloseUp(false);

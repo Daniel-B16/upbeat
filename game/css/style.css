@@ -700,6 +700,32 @@ body.in-lobby .btn-settings:hover { filter: none; color: var(--gold-hi); backgro
 body.in-lobby .btn-settings:active { box-shadow: none; }
 body.in-lobby .btn-settings:focus-visible { outline: 4px solid var(--gold-hi); outline-offset: 3px; }
 
+/* ---- the Spirit Realm's lobby is light: its page text darkens, or gets a soft lilac backing ----
+   (only this lobby: the others keep their cream text and dark backings) */
+body.in-lobby[data-tier="6"] .lobby-pitch {
+  color: #3a2b72;
+  /* a pearl outline and glow instead of the dark one, so it reads over windows and staff lines alike */
+  text-shadow:
+    1px 0 0 #fff8ec, -1px 0 0 #fff8ec, 0 1px 0 #fff8ec, 0 -1px 0 #fff8ec,
+    0 0 4px #fff8ec, 0 0 9px #fff8ec, 0 0 16px rgba(255, 248, 236, 0.95);
+}
+body.in-lobby[data-tier="6"] .btn-sec,
+body.in-lobby[data-tier="6"] .btn-settings {
+  color: #fff8ec;
+  text-shadow: 0 2px 0 #2b1f5e;
+  background: rgba(74, 58, 140, 0.88);
+  border-color: rgba(255, 248, 236, 0.75);
+}
+body.in-lobby[data-tier="6"] .btn-sec:hover,
+body.in-lobby[data-tier="6"] .btn-settings:hover { color: #ffe08a; background: rgba(54, 40, 112, 0.95); border-color: #ffd66b; }
+/* focus rings in deep lilac: gold or white ones would vanish on the pale floor */
+body.in-lobby[data-tier="6"] .btn-sec:focus-visible,
+body.in-lobby[data-tier="6"] .btn-settings:focus-visible,
+body.in-lobby[data-tier="6"] .btn-daily:focus-visible { outline-color: #3a2b72; }
+body.in-lobby[data-tier="6"] .footer { background: rgba(70, 54, 132, 0.9); }
+body.in-lobby[data-tier="6"] .credit-line { color: #e8deff; }
+body.in-lobby[data-tier="6"] .error-line { background: rgba(58, 42, 116, 0.92); }
+
 /* ---- Settings: a small sheet that keeps the elevator and your rider in view ----
    On a wide screen it pops up above the Settings button, off to the left of the elevator;
    on a phone it's a short sheet along the bottom. */

@@ -68,7 +68,7 @@ const DESK_BELLS = [
   { dome: '#d8a838', shade: '#a87a20', hi: '#fff0a0', knob: '#b88a2a', base: '#3a404a', spark: '#d8f6ff' },
   { dome: '#e8b83c', shade: '#b0841e', hi: '#fff4b8', knob: '#c8962c', base: '#2a1a34', spark: '#fff4c0' },
   { dome: '#1a1a2e', shade: '#0a0a18', hi: '#00f0ff', knob: '#ff3ad0', base: '#05050f', spark: '#00f0ff', glow: '#00f0ff' },  // sleek
-  { dome: '#d8a838', shade: '#a87a20', hi: '#fff0a0', knob: '#b88a2a', base: '#2a1a4a', spark: '#b8fff0' },
+  { dome: '#e6f4ff', shade: '#9a88d0', hi: '#ffffff', knob: '#b8fff0', base: '#d9a23c', spark: '#d9a23c', crystal: '#cdb8ff' },  // crystal
 ];
 
 // Where each receptionist stands along the 32-pixel desk (from its left end):
@@ -86,6 +86,7 @@ function drawDeskBell(rect, { tier, x, top, ringing = false }) {
   rect(x + 1, top - 3, 1, 1, B.hi);                     // its shine
   if (B.rust) { rect(x + 2, top - 2, 1, 1, B.rust); rect(x + 4, top - 2, 1, 1, B.rust); }   // rust spots
   if (B.glow) rect(x, top - 1, 5, 1, B.glow);           // a lit edge round the base
+  if (B.crystal) rect(x + 2, top - 2, 1, 1, B.crystal); // a facet catching the light
   rect(x + 2, top - 4 + press, 1, 1, B.knob);           // the plunger
   if (!press) rect(x + 2, top - 5, 1, 1, B.knob);
   if (ringing) {                                        // a little ring of sparks

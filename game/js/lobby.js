@@ -32,19 +32,16 @@
  * measures the stage on the page and calls layout()); chooseLobbyFit() below
  * works out the pixel size and door height that make the most of the room.
  *
+ * The Spirit Realm's lobby is bright, like the ride up there (see spirit.js,
+ * whose colours and little pictures it shares): pearl and cream walls with
+ * gold trim, a faint music staff, arched windows onto the sky, clouds for a
+ * floor, and a harp that plays itself (its surprise).
+ *
  * Like elevator.js, it draws tiny pixels and lets CSS scale them up.
- * It reuses PALETTES (with its own copy of the Spirit Realm's old colours: LOBBY_PALETTES),
- * SPRITES, GLYPHS, seededRandom and shade from elevator.js.
+ * It reuses PALETTES, SPRITES, GLYPHS, seededRandom and shade from elevator.js.
  */
 
-// The lobby keeps the Spirit Realm's old look for now (a violet sky with aurora
-// ribbons): the building's palette for that zone changed (see spirit.js), so the
-// lobby has its own copy of the old one. The other zones share the building's.
-const LOBBY_PALETTES = typeof PALETTES === 'undefined' ? [] : PALETTES.map((P, tier) => (tier !== 6 ? P : {
-  wall: '#241540', wallDark: '#1c1033', trim: '#b8fff0', floor: '#cfc8f0', floorTop: '#ffffff',
-  shaft: '#120a24', rail: '#3a2a60', light: '#c8fff4', car: '#efeaff', carDark: '#9a88d0',
-  carHi: '#ffffff', cable: '#b8fff0', digit: '#b8fff0',
-}));
+const LOBBY_PALETTES = typeof PALETTES === 'undefined' ? [] : PALETTES;
 
 // The lobby elevator's doors: how long after the ding they start opening,
 // and how long they take to slide open or shut (seconds).
@@ -81,7 +78,7 @@ const FEATURES = [
   { sound: 'helicopter', length: (width) => (width + 60) / 55 },  // a helicopter flies past the windows
   { sound: 'champagne', length: () => 3.6 },                      // a bottle of champagne pops
   { sound: 'robot', length: () => 2.6 },                          // the robot receptionist chirps
-  { sound: 'harp', length: () => 3.6 },                           // a harp and rising sparkles
+  { sound: 'harp', length: () => 3.6 },                           // the harp plays itself, notes rising from it (see lobbyHarp)
 ];
 
 // Extra colours the lobby needs on top of each zone's palette.
@@ -92,8 +89,28 @@ const LOBBY_LOOK = [
   { ceiling: '#e8eef4', floorA: '#3a404a', floorB: '#424954', sign: '#0c141c', letters: '#5fd0ff' },
   { ceiling: '#120a1a', floorA: '#140c1c', floorB: '#1b1226', sign: '#08040c', letters: '#ffd34d' },
   { ceiling: '#05050f', floorA: '#101024', floorB: '#15152e', sign: '#000000', letters: '#ff3ad0' },
-  { ceiling: '#120a24', floorA: '#6f62a8', floorB: '#8d80c4', sign: '#120a24', letters: '#b8fff0' },
+  { ceiling: '#fff1dc', floorA: '#efe5fb', floorB: '#fffaf3', sign: '#fff8ec', letters: '#6e5bb8' },
 ];
+
+// The Spirit Realm lobby's own colours, on top of spirit.js's SPIRIT.
+const SPIRIT_LOBBY = {
+  // the wall, from the ceiling down: brightest under the lamps, warming towards the gold dado rail
+  bands: ['#fffdf7', '#fffaf1', '#fff6e8', '#fff2e0'],
+  wainscot: '#ffe8d3', panel: '#f4d2bb',
+  column: '#fffbf4', columnShade: '#ece0f6',
+  sky: ['#d6c6ff', '#efcdee', '#ffdcdc', '#ffe9cf', '#fff3d6'],   // through the windows: lilac at the top to pale gold
+  quiet: '#857b9f',            // the patch behind the page's buttons: a soft lilac-grey, not a dark shade
+  string: '#b9a8ee',           // the harp's strings at rest
+  aura: '#e9ddff',             // the ghost's glow
+  page: '#fff8ec', writing: '#cdb8ff', cover: '#e2709f',   // the guest book
+  bookGlow: '#ffe7a3',
+};
+// A firefly note: the tiny note (2 by 3) the door frame's and the harp's fireflies are drawn with.
+const FIREFLY_NOTE = ['.n', '.n', 'nn'];
+// The harp's surprise follows its sound (sound.js's lobby.harp): fifteen notes
+// sweeping up, one every 75 ms, then a high chord that rings from 1.2 s.
+const HARP_SWEEP = { notes: 15, gap: 0.075, ring: 1.2, strings: 8, fireflies: 9 };
+
 
 // Pixel letters for the sign above the elevator. Most are 3 pixels wide;
 // M, N and W need a little more room to stay readable.
@@ -176,6 +193,8 @@ function createLobby(canvas, { onSound, onTalk } = {}) {
   let talkUntil = -10;           // they're speaking (their mouth moves) until then
   let idle = null;               // an idle move in progress: { name, start, length }
   let nextIdle = 4;              // when the next one is due
+  let pageTurnAt = -10;          // the Spirit Realm's guest book: when a page last started turning
+  let nextPageTurn = 6;          // and when the next one is due
   const blinkPhase = Math.random() * 4;
   const reduced = () => (typeof reduceMotionQuery === 'function' ? reduceMotionQuery() : false);
 
@@ -286,20 +305,145 @@ function createLobby(canvas, { onSound, onTalk } = {}) {
       if (next !== y) { rect(from, y, x - from, thick, color); from = x; y = next; }
     }
   }
-  // One puff of the Spirit Realm's cloud floor, as a small picture (solid colours only).
-  const puffs = {};
-  function puff(x, y, color) {
-    let picture = puffs[color];
-    if (picture === undefined) {
-      picture = makeCanvas(9, 9);
+  // One stretch of a row of the Spirit Realm's cloud floor, `period` pixels long
+  // (the row repeats it): a body of cloud with three round tops, a bright edge on
+  // each, shaded soft lilac underneath. Three kinds (v), painted once as pictures.
+  const CLOUD_ROW = { period: 48, height: 16, step: 8 };
+  function paintCloudRow(v, ox, oy) {
+    const P = CLOUD_ROW.period;
+    const tops = [[4 + v * 3, 5], [20 + v * 5, 6 - (v % 2)], [35 + v * 2, 4 + (v % 2)]];
+    // (each top is drawn a period to the left and right too, so the stretches join up seamlessly)
+    const each = (fn) => { for (const shift of [-P, 0, P]) for (const [mx, r] of tops) fn(ox + mx + shift, r); };
+    each((x, r) => disc(x, oy + 8, r, SPIRIT.cloudShade));   // the shade, a pixel lower
+    rect(ox, oy + 9, P, 6, SPIRIT.cloudShade);
+    each((x, r) => disc(x, oy + 7, r, SPIRIT.cloud));
+    rect(ox, oy + 8, P, 4, SPIRIT.cloud);
+    each((x, r) => rect(x - 1, oy + 7 - r, 3, 1, '#ffffff'));
+    rect(ox, oy + 14, P, 1, SPIRIT.cloudDeep);
+  }
+  const cloudRows = [];
+  function cloudRow(v, x, y) {
+    if (cloudRows[v] === undefined) {
+      const picture = makeCanvas(CLOUD_ROW.period, CLOUD_ROW.height);
       if (picture) {
         ctx = picture.getContext('2d');
-        try { disc(4, 4, 4, color); rect(2, 0, 4, 1, '#b4a8e6'); } finally { ctx = screen; }
+        // (only its own columns land in the picture: the tops drawn a period away fall off its edges)
+        try { paintCloudRow(v, 0, 0); } finally { ctx = screen; }
       }
-      puffs[color] = picture;
+      cloudRows[v] = picture;
     }
-    if (!picture) { disc(x, y, 4, color); rect(x - 2, y - 4, 4, 1, '#b4a8e6'); return; }
-    ctx.drawImage(picture, Math.round(x) - 4, Math.round(y) - 4);
+    if (!cloudRows[v]) {
+      ctx.save(); ctx.beginPath(); ctx.rect(x, y, CLOUD_ROW.period, CLOUD_ROW.height); ctx.clip();
+      paintCloudRow(v, x, y);
+      ctx.restore();
+      return;
+    }
+    ctx.drawImage(cloudRows[v], x, y);
+  }
+
+  // ---------- the Spirit Realm's pieces ----------
+  // One of spirit.js's little pictures (SPIRIT_PICTURES), drawn at x, y.
+  function spiritPic(name, x, y) {
+    const { rows, colors } = SPIRIT_PICTURES[name];
+    rows.forEach((row, r) => [...row].forEach((ch, c) => { if (ch !== '.') rect(x + c, y + r, 1, 1, colors[ch]); }));
+  }
+  // A picture with a 1-pixel outline round it in `color` (so it shows on a pale wall).
+  function outlined(pic, x, y, color) {
+    const { rows, colors } = pic;
+    const filled = (r, c) => r >= 0 && r < rows.length && c >= 0 && c < rows[r].length && rows[r][c] !== '.';
+    for (let r = -1; r <= rows.length; r++) {
+      for (let c = -1; c <= rows[0].length; c++) {
+        if (!filled(r, c) && (filled(r - 1, c) || filled(r + 1, c) || filled(r, c - 1) || filled(r, c + 1))) rect(x + c, y + r, 1, 1, color);
+      }
+    }
+    rows.forEach((row, r) => [...row].forEach((ch, c) => { if (ch !== '.') rect(x + c, y + r, 1, 1, colors[ch]); }));
+  }
+  // The rows of an arch-topped shape: a box `w` wide and `h` tall whose top is a
+  // half circle. Returns [y, x, width] for each row.
+  function archRows(x, top, w, h) {
+    const r = w / 2;
+    const out = [];
+    for (let y = 0; y < h; y++) {
+      const dy = r - y - 0.5;
+      const half = y < r ? Math.sqrt(Math.max(0, r * r - dy * dy)) : r;
+      const span = Math.max(1, Math.round(half * 2));
+      out.push([top + y, Math.round(x + r - span / 2), span]);
+    }
+    return out;
+  }
+  // Where a Spirit Realm window sits on the wall above x: its outer box.
+  function spiritWindow(x, top, floorY) {
+    const w = 24;
+    const h = clamp(Math.round((floorY - top) * 0.3), 26, 40);
+    return { x: x - w / 2, top: top + 9, w, h };
+  }
+  // What's seen through it (it moves, so it's drawn every frame, inside the glass):
+  // a little floating island with a blossom tree, or the golden record rising
+  // like a sun over the clouds, slowly turning.
+  function spiritWindowView(x, top, floorY, variant) {
+    const win = spiritWindow(x, top, floorY);
+    const still = reduced();
+    const inner = { x: win.x + 1, y: win.top + 1, w: win.w - 2, h: win.h - 1 };
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(inner.x, inner.y + inner.w / 2, inner.w, inner.h - inner.w / 2);   // (the straight part of the glass…
+    ctx.arc(inner.x + inner.w / 2, inner.y + inner.w / 2, inner.w / 2, Math.PI, 0); // …and its round top)
+    ctx.clip();
+    const bottom = win.top + win.h;
+    if (variant % 2) { // the floating island
+      const iy = Math.round(win.top + win.h * 0.52 + (still ? 0 : 1.5 * Math.sin(time * 1.2 + x)));
+      rect(x - 7, iy, 14, 2, '#8fe3c2');
+      rect(x - 7, iy, 14, 1, SPIRIT.mint);
+      rect(x - 6, iy + 2, 12, 2, '#b9a6ec');
+      rect(x - 4, iy + 4, 8, 2, SPIRIT.line);
+      rect(x - 1, iy + 6, 2, 1, SPIRIT.line);
+      rect(x + 2, iy - 5, 1, 5, SPIRIT.goldDeep);               // a little tree
+      disc(x + 2, iy - 7, 3, SPIRIT.rose);
+      rect(x + 1, iy - 8, 1, 1, SPIRIT.roseDeep);
+      rect(x + 3, iy - 6, 1, 1, SPIRIT.goldDeep);
+      ctx.globalAlpha = 0.6;                                   // and a tiny waterfall off its edge
+      rect(x - 6, iy + 2, 1, 7 + (still ? 0 : Math.round(Math.sin(time * 4))), '#ffffff');
+      ctx.globalAlpha = 1;
+      drawSpiritCloud(rect, x - 11, bottom - 1, 9);
+    } else { // the record sun over the clouds
+      const r = 7;
+      drawSpiritRecord(rect, Math.round(x), bottom - 7, r, still ? 0.15 : ((time / 10) % 1));
+      drawSpiritCloud(rect, x - 12, bottom, 13);
+      drawSpiritCloud(rect, x, bottom + 1, 12);
+    }
+    ctx.restore();
+  }
+  // The faint music staff flowing across the upper wall, as in the ride: five
+  // soft lilac lines in a gentle wave (still with reduced motion), and a few
+  // notes riding it, stepping from line to space every so often.
+  let staffTile = null;   // one wavelength of the five lines, painted once
+  function spiritStaff(floorY, ceilH) {
+    const P = SPIRIT_STAFF_WAVE;
+    const gap = SPIRIT_STAFF_GAP;
+    const base = ceilH + Math.round((floorY - ceilH) * 0.42);
+    const shift = reduced() ? 0 : Math.round(time * 4) % P;
+    const wave = (x) => base + spiritStaffWave(x + shift);
+    if (staffTile === null) {
+      staffTile = makeCanvas(P, 7 + 4 * gap) || false;
+      if (staffTile) {
+        ctx = staffTile.getContext('2d');
+        try { for (let x = 0; x < P; x++) for (let l = 0; l < 5; l++) rect(x, 3 + spiritStaffWave(x) + l * gap, 1, 1, SPIRIT.line); } finally { ctx = screen; }
+      }
+    }
+    ctx.globalAlpha = 0.32;
+    if (staffTile) {
+      for (let x = -shift; x < W; x += P) ctx.drawImage(staffTile, x, base - 3);
+    } else {
+      for (let l = 0; l < 5; l++) ribbon((x) => wave(x) + l * gap, 1, SPIRIT.line);
+    }
+    ctx.globalAlpha = 0.7;
+    const step = reduced() ? 0 : Math.floor(time / 0.8);
+    for (let x = 14, j = 0; x < W; x += 37, j++) { // a note now and then along it
+      const pos = (j * 3 + step + (j % 2) * 2) % 9;   // on a line or in a space
+      const head = wave(x) + Math.round((pos * gap) / 2) - 1;
+      spiritPic(j % 3 === 1 ? 'staffNoteGold' : 'staffNote', x, head - 4);
+    }
+    ctx.globalAlpha = 1;
   }
 
   // Draw a line of sign text. colorFor(i) picks each letter's colour.
@@ -345,24 +489,22 @@ function createLobby(canvas, { onSound, onTalk } = {}) {
         rect(x, y, 1, 1, on ? (i % 4 ? '#ffffff' : '#00f0ff') : '#222244');
       }
       rect(0, ceilH + 1, W, 1, P.trim);
-    } else if (tier === 6) { // Spirit Realm: a violet sky with aurora ribbons
-      const midY = ceilH + (floorY - ceilH) * 0.35;
-      rect(0, midY, W, (floorY - ceilH) * 0.4, '#2c1a4e');
-      for (let i = 0; i < W * floorY / 160; i++) {
-        const on = Math.sin(time * 2 + i * 1.7) > 0;
-        const x = rnd() * W;
-        const y = ceilH + rnd() * (floorY - ceilH - 10);
-        if (on) rect(x, y, 1, 1, '#ffffff');
+    } else if (tier === 6) { // Spirit Realm: pearl and cream, lit from above, with a gold dado rail
+      const dado = floorY - 15;
+      const bands = SPIRIT_LOBBY.bands;
+      const step = (dado - ceilH) / bands.length;
+      bands.forEach((color, i) => rect(0, ceilH + Math.round(i * step), W, Math.round((i + 1) * step) - Math.round(i * step), color));
+      for (let i = 1; i < bands.length; i++) { // a checkered dither where they meet
+        const y = ceilH + Math.round(i * step);
+        for (let x = 0; x < W; x += 2) { rect(x, y - 1, 1, 1, bands[i]); rect(x, y, 1, 1, bands[i - 1]); }
       }
-      ctx.globalAlpha = 0.5;
-      const ribbons = [[0.18, '#3fcf9f', 3, 0.7], [0.3, '#7affd4', 2, -0.5], [0.45, '#e07ac8', 2, 0.4]];
-      for (const [at, color, thick, speed] of ribbons) {
-        const base = ceilH + (floorY - ceilH) * at;
-        ribbon((x) => base + 5 * Math.sin(x * 0.06 + time * speed) + 2 * Math.sin(x * 0.17 - time), thick, color);
-      }
-      ctx.globalAlpha = 1;
+      rect(0, dado, W, 1, SPIRIT.gold);
+      rect(0, dado + 1, W, 1, SPIRIT.goldDeep);
+      rect(0, dado + 2, W, floorY - dado - 2, SPIRIT_LOBBY.wainscot);
+      for (let x = 7; x < W; x += 16) rect(x, dado + 4, 1, floorY - dado - 8, SPIRIT_LOBBY.panel);   // its panels
+      rect(0, floorY - 4, W, 1, SPIRIT_LOBBY.panel);
     }
-    rect(0, floorY - 2, W, 2, tier === 0 ? '#2a221b' : P.trim); // skirting board
+    if (tier !== 6) rect(0, floorY - 2, W, 2, tier === 0 ? '#2a221b' : P.trim); // skirting board (the Spirit Realm's clouds come up to its wall)
   }
 
   // A window, painting or porthole on the wall, centred at x.
@@ -441,30 +583,14 @@ function createLobby(canvas, { onSound, onTalk } = {}) {
         }
         bx += bw + 1;
       }
-    } else if (tier === 6) {
-      const cy = top + Math.min(20, h / 2);
-      if (variant % 2) { // a little floating island with a tree
-        const iy = cy + Math.round(2 * Math.sin(time * 1.2 + x));
-        rect(x - 9, iy, 18, 3, '#7ad08a');
-        rect(x - 7, iy + 3, 14, 2, '#6a4a7a');
-        rect(x - 4, iy + 5, 8, 2, '#4a3460');
-        rect(x - 1, iy + 7, 2, 1, '#4a3460');
-        rect(x + 2, iy - 6, 1, 6, '#6a4a3a');
-        disc(x + 2, iy - 8, 3, '#ff9ad8');
-        ctx.globalAlpha = 0.5;
-        rect(x - 6, iy + 3, 1, 8 + Math.round(Math.sin(time * 4)), '#b8fff0'); // a tiny waterfall
-        ctx.globalAlpha = 1;
-      } else { // a glowing spirit portal
-        ctx.globalAlpha = 0.35;
-        disc(x, cy, 13, '#b8fff0');
-        ctx.globalAlpha = 1;
-        disc(x, cy, 11, '#b8fff0');
-        disc(x, cy, 9, '#3a1f6a');
-        disc(x, cy, 5, '#5a2f9a');
-        const a = time * 2;
-        rect(x + Math.round(7 * Math.cos(a)), cy + Math.round(7 * Math.sin(a)), 1, 1, '#ffffff');
-        rect(x + Math.round(4 * Math.cos(-a * 1.5)), cy + Math.round(4 * Math.sin(-a * 1.5)), 1, 1, '#ff9ad8');
-      }
+    } else if (tier === 6) { // an arched window onto the Spirit Realm's sky (what's in it: spiritWindowView)
+      const win = spiritWindow(x, top, floorY);
+      archRows(win.x - 1, win.top - 1, win.w + 2, win.h + 2).forEach(([y, x0, w]) => rect(x0, y, w, 1, SPIRIT.goldDeep));
+      archRows(win.x, win.top, win.w, win.h).forEach(([y, x0, w]) => rect(x0, y, w, 1, SPIRIT.gold));
+      const sky = archRows(win.x + 1, win.top + 1, win.w - 2, win.h - 1);
+      sky.forEach(([y, x0, w], i) => rect(x0, y, w, 1, SPIRIT_LOBBY.sky[Math.min(4, Math.floor((i * 5) / sky.length))]));
+      rect(win.x - 2, win.top + win.h, win.w + 4, 2, SPIRIT.gold);             // the sill
+      rect(win.x - 2, win.top + win.h + 2, win.w + 4, 1, SPIRIT.goldDeep);
     } else { // porthole with a planet
       const cy = top + Math.min(20, h / 2);
       disc(x, cy, 12, P.trim);
@@ -498,14 +624,17 @@ function createLobby(canvas, { onSound, onTalk } = {}) {
     } else if (tier === 5) {
       const c = Math.sin(time * 4 + x) > 0 ? '#00f0ff' : '#ff3ad0';
       rect(x - 6, ceilH + 2, 12, 1, c);
-    } else { // floating will-o'-the-wisps
-      for (const [dx, phase] of [[-7, 0], [6, 2]]) {
-        const wy = ceilH + 5 + Math.round(2 * Math.sin(time * 1.6 + phase + x));
-        ctx.globalAlpha = 0.35;
-        rect(x + dx - 1, wy - 1, 4, 4, P.light);
-        ctx.globalAlpha = 1;
-        rect(x + dx, wy, 2, 2, '#ffffff');
-      }
+    } else { // Spirit Realm: a little gold lamp, its soft light falling on the wall below
+      const glow = 0.24 + (reduced() ? 0 : 0.05 * Math.sin(time * 1.3 + x));
+      ctx.globalAlpha = glow * 0.55;
+      disc(x, ceilH + 6, 5, SPIRIT.gold);
+      ctx.globalAlpha = glow;
+      disc(x, ceilH + 5, 3, '#ffeeb8');
+      ctx.globalAlpha = 1;
+      rect(x, ceilH, 1, 2, SPIRIT.goldDeep);       // its rod
+      rect(x - 2, ceilH + 2, 5, 1, SPIRIT.gold);   // the shade
+      rect(x - 2, ceilH + 3, 5, 1, SPIRIT.goldDeep);
+      rect(x - 1, ceilH + 4, 3, 1, '#fffbe8');     // the bulb
     }
   }
 
@@ -571,19 +700,24 @@ function createLobby(canvas, { onSound, onTalk } = {}) {
         rect(x + 8, fy - 5, 1, 5, '#0a0a0a');
         rect(x + 4, fy - 15, 6, 5, '#141414');
       }
-    } else if (tier === 6) {
-      if (v === 0) { // a friendly ghost
-        ctx.globalAlpha = 0.85;
-        sprite('ghost', x - 3, fy - 12 + Math.round(2 * Math.sin(time * 2 + x)));
-        ctx.globalAlpha = 1;
-        rect(x - 3, fy - 1, 7, 1, '#9a88d0');
-      } else if (v === 1) {
-        onFloor('crystal', x - 8, fy);
-        onFloor('crystal', x + 1, fy);
-        if (Math.sin(time * 3 + x) > 0.6) rect(x + 4, fy - 6, 1, 1, '#ffffff');
-      } else {
-        sprite('lantern', x - 7, fy - 22 + Math.round(Math.sin(time * 1.5 + x)));
-        sprite('lantern', x + 3, fy - 14 + Math.round(Math.sin(time * 1.5 + x + 2)));
+    } else if (tier === 6) { // musical things floating over the clouds, as in the ride up here
+      const still = reduced();
+      const bob = (speed, phase) => (still ? 0 : Math.round(Math.sin(time * speed + x + phase)));
+      if (v === 0) { // a saxophone
+        rect(x - 3, fy - 1, 7, 1, SPIRIT.cloudDeep);   // its shadow on the clouds
+        spiritPic('sax', x - 4, fy - 19 + bob(1.3, 0));
+      } else if (v === 1) { // two records, slowly turning
+        rect(x - 9, fy - 1, 9, 1, SPIRIT.cloudDeep);
+        rect(x + 3, fy - 1, 7, 1, SPIRIT.cloudDeep);
+        const turn = still ? 0.15 : (time / 6) % 1;
+        drawSpiritVinyl(rect, x - 5, fy - 11 + bob(1.1, 0), 6, turn, SPIRIT.rose);
+        drawSpiritVinyl(rect, x + 7, fy - 20 + bob(1.1, 2), 5, (turn + 0.4) % 1, SPIRIT.gold);
+      } else { // a song spirit, hopping now and then, with a little shadow
+        const kind = ['spiritRose', 'spiritGold', 'spiritMint'][Math.abs(Math.round(x / 48)) % 3];
+        const phase = (time * 0.9 + x * 0.37) % 2.4;
+        const hop = still || phase > 0.5 ? 0 : Math.round(3 * Math.sin((phase / 0.5) * Math.PI));
+        rect(x - 3, fy - 1, 7, 1, SPIRIT.cloudDeep);
+        spiritPic(kind, x - 4, fy - 12 - hop);
       }
     } else {
       if (v === 0) onFloor('robot', x - 3, fy);
@@ -606,12 +740,14 @@ function createLobby(canvas, { onSound, onTalk } = {}) {
     else if (tier === 3) { rect(x - 2, ceilH, 4, h, '#c4ccd4'); rect(x - 1, ceilH, 1, h, '#ffffff'); }
     else if (tier === 4) { rect(x - 2, ceilH, 4, h, P.trim); rect(x - 1, ceilH, 1, h, '#fff0a0'); }
     else if (tier === 5) { rect(x - 1, ceilH, 2, h, Math.sin(time * 3 + x) > 0 ? '#00f0ff' : '#5ae8ff'); }
-    else { // a soft beam of light
-      ctx.globalAlpha = 0.18 + 0.06 * Math.sin(time * 2 + x);
-      rect(x - 4, ceilH, 8, h, P.trim);
-      ctx.globalAlpha = 0.4;
-      rect(x - 1, ceilH, 2, h, '#ffffff');
-      ctx.globalAlpha = 1;
+    else { // Spirit Realm: a slim pearl column, gold at its head and foot
+      const foot = floorY - 15;   // (it stands on the dado rail)
+      rect(x - 2, ceilH, 4, foot - ceilH, SPIRIT_LOBBY.column);
+      rect(x + 1, ceilH, 1, foot - ceilH, SPIRIT_LOBBY.columnShade);
+      rect(x - 3, ceilH, 6, 2, SPIRIT.gold);
+      rect(x - 3, ceilH + 2, 6, 1, SPIRIT.goldDeep);
+      rect(x - 3, foot - 3, 6, 3, SPIRIT.gold);
+      rect(x - 3, foot - 3, 6, 1, SPIRIT.goldDeep);
     }
   }
 
@@ -634,15 +770,17 @@ function createLobby(canvas, { onSound, onTalk } = {}) {
     } else if (tier === 4) {
       for (let x = 0; x < W; x += 12) rect(x, floorY, 1, H - floorY, '#3a2a10');
       for (let y = floorY + 8; y < H; y += 10) rect(0, y, W, 1, '#3a2a10');
-    } else if (tier === 6) { // a floor of soft clouds, drifting slowly
-      for (let y = floorY + 2, row = 0; y < H + 4; y += 7, row++) {
-        const drift = (time * (row % 2 ? 2 : -2)) % 16;
-        for (let x = -16 + (row % 2) * 8 + drift; x < W + 16; x += 16) puff(x, y, L.floorB);
+    } else if (tier === 6) { // a floor of full, bright clouds: banks of it, row after row, drifting slowly
+      const still = reduced();
+      const P = CLOUD_ROW.period;
+      for (let y = floorY - 4, row = 0; y < H; y += CLOUD_ROW.step, row++) {
+        const drift = still ? 0 : (((time * 2 * (row % 2 ? 1 : -1)) % P) + P) % P;
+        for (let x = drift - P; x < W; x += P) cloudRow(row % 3, Math.round(x), y);
       }
-      ctx.globalAlpha = 0.35; // a glowing path from the elevator
+      ctx.globalAlpha = 0.38; // a path of soft gold light from the elevator
       for (let y = floorY; y < H; y++) {
         const half = doorW / 2 + 1 + (y - floorY) * 0.45;
-        rect(cx - half, y, half * 2, 1, '#b8fff0');
+        rect(cx - half, y, half * 2, 1, SPIRIT.gold);
       }
       ctx.globalAlpha = 1;
     } else {
@@ -668,7 +806,8 @@ function createLobby(canvas, { onSound, onTalk } = {}) {
   function quietCarpet(L) {
     const { from, to } = spotAt.quiet || {};
     if (from === undefined || from >= H) return;
-    const dark = shade(L.floorA, 0.18);
+    // (on the Spirit Realm's bright clouds, a soft lilac-grey rather than a dark shade)
+    const dark = tier === 6 ? SPIRIT_LOBBY.quiet : shade(L.floorA, 0.18);
     const band = 2;
     const span = Math.max(8, to - from);
     for (let y = Math.max(0, Math.round(from)); y < H; y += band) {
@@ -682,23 +821,38 @@ function createLobby(canvas, { onSound, onTalk } = {}) {
   // The frame around the doors (and, up in the Spirit Realm, its glow).
   function doorFrame(x, y, doorW, doorH) {
     const P = LOBBY_PALETTES[tier];
-    if (tier === 6) {
-      ctx.globalAlpha = 0.3 + 0.1 * Math.sin(time * 2);
-      rect(x - 6, y - 6, doorW + 12, doorH + 6, P.trim);
+    if (tier === 6) { // a gentle gold glow round it, and a fine deep-gold edge so it shows on the pale wall
+      ctx.globalAlpha = 0.26 + 0.06 * Math.sin(time * 2);
+      rect(x - 6, y - 6, doorW + 12, doorH + 6, SPIRIT.gold);
       ctx.globalAlpha = 1;
+      rect(x - 4, y - 4, doorW + 8, doorH + 4, SPIRIT.goldDeep);
     }
     rect(x - 3, y - 3, doorW + 6, doorH + 3, tier === 0 ? '#5e5142' : P.trim);
     if (tier === 5) {
       rect(x - 4, y - 4, 1, doorH + 4, P.trim);
       rect(x + doorW + 3, y - 4, 1, doorH + 4, P.trim);
     }
-    if (tier === 6) {
-      for (let i = 0; i < 6; i++) { // drifting sparkles
-        const sy = y + doorH - ((time * 8 + i * 9) % doorH);
-        const sx = i % 2 ? x - 5 : x + doorW + 4;
-        rect(sx, sy, 1, 1, '#ffffff');
+    if (tier === 6) { // firefly notes drifting up beside it (with reduced motion they stay put and glow)
+      const still = reduced();
+      for (let i = 0; i < 6; i++) {
+        const sy = y + doorH - (still ? (i * 9 + 5) % doorH : (time * 8 + i * 9) % doorH);
+        const sx = i % 2 ? x - 7 : x + doorW + 5;
+        firefly(sx, Math.round(sy) - 2, i, 0.6 + 0.4 * Math.sin(time * 2.4 + i * 1.9));
       }
     }
+  }
+  // One firefly note: a tiny note in a deep colour (gold, lilac or rose by `which`)
+  // with a soft glow of its pastel round it, `bright` (0 to 1) as strong as it shines.
+  function firefly(x, y, which, bright = 1) {
+    const deep = SPIRIT_ACCENTS[which % 3];
+    const soft = [SPIRIT.gold, SPIRIT.lilac, SPIRIT.rose][which % 3];
+    const a = ctx.globalAlpha;
+    ctx.globalAlpha = a * 0.45 * bright;
+    rect(x - 1, y, 4, 3, soft);
+    rect(x, y - 1, 2, 5, soft);
+    ctx.globalAlpha = a * (0.45 + 0.55 * bright);
+    FIREFLY_NOTE.forEach((row, r) => [...row].forEach((ch, c) => { if (ch === 'n') rect(x + c, y + r, 1, 1, deep); }));
+    ctx.globalAlpha = a;
   }
 
   // The doors themselves, shut. When they open, this is drawn twice, once
@@ -730,6 +884,8 @@ function createLobby(canvas, { onSound, onTalk } = {}) {
       }
     } else if (tier === 5) {
       rect(x + 2, y + doorH / 2, doorW - 4, 1, '#ff3ad0');
+    } else if (tier === 6) { // a gold note on each door
+      for (const nx of [x + doorW / 4 - 3, cx + doorW / 4 - 3]) silhouette('note', Math.round(nx), y + Math.round(doorH * 0.38), SPIRIT.goldDeep);
     }
   }
 
@@ -737,13 +893,15 @@ function createLobby(canvas, { onSound, onTalk } = {}) {
   // handrail, darker than the doors so you can tell they've opened.
   function carInside(x, y, doorW, doorH) {
     const P = LOBBY_PALETTES[tier];
-    const base = tier === 6 ? '#c8b8ff' : P.car;
-    rect(x, y, doorW, doorH, shade(base, 0.45));                   // back wall
-    for (let px = x + 6; px < x + doorW - 5; px += 6) rect(px, y + 4, 1, doorH - 8, shade(base, 0.35)); // panels
-    rect(x, y, 3, doorH, shade(base, 0.3));                         // side walls
-    rect(x + doorW - 3, y, 3, doorH, shade(base, 0.3));
-    rect(x, y, doorW, 2, shade(base, 0.25));                        // ceiling
-    rect(x, y + doorH - 3, doorW, 3, shade(base, 0.6));             // the car's floor
+    const base = P.car;
+    // (the Spirit Realm's car is soft lilac inside, lighter than the others but still darker than its pearl doors)
+    const tone = tier === 6 ? ['#cfc0f2', '#c2b1ec', '#b6a4e6', '#a996e0', '#e4daf9'] : [0.45, 0.35, 0.3, 0.25, 0.6].map((k) => shade(base, k));
+    rect(x, y, doorW, doorH, tone[0]);                               // back wall
+    for (let px = x + 6; px < x + doorW - 5; px += 6) rect(px, y + 4, 1, doorH - 8, tone[1]); // panels
+    rect(x, y, 3, doorH, tone[2]);                                   // side walls
+    rect(x + doorW - 3, y, 3, doorH, tone[2]);
+    rect(x, y, doorW, 2, tone[3]);                                   // ceiling
+    rect(x, y + doorH - 3, doorW, 3, tone[4]);                       // the car's floor
     rect(x + 3, y + Math.round(doorH * 0.55), doorW - 6, 1, P.trim); // handrail
     const bulbOn = tier !== 0 || Math.sin(time * 23) > -0.6;        // the old car's bulb flickers
     rect(x + 5, y + 2, doorW - 10, 1, bulbOn ? '#ffffff' : '#5a5030');
@@ -801,8 +959,9 @@ function createLobby(canvas, { onSound, onTalk } = {}) {
     const digitsWidth = display.length * 4 - 1;
     const boxW = digitsWidth + 9;
     const boxX = Math.round(cx - boxW / 2);
-    rect(boxX, y - 13, boxW, 9, '#000000');
-    rect(boxX + 2, y - 10, 2, 2, Math.sin(time * 3) > 0 ? '#7fff7f' : '#224422');
+    rect(boxX, y - 13, boxW, 9, tier === 6 ? SPIRIT.plate : '#000000');
+    if (tier === 6) rect(boxX + 2, y - 10, 2, 2, Math.sin(time * 3) > 0 ? SPIRIT.gold : '#9c8ad6');
+    else rect(boxX + 2, y - 10, 2, 2, Math.sin(time * 3) > 0 ? '#7fff7f' : '#224422');
     ctx.fillStyle = P.digit;
     [...display].forEach((ch, i) => {
       GLYPHS[ch].forEach((row, r) => [...row].forEach((bit, c) => {
@@ -824,6 +983,10 @@ function createLobby(canvas, { onSound, onTalk } = {}) {
     const lines = [name, 'LOBBY'];
     const width = Math.max(...lines.map(signWidth)) + 8;
     const top = doorTop - 33;
+    if (tier === 6) { // a pearl plaque in a gold frame, with a soft lilac shadow under it
+      rect(cx - width / 2 - 1, top - 1, width + 2, 19, SPIRIT.goldDeep);
+      rect(cx - width / 2, top + 18, width, 1, SPIRIT_LOBBY.columnShade);
+    }
     rect(cx - width / 2, top, width, 17, L.sign);
     rect(cx - width / 2, top, width, 1, LOBBY_PALETTES[tier].trim);
     lines.forEach((line, row) => {
@@ -977,21 +1140,118 @@ function createLobby(canvas, { onSound, onTalk } = {}) {
     }
   }
 
-  // Spirit Realm: sparkles drift up out of the clouds, all over the room.
-  function risingSparkles(floorY) {
+  // Spirit Realm: a harp standing beside the elevator, gold, 20 pixels wide and
+  // 34 tall, with eight strings, longest by its pillar. Its surprise follows the
+  // harp sound note for note: fifteen notes sweep up the strings, one every 75 ms,
+  // each string jumping and glowing as it's plucked; then, as the high chord rings
+  // from 1.2 s, the whole harp glows, and nine firefly notes rise from it.
+  // With reduced motion the strings only light up, and the notes glow where they hang.
+  // `x` is its middle, `fy` the floor.
+  const harpNeck = (x0, fy, c) => fy - 31 + Math.round(2.5 * Math.sin(((c - 3) / 16) * Math.PI * 1.5));
+  const harpBox = (x0, fy, c) => Math.round(fy - 3 - (c - 3) * (22 / 15));
+  function lobbyHarp(x, fy) {
+    const x0 = x - 10;
+    spot('feature', x0 - 1, fy - 35, 23, 35);
     const ft = featureTime();
-    if (ft < 0) return;
-    const colors = ['#b8fff0', '#ff9ad8', '#ffffff'];
-    for (let i = 0; i < 48; i++) {
-      const age = ft - (i * 0.37) % 1.6;
-      if (age < 0 || age > 2) continue;
-      ctx.globalAlpha = 1 - age / 2;
-      const sx = ((i * 61) % 97) / 97 * W + 3 * Math.sin(age * 2 + i);
-      const sy = floorY + 6 - age * 30;
-      rect(sx, sy, 1, 1, colors[i % 3]);
-      if (i % 2 === 0) { rect(sx - 1, sy, 3, 1, colors[i % 3]); rect(sx, sy - 1, 1, 3, colors[i % 3]); }
+    const still = reduced();
+    // the glow round it while the chord rings
+    const ring = ft < HARP_SWEEP.ring ? 0 : Math.max(0, Math.min(1, (ft - HARP_SWEEP.ring) / 0.5) * Math.min(1, (3.5 - ft) / 1.2));
+    if (ring > 0) { // a soft round glow behind it
+      ctx.globalAlpha = 0.14 * ring;
+      disc(x0 + 10, fy - 17, 17, SPIRIT.gold);
+      ctx.globalAlpha = 0.18 * ring;
+      disc(x0 + 10, fy - 17, 12, '#ffe9a8');
+      ctx.globalAlpha = 1;
     }
+    // the strings, behind the frame; a plucked one jumps a pixel (in its middle) and glows gold
+    for (let s = 0; s < HARP_SWEEP.strings; s++) {
+      const c = 4 + s * 2;
+      const top = harpNeck(x0, fy, c) + 2;
+      const bottom = harpBox(x0, fy, c) - 1;
+      const len = bottom - top;
+      if (len < 2) continue;
+      const age = harpPluck(ft, s);
+      const b = age < 0 ? 0 : Math.max(0, 1 - age / 0.5);   // how bright it still is
+      const lit = Math.max(b, ring * 0.5);
+      if (lit > 0) {
+        ctx.globalAlpha = 0.5 * lit;
+        rect(x0 + c - 1, top, 3, len, '#ffe9a8');
+        ctx.globalAlpha = 1;
+      }
+      const color = b > 0.55 ? SPIRIT.goldDeep : b > 0.15 || ring > 0.6 ? '#e2b85c' : SPIRIT_LOBBY.string;
+      const jump = !still && b > 0.2 ? (Math.floor(time * 30) % 2 ? 1 : -1) : 0;
+      const third = Math.round(len / 3);
+      rect(x0 + c, top, 1, third, color);
+      rect(x0 + c + jump, top + third, 1, len - 2 * third, color);
+      rect(x0 + c, bottom - third, 1, third, color);
+    }
+    // the frame: the pillar with its crown and foot, the curved neck, the slanting sound box
+    rect(x0 + 1, fy - 31, 2, 29, SPIRIT.goldDeep);
+    rect(x0 + 1, fy - 31, 1, 29, SPIRIT.gold);
+    rect(x0, fy - 33, 4, 2, SPIRIT.gold);
+    rect(x0 + 1, fy - 34, 2, 1, SPIRIT.goldDeep);
+    rect(x0 - 1, fy - 2, 9, 2, SPIRIT.goldDeep);
+    rect(x0, fy - 2, 7, 1, SPIRIT.gold);
+    for (let c = 3; c <= 19; c++) {
+      const ny = harpNeck(x0, fy, c);
+      rect(x0 + c, ny, 1, 1, SPIRIT.goldDeep);
+      rect(x0 + c, ny + 1, 1, 1, SPIRIT.gold);
+    }
+    for (let c = 3; c <= 18; c++) {
+      const by = harpBox(x0, fy, c);
+      rect(x0 + c, by, 2, 1, SPIRIT.gold);
+      rect(x0 + c, by + 1, 2, 1, SPIRIT.goldDeep);
+    }
+    rect(x0 + 19, harpNeck(x0, fy, 19) + 1, 1, harpBox(x0, fy, 19) - harpNeck(x0, fy, 19), SPIRIT.goldDeep);
+    // the firefly notes rising from it
+    if (ft < 0) return;
+    for (let j = 0; j < HARP_SWEEP.fireflies; j++) {
+      const age = ft - (0.15 + j * 0.27);
+      if (age < 0 || age > 2.2) continue;
+      const bright = Math.min(1, age / 0.25) * Math.min(1, (2.2 - age) / 0.6);
+      const startX = x0 + 4 + ((j * 5) % 15);
+      if (still) { // they hang where they'd be halfway up, and glow and fade there
+        firefly(startX, fy - 38 - (j % 3) * 4, j, bright);
+      } else {
+        firefly(Math.round(startX + 2 * Math.sin(age * 3 + j)), Math.round(harpNeck(x0, fy, 4 + ((j * 5) % 15)) - age * 13), j, bright);
+      }
+    }
+  }
+  // Seconds since string `s` was last plucked in the sweep (-1 if it hasn't been yet).
+  function harpPluck(ft, s) {
+    if (ft < 0) return -1;
+    let last = -1;
+    for (let i = 0; i < HARP_SWEEP.notes; i++) {
+      const at = i * HARP_SWEEP.gap;
+      if (at > ft) break;
+      if (Math.round((i * (HARP_SWEEP.strings - 1)) / (HARP_SWEEP.notes - 1)) === s) last = ft - at;
+    }
+    return last;
+  }
+
+  // The Spirit Realm's guest book, open on the desk (bx: its left edge, top: the
+  // desk's top), its pages glowing softly. Now and then a page turns: it lifts
+  // on the right, stands up at the spine and settles on the left (not with
+  // reduced motion: then the glow only breathes).
+  const PAGE_TURN = 0.6;   // seconds
+  function guestBook(bx, top) {
+    ctx.globalAlpha = 0.35 + 0.1 * Math.sin(time * 1.7);
+    rect(bx, top - 6, 9, 5, SPIRIT_LOBBY.bookGlow);
+    rect(bx + 1, top - 7, 7, 1, SPIRIT_LOBBY.bookGlow);
+    rect(bx - 1, top - 5, 1, 3, SPIRIT_LOBBY.bookGlow);
+    rect(bx + 9, top - 5, 1, 3, SPIRIT_LOBBY.bookGlow);
     ctx.globalAlpha = 1;
+    rect(bx, top - 1, 9, 1, SPIRIT_LOBBY.cover);              // the cover, under the pages
+    rect(bx, top - 3, 4, 2, SPIRIT_LOBBY.page);               // the left page and the right
+    rect(bx + 5, top - 3, 4, 2, SPIRIT_LOBBY.page);
+    rect(bx + 4, top - 3, 1, 3, SPIRIT.goldDeep);             // the spine
+    for (const [dx, dy, w] of [[1, -3, 2], [0, -2, 3], [6, -3, 2], [5, -2, 3]]) rect(bx + dx, top + dy, w, 1, SPIRIT_LOBBY.writing);
+    const k = (time - pageTurnAt) / PAGE_TURN;
+    if (k < 0 || k >= 1) return;
+    const page = (px, py, w, h) => { rect(px, py, w, h, SPIRIT_LOBBY.page); rect(px, py + h, w, 1, SPIRIT.line); };
+    if (k < 0.33) page(bx + 5, top - 4, 4, 1);            // lifting on the right
+    else if (k < 0.66) { rect(bx + 4, top - 7, 1, 4, SPIRIT_LOBBY.page); rect(bx + 5, top - 7, 1, 4, SPIRIT.line); }   // upright at the spine
+    else page(bx, top - 4, 4, 1);                          // settling on the left
   }
 
   // ---------- the front desk and its receptionist ----------
@@ -1028,8 +1288,8 @@ function createLobby(canvas, { onSound, onTalk } = {}) {
 
   function frontDesk(x, floorY) {
     const P = LOBBY_PALETTES[tier];
-    const body = ['#5a4632', '#8a6038', '#5a2a18', '#e2eaf0', '#1a0f24', '#0a0a1c', '#2a1a4a'][tier];
-    const top = ['#6a5642', '#b0845a', '#d6a83c', '#aeb9c2', '#f0c040', '#00f0ff', '#b8fff0'][tier];
+    const body = ['#5a4632', '#8a6038', '#5a2a18', '#e2eaf0', '#1a0f24', '#0a0a1c', SPIRIT.lilac][tier];
+    const top = ['#6a5642', '#b0845a', '#d6a83c', '#aeb9c2', '#f0c040', '#00f0ff', SPIRIT.gold][tier];
     const deskTop = floorY - 13;
     const at = x + RECEPTIONIST_AT[tier];
     const mood = deskMood();
@@ -1055,13 +1315,19 @@ function createLobby(canvas, { onSound, onTalk } = {}) {
         }
       }
     }
-    if (tier === 6) { // a ghostly receptionist (floats up a little when you ring)
+    if (tier === 6) { // the ghost receptionist, glowing softly against the light wall (it floats up a little when you ring)
+      const gx = x + 13;
       const gy = floorY - 19 + (mood.still ? 0 : Math.round(Math.sin(time * 2))) - (mood.look && !mood.still ? 2 : 0);
-      ctx.globalAlpha = 0.85;
-      sprite('ghost', x + 13, gy);
-      if (mood.blink) { rect(x + 14, gy + 2, 1, 2, '#f4f0ff'); rect(x + 18, gy + 2, 1, 2, '#f4f0ff'); }
-      if (mood.talk) rect(x + 16, gy + 5, 1, 1, '#3a2a60');
+      const glow = 0.5 + 0.12 * Math.sin(time * 2.2) + (time < talkUntil ? 0.15 : 0);
+      ctx.globalAlpha = glow * 0.45;
+      disc(gx + 3, gy + 4, 7, SPIRIT.lilac);
+      ctx.globalAlpha = glow;
+      disc(gx + 3, gy + 4, 5, SPIRIT_LOBBY.aura);
       ctx.globalAlpha = 1;
+      outlined(SPIRIT_PICTURES.ghost, gx, gy, SPIRIT.line);   // a soft lilac outline, then the ghost
+      const body = SPIRIT_PICTURES.ghost.colors.w;
+      if (mood.blink) { rect(gx + 1, gy + 2, 1, 2, body); rect(gx + 5, gy + 2, 1, 2, body); }
+      if (mood.talk) rect(gx + 3, gy + 5, 1, 1, SPIRIT.lilacDeep);
     }
     if (tier === 4) champagne(x, deskTop, butlerTray(at, deskTop, mood));
     rect(x, floorY - 12, 32, 12, body);
@@ -1075,7 +1341,13 @@ function createLobby(canvas, { onSound, onTalk } = {}) {
     if (tier === 3) { rect(x + 24, deskTop - 7, 7, 6, '#1a1f26'); rect(x + 25, deskTop - 6, 5, 4, '#5fd0ff'); rect(x + 27, deskTop - 1, 1, 1, '#1a1f26'); }
     if (tier === 4) { rect(x + 30, deskTop - 6, 1, 6, P.trim); rect(x + 29, deskTop - 8, 3, 2, '#fff2c0'); }   // a little lamp
     if (tier === 5) rect(x + 2, floorY - 5, 28, 1, '#ff3ad0');
-    if (tier === 6) { disc(x + 27, floorY - 16, 2, '#b8fff0'); rect(x + 26, floorY - 17, 1, 1, '#ffffff'); } // crystal ball
+    if (tier === 6) { // a lilac desk with a gold top, and the glowing guest book
+      rect(x, floorY - 11, 32, 1, '#e2d6ff');
+      rect(x + 2, floorY - 8, 28, 1, '#b7a4f0');
+      rect(x + 2, floorY - 3, 28, 1, '#b7a4f0');
+      rect(x - 1, floorY - 12, 34, 1, SPIRIT.goldDeep);
+      guestBook(x + 22, deskTop);
+    }
     drawDeskBell(rect, { tier, x: x + 1, top: deskTop, ringing: time - ringAt >= 0 && time - ringAt < 0.35 });
     // the receptionist themselves (the robot and the ghost also set off their surprise)
     spot('desk', at - 7, deskTop - 20, 14, 20, 1);
@@ -1145,17 +1417,32 @@ function createLobby(canvas, { onSound, onTalk } = {}) {
     const keepClearL = cx - doorW / 2 - 34 - riderRoom(doorH);
     const keepClearR = cx + doorW / 2 + 52;
 
-    if (tier <= 4) still('wall', [tier, W, H, floorY, ceilH].join(), 0, floorY, () => wall(P, L, floorY, ceilH)); // (5 and 6 twinkle)
-    else wall(P, L, floorY, ceilH);
     const reach = Math.ceil(W / bay) + 1;
-    for (let k = -reach; k <= reach; k++) {
-      const bx = cx + k * bay;
-      // Wall decorations can sit right beside the elevator; only the doors need clear wall.
-      if (k !== 0) wallFeature(bx, ceilH, floorY, Math.abs(k));
-      const px = cx + (k + 0.5) * bay;
-      if (Math.abs(px - cx) > doorW / 2 + 14) pillar(px, ceilH, floorY);
+    const decorate = () => {
+      for (let k = -reach; k <= reach; k++) {
+        const bx = cx + k * bay;
+        // Wall decorations can sit right beside the elevator; only the doors need clear wall.
+        if (k !== 0) wallFeature(bx, ceilH, floorY, Math.abs(k));
+        const px = cx + (k + 0.5) * bay;
+        if (Math.abs(px - cx) > doorW / 2 + 14) pillar(px, ceilH, floorY);
+      }
+    };
+    if (tier === 6) {
+      // The Spirit Realm: the wall, then the staff flowing across it, then the
+      // windows' frames and the columns in front (both kept as pictures), then
+      // what's seen through the windows.
+      const key = [W, H, floorY, ceilH, cx, doorW].join();
+      still('wall', `6,${key}`, 0, floorY, () => wall(P, L, floorY, ceilH));
+      spiritStaff(floorY, ceilH);
+      still('wallFront', `6,${key}`, 0, floorY, decorate);
+      for (let k = -reach; k <= reach; k++) if (k !== 0) spiritWindowView(cx + k * bay, ceilH, floorY, Math.abs(k));
+    } else {
+      if (tier <= 4) still('wall', [tier, W, H, floorY, ceilH].join(), 0, floorY, () => wall(P, L, floorY, ceilH)); // (5 twinkles)
+      else wall(P, L, floorY, ceilH);
+      decorate();
     }
     rect(0, 0, W, ceilH, L.ceiling);
+    if (tier === 6) { rect(0, ceilH - 2, W, 1, SPIRIT.gold); rect(0, ceilH - 1, W, 1, SPIRIT.goldDeep); }
     if (tier === 1) for (let x = 0; x < W; x += 12) rect(x, 0, 1, ceilH, '#c8c2b0');
     if (tier === 0) rect(0, 3, W, 2, '#3a3530'); // an exposed pipe
     for (let k = -reach; k <= reach; k++) if (k !== 0) light(cx + k * bay, ceilH);
@@ -1168,7 +1455,6 @@ function createLobby(canvas, { onSound, onTalk } = {}) {
       if (k !== 0 && (bx < keepClearL - 16 || bx > keepClearR + 16)) floorItem(bx, floorY, Math.abs(k) + (k < 0 ? 1 : 0));
     }
 
-    if (tier === 6) risingSparkles(floorY);
     elevatorDoors(cx, floorY, doorW, doorH);
     if (spotAt.sign) lobbySign(cx, floorY - doorH);
     // Something beside the elevator: in the Grand Hotel, the piano.
@@ -1176,6 +1462,7 @@ function createLobby(canvas, { onSound, onTalk } = {}) {
     const beside = cx - doorW / 2 - 18 - riderRoom(doorH);
     if (tier === 0) { ratCrates = beside; runningRat(floorY, beside); }   // behind the crates it hides in
     if (tier === 2) grandPiano(beside, floorY);
+    else if (tier === 6) lobbyHarp(Math.max(beside, 11), floorY);   // (on a narrow phone it moves in a little to stay in view)
     else floorItem(beside, floorY, tier >= 5 ? 1 : 0, tier === 0 ? ratShake() : null);
     if (tier === 0) spot('feature', beside - 10, floorY - 18, 23, 18); // the rat hides in these crates
     frontDesk(cx + doorW / 2 + 14, floorY);
@@ -1199,13 +1486,18 @@ function createLobby(canvas, { onSound, onTalk } = {}) {
     if (feature && time - feature.start > feature.length) feature = null;
     if (!feature && time >= nextFeature) startFeature();
     idleMoves();
+    // the Spirit Realm's guest book: a page turns now and then (not with reduced motion)
+    if (tier === 6 && time >= nextPageTurn) {
+      if (!reduced()) pageTurnAt = time;
+      nextPageTurn = time + 6 + Math.random() * 6;
+    }
   }
 
   // ~12 frames a second is plenty for 8-bit, but moving doors and
   // surprises get ~25 so they glide instead of jumping. Between drawings the
   // loop sleeps (createFrameLoop in elevator.js) instead of waking every frame.
   const busy = () => feature || openAt !== Infinity || doorPos !== doorGoal || (riderT >= 0 && !riderDone)
-    || idle || time < talkUntil || time - ringAt < 1;
+    || idle || time < talkUntil || time - ringAt < 1 || time - pageTurnAt < PAGE_TURN;
   function frame(now) {
     if (!running) return 0;
     if (now - lastFrame > (busy() ? 38 : 80)) {

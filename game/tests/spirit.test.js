@@ -5,7 +5,8 @@
  * hidden behind its veil until a ride first crosses into it, the arrival (streaks
  * only on the approach, one flash, a quick one on the fast replay, a fade with
  * reduced motion), album covers that load safely or are left out, every moving
- * part inside its live box, and the lobby keeping the old look.
+ * part inside its live box, and the bright lobby: its walls, windows, staff and
+ * cloud floor, the harp that plays itself, the glowing ghost and its guest book.
  * Run them with:   node tests/spirit.test.js
  */
 const assert = require('node:assert/strict');
@@ -153,6 +154,22 @@ test('no stars up there: nothing white in the sky, and the speakers\' notes, a r
   assert.ok(eq.length >= 5 && eq.every((c) => S.SPIRIT_ACCENTS.includes(c.c)), JSON.stringify(eq.map((c) => c.c)));
 });
 
+test('notes still out from below the realm take its colours as the car goes up into it', () => {
+  const b = makeBuilding({ offscreen: false });
+  b.arrive(148);
+  b.elevator.cheer('#ffffff', 5);   // (a right answer's notes come out while the doors are open)
+  b.run(0.05);
+  const below = b.elevator.spiritState().notes;
+  assert.ok(below.some((c) => !S.SPIRIT_ACCENTS.includes(c)), `the Orbital Deck's own colours below it: ${JSON.stringify(below)}`);
+  b.elevator.closeDoors(); b.run(0.6);
+  b.elevator.goTo(151, true);
+  for (let i = 0; i < 300 && !b.elevator.spiritState().done; i++) b.run(1 / 60);
+  b.run(0.05);
+  const st = b.elevator.spiritState();
+  assert.ok(st.done && st.notes.length > 0, `crossed with ${st.notes.length} notes still out`);
+  assert.ok(st.notes.every((c) => S.SPIRIT_ACCENTS.includes(c)), JSON.stringify(st.notes));
+});
+
 test('before a ride first crosses into it, the realm is veiled: dark, with stars, behind a shimmering veil', () => {
   const b = makeBuilding({ offscreen: false });
   b.arrive(147);
@@ -271,16 +288,167 @@ test('every moving part up there stays inside its live box (fireflies, harp stri
   }
 });
 
-// ---------- the lobby keeps the old look ----------
-test('the lobby keeps the Spirit Realm\'s old colours (its own copy); the other zones share the building\'s', () => {
-  const sandbox = { console, Math, Number, String, Array, Object, Set, Map, JSON, performance: { now: () => 0 }, requestAnimationFrame: () => 1 };
+// ---------- the lobby ----------
+// lobby.js in a sandbox, drawing into a recording canvas, with a hook to set its
+// clock and state (like the pixel snapshots do).
+function makeLobby({ reduce = false, tier = 6, size = [360, 225, 4], where = { cx: 720, floorY: 592, doorH: 56, sign: true, quiet: { from: 680, to: 830 } } } = {}) {
+  const rec = recordingCanvas();
+  rec.canvas.style = {};
+  const sandbox = { console, Math, Number, String, Array, Object, Set, Map, JSON, Float32Array, performance: { now: () => 0 },
+    requestAnimationFrame: () => 1, setTimeout: () => 0, clearTimeout: () => {}, matchMedia: () => ({ matches: reduce }) };
   vm.createContext(sandbox);
-  for (const file of ['config.js', 'avatar.js', 'spirit.js', 'elevator.js', 'receptionist.js', 'talk.js', 'lobby.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', file), 'utf8'), sandbox, { filename: file });
-  const { LOBBY_PALETTES, PALETTES } = vm.runInContext('({ LOBBY_PALETTES, PALETTES })', sandbox);
-  assert.equal(LOBBY_PALETTES[6].wall, '#241540');
-  assert.equal(LOBBY_PALETTES[6].digit, '#b8fff0');
-  assert.notEqual(PALETTES[6].wall, '#241540');
-  for (let t = 0; t < 6; t++) assert.equal(LOBBY_PALETTES[t], PALETTES[t]);
+  for (const file of ['config.js', 'avatar.js', 'spirit.js', 'elevator.js', 'receptionist.js', 'talk.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', file), 'utf8'), sandbox, { filename: file });
+  let src = fs.readFileSync(path.join(__dirname, '..', 'js', 'lobby.js'), 'utf8');
+  const anchor = '\n  return {\n    // cssWidth/cssHeight';
+  assert.ok(src.includes(anchor));
+  src = src.replace(anchor, `\n  globalThis.__ldbg = { set(o) { if ('time' in o) time = o.time; if ('doorPos' in o) { doorPos = o.doorPos; doorGoal = o.doorPos; } if ('riderT' in o) riderT = o.riderT; if ('riderDone' in o) riderDone = o.riderDone; if ('feature' in o) feature = o.feature; }, draw, events, startFeature, pageTurnAt: () => pageTurnAt, geometry };` + anchor);
+  vm.runInContext(src, sandbox, { filename: 'lobby.js' });
+  const lobby = vm.runInContext('createLobby', sandbox)(rec.canvas, {});
+  const dbg = vm.runInContext('__ldbg', sandbox);
+  const consts = vm.runInContext('({ LOBBY_PALETTES, PALETTES, SPIRIT_LOBBY, LOBBY_LOOK, HARP_SWEEP, FIREFLY_NOTE })', sandbox);
+  lobby.layout(size[0] * size[2], size[1] * size[2], size[2], where);
+  lobby.setTier(tier);
+  // one frame at time t (doors open, no rider unless asked): the fillRects it made
+  const frame = (t, o = {}) => {
+    dbg.set({ time: t, doorPos: 1, riderT: -1, riderDone: false, ...o });
+    rec.calls.length = 0;
+    dbg.draw();
+    return rec.calls.slice();
+  };
+  return { lobby, dbg, frame, ...consts, geo: () => dbg.geometry() };
+}
+const lum = (hex) => { const n = parseInt(String(hex).slice(1), 16); if (Number.isNaN(n)) return 1; return (0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255; };
+
+test('the lobby shares the building\'s bright Spirit Realm colours (no old copy left)', () => {
+  const { LOBBY_PALETTES, PALETTES } = makeLobby();
+  for (let t = 0; t < 7; t++) assert.equal(LOBBY_PALETTES[t], PALETTES[t]);
+  assert.equal(PALETTES[6].trim, S.SPIRIT.gold);
+});
+
+test('the bright lobby: pearl and cream walls lit from above, gold trim, no stars, nothing dark on the wall', () => {
+  const { frame, geo, SPIRIT_LOBBY } = makeLobby();
+  const { floorY, cx, doorW } = geo();
+  const calls = frame(9.81);
+  const wall = calls.filter((c) => c.y < floorY - 2 && c.a === 1);
+  for (const band of SPIRIT_LOBBY.bands) assert.ok(wall.some((c) => c.c === band && c.w > 100), `the band ${band}`);
+  assert.ok(wall.some((c) => c.c === S.SPIRIT.gold && c.w > 100) && wall.some((c) => c.c === S.SPIRIT.goldDeep && c.w > 100), 'a gold dado rail');
+  const stars = wall.filter((c) => c.w === 1 && c.h === 1 && c.c === '#ffffff' && (c.x < cx - doorW / 2 - 8 || c.x > cx + doorW / 2 + 50));
+  assert.equal(stars.length, 0, `no stars: ${JSON.stringify(stars.slice(0, 3))}`);
+  for (const old of ['#241540', '#2c1a4e', '#120a24', '#3a1f6a', '#5a2f9a', '#3fcf9f', '#7affd4']) assert.ok(!calls.some((c) => c.c === old), `the old ${old} is gone`);
+  // nothing near-black anywhere outside the doorway (outlines and shadows are soft lilac)
+  const outside = calls.filter((c) => c.a > 0.5 && (c.x + c.w <= cx - doorW / 2 - 4 || c.x >= cx + doorW / 2 + 4));
+  const darkest = outside.reduce((m, c) => (lum(c.c) < lum(m.c) ? c : m), { c: '#ffffff' });
+  assert.ok(lum(darkest.c) >= lum('#4a3a7a') - 0.001, `darkest outside the doors: ${JSON.stringify(darkest)}`);
+});
+
+test('the windows: the floating island and the golden record over clouds (no portal); a faint staff across the wall', () => {
+  const { frame } = makeLobby();
+  const calls = frame(9.81);
+  assert.ok(calls.some((c) => c.c === S.SPIRIT.record), 'the record sun');
+  assert.ok(calls.some((c) => c.c === S.SPIRIT.label), 'its rose label');
+  assert.ok(calls.some((c) => c.c === S.SPIRIT.mint), 'the island');
+  assert.ok(calls.some((c) => c.c === S.SPIRIT.cloud), 'clouds');
+  const staff = calls.filter((c) => c.c === S.SPIRIT.line && c.a > 0.2 && c.a < 0.5);
+  assert.ok(staff.length > 50, `the staff's lines (${staff.length})`);
+});
+
+test('the cloud floor drifts and the path from the elevator is soft gold; with reduced motion the clouds hold still', () => {
+  for (const reduce of [false, true]) {
+    const { frame, geo } = makeLobby({ reduce });
+    const { floorY } = geo();
+    const clouds = (t) => frame(t).filter((c) => c.y > floorY + 4 && c.c === S.SPIRIT.cloud).map((c) => `${c.x},${c.y},${c.w}`).join(' ');
+    if (reduce) assert.equal(clouds(5), clouds(6.5), 'still');
+    else assert.notEqual(clouds(5), clouds(6.5), 'drifting');
+    assert.ok(frame(5).some((c) => c.y >= floorY && c.c === S.SPIRIT.gold && c.a > 0.2 && c.a < 0.6), 'a soft gold path');
+  }
+});
+
+test('the patch behind the page\'s buttons is a soft lilac-grey, not a dark shade', () => {
+  const { frame, SPIRIT_LOBBY } = makeLobby();
+  const patch = frame(3).filter((c) => c.y >= 170 && c.w >= 300);
+  assert.ok(patch.some((c) => c.c === SPIRIT_LOBBY.quiet), JSON.stringify(patch.slice(-3)));
+  assert.ok(lum(SPIRIT_LOBBY.quiet) > 0.18, 'lilac-grey, not dark');
+});
+
+test('the sign: a pearl plaque in a gold frame with lilac letters; the doors pearl with gold notes; fireflies by the frame, none white', () => {
+  const { frame, geo, LOBBY_LOOK } = makeLobby();
+  const { floorY, doorH, cx, doorW } = geo();
+  const calls = frame(9.81, { doorPos: 0 });
+  const signTop = floorY - doorH - 33;
+  assert.ok(calls.some((c) => c.y === signTop && c.c === LOBBY_LOOK[6].sign && c.h === 17), 'the pearl plaque');
+  assert.ok(calls.filter((c) => c.c === LOBBY_LOOK[6].letters && c.y > signTop && c.y < signTop + 17).length > 20, 'its lilac letters');
+  const doors = calls.filter((c) => c.x >= cx - doorW / 2 && c.x < cx + doorW / 2 && c.y > floorY - doorH && c.y < floorY);
+  assert.ok(doors.some((c) => c.c === S.SPIRIT.goldDeep), 'gold notes on the doors');
+  const beside = calls.filter((c) => c.y > floorY - doorH && c.y < floorY - 4
+    && ((c.x < cx - doorW / 2 - 4 && c.x > cx - doorW / 2 - 10) || (c.x > cx + doorW / 2 + 3 && c.x < cx + doorW / 2 + 9)));
+  assert.ok(beside.some((c) => S.SPIRIT_ACCENTS.includes(c.c)), 'firefly notes');
+  assert.ok(!beside.some((c) => c.c === '#ffffff'), 'no white sparkles');
+});
+
+test('the harp stands beside the elevator and is the surprise: a click starts it; its strings are plucked in order, in time with the harp sound', () => {
+  const { lobby, dbg, frame, geo, HARP_SWEEP } = makeLobby();
+  const { cx, floorY, doorW } = geo();
+  frame(20);
+  // somewhere left of the elevator, clear of the doors, a click on it sets it off
+  let hit = null;
+  for (let x = 0; x < cx - doorW / 2 && !hit; x++) for (let y = floorY - 30; y < floorY; y++) if (lobby.hotspotAt(x, y) === 'feature') { hit = [x, y]; break; }
+  assert.ok(hit, 'the harp is clickable');
+  dbg.set({ time: 20 });
+  assert.ok(lobby.poke(hit[0], hit[1]), 'the click lands');
+  // each of the sweep's notes lights a string gold just after it's played: lower notes further left
+  const lit = [];   // the string glowing brightest just after each note: the one it plucked
+  for (let i = 0; i < HARP_SWEEP.notes; i++) {
+    const calls = frame(20 + i * HARP_SWEEP.gap + 0.02);
+    const glows = calls.filter((c) => c.c === '#ffe9a8' && c.w === 3 && c.x < cx - doorW / 2);
+    const top = glows.reduce((m, c) => (!m || c.a > m.a ? c : m), null);
+    lit.push(top ? top.x + 1 : null);
+  }
+  assert.ok(lit.every((x) => x !== null), JSON.stringify(lit));
+  for (let i = 1; i < lit.length; i++) assert.ok(lit[i] >= lit[i - 1] - 1, `the sweep goes up the strings: ${JSON.stringify(lit)}`);
+  assert.ok(lit[lit.length - 1] - lit[0] >= 10, 'from the long strings to the short ones');
+});
+
+test('the harp\'s firefly notes: fewer than the old 48 sparkles, gold, lilac and rose; with reduced motion strings don\'t jump and the notes stay put', () => {
+  for (const reduce of [false, true]) {
+    const { lobby, dbg, frame, geo, HARP_SWEEP, FIREFLY_NOTE } = makeLobby({ reduce });
+    const { cx, floorY, doorW } = geo();
+    frame(20);
+    let hit = null;
+    for (let x = 0; x < cx - doorW / 2 && !hit; x++) for (let y = floorY - 30; y < floorY; y++) if (lobby.hotspotAt(x, y) === 'feature') { hit = [x, y]; break; }
+    dbg.set({ time: 20 });
+    lobby.poke(hit[0], hit[1]);
+    const harpX = [];
+    for (let x = 0; x < cx; x++) if (lobby.hotspotAt(x, floorY - 10) === 'feature') harpX.push(x);
+    const [x0, x1] = [Math.min(...harpX), Math.max(...harpX)];
+    // (above the harp's crown, below the staff)
+    const notes = (t) => frame(t).filter((c) => S.SPIRIT_ACCENTS.includes(c.c) && c.a > 0 && c.y < floorY - 35 && c.y > floorY - 60 && c.x >= x0 - 4 && c.x <= x1 + 4);
+    let most = 0;
+    for (let t = 20; t < 23.4; t += 0.1) most = Math.max(most, notes(t).length);
+    const perNote = FIREFLY_NOTE.join('').split('').filter((ch) => ch === 'n').length;
+    assert.ok(most > 0 && most / perNote <= HARP_SWEEP.fireflies, `${most / perNote} notes at most`);
+    assert.ok(HARP_SWEEP.fireflies < 48);
+    if (reduce) {
+      const at = (t) => notes(t).map((c) => `${c.x},${c.y}`).sort().join(' ');
+      assert.equal(at(21.5), at(21.7), 'the notes hang still (only their brightness changes)');
+      const strings = frame(20.2).filter((c) => c.w === 1 && c.h > 2 && c.x < cx - doorW / 2 && c.y > floorY - 34 && (c.c === S.SPIRIT.goldDeep || c.c === '#e2b85c'));
+      const xs = new Set(strings.map((c) => c.x));
+      assert.ok(xs.size > 0 && xs.size <= HARP_SWEEP.strings, `no jumps: ${[...xs]}`);
+    }
+  }
+});
+
+test('the ghost receptionist glows against the light wall (a soft halo, a lilac outline); its guest book\'s pages turn now and then, not with reduced motion', () => {
+  for (const reduce of [false, true]) {
+    const { dbg, frame, SPIRIT_LOBBY } = makeLobby({ reduce });
+    const calls = frame(9.81);
+    assert.ok(calls.some((c) => c.c === SPIRIT_LOBBY.aura && c.a < 1) && calls.some((c) => c.c === S.SPIRIT.lilac && c.a < 1), 'its glow');
+    assert.ok(calls.filter((c) => c.c === S.SPIRIT.line && c.a === 1 && c.w === 1 && c.h === 1).length > 15, 'its outline');
+    assert.ok(calls.some((c) => c.c === SPIRIT_LOBBY.page) && calls.some((c) => c.c === SPIRIT_LOBBY.cover), 'the guest book');
+    dbg.set({ time: 30 });
+    dbg.events(29.9);
+    if (reduce) assert.ok(dbg.pageTurnAt() < 0, 'no page turns');
+    else assert.ok(Math.abs(dbg.pageTurnAt() - 30) < 1e-9, 'a page turns');
+  }
 });
 
 (async () => {

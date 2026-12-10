@@ -1,8 +1,8 @@
-# Temporary: the Spirit Realm in WebKit (desktop, iPhone 13) and Firefox.
-name: spirit-qa
+# Temporary: the Spirit Realm lobby in WebKit (desktop, iPhone 13) and Firefox, and screenshots with the real font in Chromium.
+name: spirit-lobby-qa
 on:
   push:
-    branches: [tmp-spirit]
+    branches: [tmp-spirit-lobby]
 permissions:
   contents: write
 jobs:
@@ -14,7 +14,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: '20' }
       - run: npm i --no-save playwright@1
-      - run: npx playwright install --with-deps webkit firefox
+      - run: npx playwright install --with-deps webkit firefox chromium
       - name: A sound card for Firefox (a PulseAudio null sink)
         run: |
           sudo apt-get update && sudo apt-get install -y pulseaudio
@@ -23,11 +23,11 @@ jobs:
           pactl set-default-sink dummy || true
       - run: |
           rm -rf out && mkdir -p out
-          (node qa/spirit-ci.js game firefox 2>&1; node qa/spirit-ci.js game webkit 2>&1; node qa/spirit-ci.js game webkit "iPhone 13" 2>&1) | tee out/spirit-engines.txt || true
+          (node qa/lobby-ci.js game chromium 2>&1; node qa/lobby-ci.js game firefox 2>&1; node qa/lobby-ci.js game webkit 2>&1; node qa/lobby-ci.js game webkit "iPhone 13" 2>&1) | tee out/lobby-engines.txt || true
       - run: |
           git config user.name "upbeat-collector"
           git config user.email "noreply@github.com"
           git add out
-          git commit -m "Spirit Realm QA results" || echo nothing
+          git commit -m "Spirit Realm lobby QA results" || echo nothing
           git pull --rebase || true
           git push
