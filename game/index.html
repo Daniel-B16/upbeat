@@ -17,6 +17,9 @@
 <body data-tier="0">
   <!-- The pixel-art hotel lobby behind the title screen (drawn by js/lobby.js) -->
   <div class="lobby-bg" id="lobbyBg" aria-hidden="true"><canvas id="lobbyCanvas"></canvas></div>
+  <!-- the lobby receptionist's speech bubble (game.js places it over their head), and the same words for screen readers -->
+  <div class="desk-bubble" id="deskBubble" aria-hidden="true" hidden><p class="desk-bubble-text" id="deskBubbleText"></p></div>
+  <p class="sr-only" id="deskSays" role="status" aria-live="polite"></p>
 
   <!-- Phones: a hidden stand-in that takes focus during the tap that starts a song, so the
        keyboard opens then; focus moves to the guess box when the music starts (game.js) -->
@@ -241,6 +244,8 @@
   <script src="js/sound.js"></script>
   <script src="js/avatar.js"></script>
   <script src="js/elevator.js"></script>
+  <script src="js/receptionist.js"></script>
+  <script src="js/talk.js"></script>
   <script src="js/lobby.js"></script>
   <script src="js/compare.js"></script>
   <script src="js/streak-fire.js"></script>

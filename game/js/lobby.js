@@ -21,6 +21,13 @@
  * When the doors open, your rider (avatar.js) steps out of the elevator and
  * leans on the wall to its left.
  *
+ * Behind the front desk stands the zone's receptionist (receptionist.js; the
+ * Orbital Deck's robot and the Spirit Realm's ghost are sprites here). They
+ * blink, breathe and do a little something now and then (IDLE_MOVES below).
+ * The desk has a service bell: clicking it or the receptionist rings it, they
+ * look up, and the lobby calls onTalk() so game.js can have them say something
+ * (it shows the words in a speech bubble over the page; see say()).
+ *
  * The page decides where the elevator stands and how big it is (game.js
  * measures the stage on the page and calls layout()); chooseLobbyFit() below
  * works out the pixel size and door height that make the most of the room.
@@ -36,6 +43,21 @@ const LOBBY_DOORS = { afterDing: 0.45, slide: 0.7 };
 // Your rider getting out of the lift, in seconds after the doors are open:
 // a moment inside, a step forward, then a walk over to the wall.
 const RIDER_OUT = { wait: 0.45, step: 0.35, turn: 0.18, quarter: 0.5, front: 0.5, settle: 1.0, speed: 16 /* pixels a second */ };
+
+// What each receptionist does now and then while they wait (seconds each):
+// the skeleton's jaw clacks or it nods off (and a cobweb appears), the temp
+// sips coffee or types, the concierge straightens his bow tie, Sky Tower taps
+// the tablet or touches the earpiece, the butler settles the tray.
+const IDLE_MOVES = [
+  [['clack', 0.6, 3], ['nod', 7, 1]],
+  [['sip', 1.6, 1], ['type', 2.4, 1]],
+  [['bowtie', 1.8, 1]],
+  [['tap', 1.0, 2], ['ear', 1.4, 1]],
+  [['tray', 1.2, 1]],
+  [], [],
+];
+// Clicks on the bell or the receptionist closer together than this are ignored (seconds).
+const DESK_RING_GAP = 0.6;
 
 // How dark the carpet gets (0 to 1) behind the page's buttons (see quietCarpet).
 const QUIET_CARPET = 0.68;
@@ -119,7 +141,7 @@ function chooseLobbyFit(room, width) {
   return { scale: 2, doorH: Math.max(20, Math.floor(room / 2) - LOBBY_ABOVE_DOORS.display - 2), sign: false };
 }
 
-function createLobby(canvas, { onSound } = {}) {
+function createLobby(canvas, { onSound, onTalk } = {}) {
   const screen = canvas.getContext('2d');
   let ctx = screen;   // where rect() draws: the canvas, or one of the kept pictures below
   let W = 0;
@@ -139,6 +161,13 @@ function createLobby(canvas, { onSound } = {}) {
   let riderKind = 'male';        // which rider (see AVATAR_LOOKS)
   let riderT = -1;               // seconds since they started getting out (-1: still waiting for the doors)
   let riderDone = false;         // true once they're leaning on the wall
+  // The receptionist
+  let ringAt = -10;              // when the desk bell was last rung (or they were clicked)
+  let talkUntil = -10;           // they're speaking (their mouth moves) until then
+  let idle = null;               // an idle move in progress: { name, start, length }
+  let nextIdle = 4;              // when the next one is due
+  const blinkPhase = Math.random() * 4;
+  const reduced = () => (typeof reduceMotionQuery === 'function' ? reduceMotionQuery() : false);
 
   const sound = (name, data) => { if (onSound) onSound(name, tier, data); };
   const smooth = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
@@ -166,8 +195,9 @@ function createLobby(canvas, { onSound } = {}) {
   // ("button" is the call button, "feature" is the zone's special thing).
   let spots = [];
   let pressedAt = -100; // when the call button was last pressed, to light it up
+  let atDesk = false;   // spots on the front desk (its bell, its phone…) come first: they sit in front of the wall's
   function spot(name, x, y, w, h, margin = 2) {
-    spots.push({ name, x: x - margin, y: y - margin, w: w + margin * 2, h: h + margin * 2 });
+    spots.push({ name, x: x - margin, y: y - margin, w: w + margin * 2, h: h + margin * 2, front: atDesk });
   }
 
   function startFeature() {
@@ -899,35 +929,41 @@ function createLobby(canvas, { onSound } = {}) {
     }
   }
 
-  // Penthouse Suites: champagne. The bottle shakes, the cork flies, glasses clink.
-  function champagne(x, top) {
-    spot('feature', x + 11, top - 13, 17, 13);
+  // Penthouse Suites: champagne. The bottle stands on the butler's tray; when
+  // it's time, the butler lifts it, a thumb on the cork, it shakes, the cork
+  // flies, and the two flutes on the desk fizz and clink.
+  function champagne(x, top, tray) {
+    spot('feature', x + 19, top - 20, 10, 20, 1);
     const ft = featureTime();
-    const bx = x + 24 + (ft >= 0 && ft < 0.6 ? Math.floor(time * 30) % 2 : 0);
-    for (const gx of [x + 13, x + 18]) { // two flutes
+    const shaking = ft >= 0 && ft < 0.6;
+    const lifted = ft >= 0 && ft < 1.6 ? 2 : 0;
+    const bx = tray.x + 4 + (shaking ? Math.floor(time * 30) % 2 : 0);
+    const by = tray.y - 8 - lifted;               // the bottle's shoulders
+    for (const gx of [x + 22, x + 26]) { // two flutes, on the desk
       rect(gx, top - 3, 1, 3, '#d8e8f0');
       rect(gx - 1, top - 4, 3, 1, '#d8e8f0');
       rect(gx - 1, top - 8, 3, 4, '#d8e8f0');
       rect(gx - 1, top - 7, 3, 3, '#f0d060');
     }
-    rect(bx, top - 8, 3, 8, '#1f4a2a');
-    rect(bx, top - 8, 1, 8, '#4f8a5a');
-    rect(bx + 1, top - 11, 1, 3, '#1f4a2a');
-    rect(bx, top - 5, 3, 2, '#f4efe0');
-    if (ft < 0 || ft < 0.6) { rect(bx + 1, top - 12, 1, 1, '#f0c040'); return; } // the cork, still in
+    rect(bx, by, 3, 8, '#1f4a2a');
+    rect(bx, by, 1, 8, '#4f8a5a');
+    rect(bx + 1, by - 3, 1, 3, '#1f4a2a');
+    rect(bx, by + 3, 3, 2, '#f4efe0');
+    if (shaking) rect(bx - 1, by - 2, 1, 2, '#f4f2ec');   // the butler's thumb on the cork
+    if (ft < 0 || ft < 0.6) { rect(bx + 1, by - 4, 1, 1, '#f0c040'); return; } // the cork, still in
     const t = ft - 0.6;
-    if (t < 1.4) rect(bx + 1 + t * 22, top - 12 - 45 * t + 32 * t * t, 2, 1, '#c8a060'); // cork flying
+    if (t < 1.4) rect(bx + 1 + t * 22, by - 4 - 45 * t + 32 * t * t, 2, 1, '#c8a060'); // cork flying
     if (t < 1) for (let i = 0; i < 6; i++) { // foam
-      rect(bx + 1 + ((i * 7 + Math.floor(time * 20)) % 3) - 1, top - 13 - ((i * 5 + Math.floor(time * 30)) % 5), 1, 1, '#ffffff');
+      rect(bx + 1 + ((i * 7 + Math.floor(time * 20)) % 3) - 1, by - 5 - ((i * 5 + Math.floor(time * 30)) % 5), 1, 1, '#ffffff');
     }
     for (let i = 0; i < 10; i++) { // bubbles rising from the glasses
       const age = t - 0.2 - i * 0.22;
       if (age < 0 || age > 1.2) continue;
-      rect(x + 12 + (i % 2) * 5 + (i % 3), top - 8 - age * 8, 1, 1, '#fff6c0');
+      rect(x + 21 + (i % 2) * 4 + (i % 3), top - 8 - age * 8, 1, 1, '#fff6c0');
     }
     if (ft > 2.3 && ft < 2.8) { // clink!
-      rect(x + 15, top - 11, 1, 3, '#ffffff');
-      rect(x + 14, top - 10, 3, 1, '#ffffff');
+      rect(x + 24, top - 11, 1, 3, '#ffffff');
+      rect(x + 23, top - 10, 3, 1, '#ffffff');
     }
   }
 
@@ -948,19 +984,60 @@ function createLobby(canvas, { onSound } = {}) {
     ctx.globalAlpha = 1;
   }
 
+  // ---------- the front desk and its receptionist ----------
+  // An idle move now and then (none with reduced motion); a click wakes them.
+  function idleMoves() {
+    if (idle && time - idle.start >= idle.length) idle = null;
+    if (idle || time < nextIdle) return;
+    const moves = IDLE_MOVES[tier];
+    if (!moves.length || reduced()) { nextIdle = time + 5; return; }
+    let pick = Math.random() * moves.reduce((a, m) => a + m[2], 0);
+    const [name, length] = moves.find((m) => (pick -= m[2]) < 0) || moves[0];
+    idle = { name, start: time, length };
+    nextIdle = time + length + (tier === 0 ? 2.5 : 3.5) + Math.random() * 4;
+  }
+  // What the receptionist is doing this frame (shared by every kind of receptionist).
+  function deskMood() {
+    const still = reduced();
+    const ring = time - ringAt;
+    let act = idle ? idle.name : null;
+    let k = idle ? (time - idle.start) / idle.length : 0;
+    // The temp and the ringing desk phone: a glance at it, a pointed sip, not answering.
+    const ft = tier === 1 ? featureTime() : -1;
+    const glance = ft >= 0 && ((ft >= 0.1 && ft < 0.9) || (ft >= 2.1 && ft < 2.6));
+    if (ft >= 1.0 && ft < 2.0 && !still) { act = 'sip'; k = (ft - 1.0) / 1.0; }
+    return {
+      still,
+      blink: (time + blinkPhase) % 4.2 < 0.13,
+      breathe: !still && Math.sin(time * Math.PI * 2 / 3.6 + blinkPhase) > 0.55,
+      look: ring >= 0 && ring < 0.8,
+      talk: time < talkUntil && !still && Math.floor(time * 8) % 2 === 0,
+      act, k, glance,
+    };
+  }
+
   function frontDesk(x, floorY) {
     const P = PALETTES[tier];
     const body = ['#5a4632', '#8a6038', '#5a2a18', '#e2eaf0', '#1a0f24', '#0a0a1c', '#2a1a4a'][tier];
     const top = ['#6a5642', '#b0845a', '#d6a83c', '#aeb9c2', '#f0c040', '#00f0ff', '#b8fff0'][tier];
-    if (tier === 5 || tier === 6) spot('feature', x, floorY - 30, 32, 30, 0); // the receptionist
-    if (tier === 5) { // the receptionist, who chirps hello now and then
+    const deskTop = floorY - 13;
+    const at = x + RECEPTIONIST_AT[tier];
+    const mood = deskMood();
+    atDesk = true;
+    // the bell first, so a click on it isn't taken for the receptionist
+    spot('bell', x, deskTop - 6, 7, 6, 2);
+    if (tier <= 4) drawReceptionist(rect, { tier, cx: at, top: deskTop, t: time, ...mood });
+    if (tier === 5) { // the robot, who chirps hello now and then (and pops up when you ring)
       const ft = featureTime();
       const talking = ft >= 0 && ft < 2.4;
-      const hop = talking ? 4 + (Math.floor(ft * 7) % 2) * 2 : 0; // pops up from behind the desk
-      onFloor('robot', x + 12, floorY - 6 - hop);
-      if (talking) {
-        rect(x + 15, floorY - 16 - hop, 1, 1, ['#ff3ad0', '#00f0ff', '#ffd34d'][Math.floor(ft * 8) % 3]); // antenna
-        rect(x + 19, floorY - 28, 13, 7, '#e8eef8');                // speech bubble
+      const hop = talking ? 4 + (Math.floor(ft * 7) % 2) * 2 : mood.look && !mood.still ? 3 : 0; // pops up from behind the desk
+      const ry = floorY - 6 - hop - SPRITES.robot.rows.length;
+      sprite('robot', x + 12, ry);
+      if (mood.blink) rect(x + 14, ry + 2, 3, 1, '#e8eef8');                 // its visor blinks too
+      const antenna = talking || mood.talk || time < talkUntil ? ['#ff3ad0', '#00f0ff', '#ffd34d'][Math.floor(time * 8) % 3] : mood.breathe ? '#ff9ae8' : null;
+      if (antenna) rect(x + 15, ry, 1, 1, antenna);
+      if (talking && time >= talkUntil) {   // its old wordless bubble (real words replace it while it speaks)
+        rect(x + 19, floorY - 28, 13, 7, '#e8eef8');
         rect(x + 20, floorY - 21, 2, 1, '#e8eef8');
         rect(x + 19, floorY - 20, 1, 1, '#e8eef8');
         for (let i = 0; i < 5; i++) {
@@ -968,20 +1045,31 @@ function createLobby(canvas, { onSound } = {}) {
         }
       }
     }
-    if (tier === 6) { // a ghostly receptionist
+    if (tier === 6) { // a ghostly receptionist (floats up a little when you ring)
+      const gy = floorY - 19 + (mood.still ? 0 : Math.round(Math.sin(time * 2))) - (mood.look && !mood.still ? 2 : 0);
       ctx.globalAlpha = 0.85;
-      sprite('ghost', x + 13, floorY - 19 + Math.round(Math.sin(time * 2)));
+      sprite('ghost', x + 13, gy);
+      if (mood.blink) { rect(x + 14, gy + 2, 1, 2, '#f4f0ff'); rect(x + 18, gy + 2, 1, 2, '#f4f0ff'); }
+      if (mood.talk) rect(x + 16, gy + 5, 1, 1, '#3a2a60');
       ctx.globalAlpha = 1;
     }
+    if (tier === 4) champagne(x, deskTop, butlerTray(at, deskTop, mood));
     rect(x, floorY - 12, 32, 12, body);
     rect(x - 1, floorY - 13, 34, 2, top);
     if (tier === 0) { rect(x + 6, floorY - 9, 4, 1, '#3a2a1a'); rect(x + 20, floorY - 6, 6, 1, '#3a2a1a'); }
-    if (tier === 1) { rect(x + 20, floorY - 20, 9, 7, '#d8d0b8'); rect(x + 21, floorY - 19, 7, 5, '#3a6a4a'); deskPhone(x + 5, floorY - 13); }
-    if (tier === 2) { rect(x + 24, floorY - 15, 3, 2, P.trim); rect(x + 25, floorY - 16, 1, 1, P.trim); rect(x + 2, floorY - 9, 28, 1, P.trim); }
-    if (tier === 3) { rect(x + 18, floorY - 21, 10, 8, '#1a1f26'); rect(x + 19, floorY - 20, 8, 6, '#5fd0ff'); }
-    if (tier === 4) { rect(x + 4, floorY - 21, 1, 8, P.trim); rect(x + 2, floorY - 23, 5, 3, '#fff2c0'); champagne(x, floorY - 13); }
+    if (tier === 1) deskPhone(x + 24, deskTop);
+    if (tier === 2) { // the guest book, and the brass trim
+      rect(x + 22, deskTop - 2, 8, 2, '#f4efe0'); rect(x + 25, deskTop - 2, 1, 2, '#c8b890'); rect(x + 27, deskTop - 1, 1, 2, '#b42a38');
+      rect(x + 2, floorY - 9, 28, 1, P.trim);
+    }
+    if (tier === 3) { rect(x + 24, deskTop - 7, 7, 6, '#1a1f26'); rect(x + 25, deskTop - 6, 5, 4, '#5fd0ff'); rect(x + 27, deskTop - 1, 1, 1, '#1a1f26'); }
+    if (tier === 4) { rect(x + 30, deskTop - 6, 1, 6, P.trim); rect(x + 29, deskTop - 8, 3, 2, '#fff2c0'); }   // a little lamp
     if (tier === 5) rect(x + 2, floorY - 5, 28, 1, '#ff3ad0');
-    if (tier === 6) { disc(x + 6, floorY - 16, 2, '#b8fff0'); rect(x + 5, floorY - 17, 1, 1, '#ffffff'); } // crystal ball
+    if (tier === 6) { disc(x + 27, floorY - 16, 2, '#b8fff0'); rect(x + 26, floorY - 17, 1, 1, '#ffffff'); } // crystal ball
+    drawDeskBell(rect, { tier, x: x + 1, top: deskTop, ringing: time - ringAt >= 0 && time - ringAt < 0.35 });
+    // the receptionist themselves (the robot and the ghost also set off their surprise)
+    spot('desk', at - 7, deskTop - 20, 14, 20, 1);
+    atDesk = false;
   }
 
   // ---------- your rider ----------
@@ -1100,12 +1188,14 @@ function createLobby(canvas, { onSound } = {}) {
     doorPos = doorGoal ? Math.min(1, doorPos + step) : Math.max(0, doorPos - step);
     if (feature && time - feature.start > feature.length) feature = null;
     if (!feature && time >= nextFeature) startFeature();
+    idleMoves();
   }
 
   // ~12 frames a second is plenty for 8-bit, but moving doors and
   // surprises get ~25 so they glide instead of jumping. Between drawings the
   // loop sleeps (createFrameLoop in elevator.js) instead of waking every frame.
-  const busy = () => feature || openAt !== Infinity || doorPos !== doorGoal || (riderT >= 0 && !riderDone);
+  const busy = () => feature || openAt !== Infinity || doorPos !== doorGoal || (riderT >= 0 && !riderDone)
+    || idle || time < talkUntil || time - ringAt < 1;
   function frame(now) {
     if (!running) return 0;
     if (now - lastFrame > (busy() ? 38 : 80)) {
@@ -1154,7 +1244,8 @@ function createLobby(canvas, { onSound } = {}) {
     stop() { running = false; loop.stop(); },
     // What's clickable at this point (in game pixels): "button", "feature" or null.
     hotspotAt(x, y) {
-      const hit = spots.find((sp) => x >= sp.x && x < sp.x + sp.w && y >= sp.y && y < sp.y + sp.h);
+      const inside = (sp) => x >= sp.x && x < sp.x + sp.w && y >= sp.y && y < sp.y + sp.h;
+      const hit = spots.find((sp) => sp.front && inside(sp)) || spots.find(inside);
       return hit ? hit.name : null;
     },
     // A click at this point. Returns true if it hit something.
@@ -1164,10 +1255,40 @@ function createLobby(canvas, { onSound } = {}) {
         this.toggleDoors();
       } else if (what === 'feature' && !feature) {
         startFeature();
+      } else if (what === 'bell' || what === 'desk') {
+        this.ring(what);
       }
       if (what && W && H) draw();
       loop.wake(); // (a surprise may have started: it runs at the faster pace)
       return Boolean(what);
+    },
+    // The desk bell: rung by a click on it or on the receptionist. It dings,
+    // they look up (waking from any doze), and onTalk() is told so they can
+    // answer. Clicks closer together than DESK_RING_GAP are ignored.
+    // Returns true if it rang.
+    ring(what = 'bell') {
+      if (time - ringAt < DESK_RING_GAP) return false;
+      ringAt = time;
+      idle = null;
+      nextIdle = time + 4;
+      sound('bell');
+      if (what === 'desk' && (tier === 5 || tier === 6) && !feature) startFeature();   // the robot chirps, the ghost's harp plays
+      if (onTalk) onTalk(what);
+      if (W && H) draw();
+      loop.wake();
+      return true;
+    },
+    // They're speaking for this many seconds (their mouth moves; the robot's
+    // wordless bubble gives way to the real one).
+    say(seconds) {
+      talkUntil = time + seconds;
+      loop.wake();
+    },
+    // Where the receptionist's head is, in game pixels: { x: its middle, y: its top }.
+    receptionistAt() {
+      const { cx, floorY, doorW } = geometry();
+      const x = cx + doorW / 2 + 14;
+      return { x: x + RECEPTIONIST_AT[tier], y: floorY - 13 - (tier === 5 ? 6 : tier === 6 ? 8 : 18) };
     },
     // Open the doors if they're shut, shut them if they're open
     // (the call button and the UPBEAT logo both do this).
@@ -1187,6 +1308,9 @@ function createLobby(canvas, { onSound } = {}) {
       doorGoal = 0;
       feature = null;
       nextFeature = time + 3.5;
+      talkUntil = -10;
+      idle = null;
+      nextIdle = time + 5 + Math.random() * 3;
       openDoors();
       if (W && H) draw();
       loop.wake();

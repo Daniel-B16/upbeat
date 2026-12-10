@@ -133,5 +133,12 @@ test('How to Play opens with the short instructions, then Floor rewards collapse
   assert.ok(!/Recognize the artist/.test(how), 'the old highlighted example is gone');
 });
 
+test('the receptionist\'s speech bubble, and a polite live region that reads it out', () => {
+  assert.match(html, /<div class="desk-bubble" id="deskBubble" aria-hidden="true" hidden><p class="desk-bubble-text" id="deskBubbleText"><\/p><\/div>/);
+  assert.match(html, /<p class="sr-only" id="deskSays" role="status" aria-live="polite"><\/p>/);
+  const order = ['js/avatar.js', 'js/elevator.js', 'js/receptionist.js', 'js/talk.js', 'js/lobby.js', 'js/game.js'].map((src) => html.indexOf(`src="${src}"`));
+  assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1])), `scripts in order: ${order}`);
+});
+
 console.log(`${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

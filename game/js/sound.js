@@ -97,7 +97,52 @@ const Sfx = (() => {
   const hz = (note) => 440 * Math.pow(2, (note - 69) / 12);
 
   // ---------- the lobby: the elevator arriving and each zone's surprise ----------
+  // The front desk's service bell, in each zone's flavour: [pitch, ring time, voice]
+  const DESK_BELL = [
+    [1480, 0.35, 'rusty'], [1760, 0.7, 'brass'], [1568, 1.1, 'grand'], [2093, 0.8, 'clean'],
+    [1976, 1.3, 'bright'], [2349, 0.6, 'synth'], [1661, 1.6, 'glass'],
+  ];
+  // Each receptionist's voice: a few soft blips per line as the words appear.
+  // [wave, low pitch, high pitch, length, level]
+  const DESK_VOICE = [
+    ['square', 150, 210, 0.05, 0.012],     // the skeleton: hollow, woody clacks
+    ['triangle', 260, 290, 0.06, 0.03],    // the temp: flat, a bit tired
+    ['triangle', 300, 420, 0.07, 0.03],    // the concierge: warm and lilting
+    ['sine', 520, 620, 0.045, 0.03],       // Sky Tower: crisp
+    ['triangle', 210, 260, 0.08, 0.03],    // the butler: low and measured
+    ['square', 900, 1500, 0.04, 0.012],    // the robot: beeps
+    ['sine', 640, 820, 0.12, 0.022],       // the ghost: airy
+  ];
+
   const lobby = {
+    // The desk bell: a struck bell with a shimmer (rusty: dull and short;
+    // Orbital: a synth ping). The plunger's click first.
+    bell(data, tier = 1) {
+      const [f, ring, kind] = DESK_BELL[tier] || DESK_BELL[1];
+      noise(0, 0.015, 0.03, { freq: 3000, filter: 'highpass' });
+      if (kind === 'synth') {
+        tone(f, 0.005, ring, 'square', 0.014, { soften: 3000 });
+        tone(f * 1.5, 0.005, ring * 0.7, 'sine', 0.012);
+        return;
+      }
+      if (kind === 'rusty') {
+        tone(f, 0.005, ring, 'triangle', 0.035);
+        tone(f * 1.37, 0.005, ring * 0.5, 'sine', 0.012);     // out of tune
+        noise(0.005, 0.12, 0.02, { freq: f, q: 3 });           // a rattle
+        return;
+      }
+      tone(f, 0.005, ring, 'sine', 0.045);
+      tone(f * 2.76, 0.005, ring * 0.4, 'sine', 0.012);        // a bell's bright overtone
+      tone(f * 5.4, 0.005, ring * 0.15, 'sine', kind === 'bright' ? 0.01 : 0.005);
+      if (kind === 'grand' || kind === 'glass') tone(f * 1.002, 0.01, ring, 'sine', 0.02);   // a slow shimmer
+    },
+    // One blip of a receptionist's voice (a few per line as the words appear).
+    voice(data, tier = 1) {
+      const [type, lo, hi, len, vol] = DESK_VOICE[tier] || DESK_VOICE[1];
+      const f = lo + Math.random() * (hi - lo);
+      if (tier === 0) noise(0, 0.03, 0.02, { freq: 900, q: 6 });   // the clack of a jaw
+      tone(f, 0, len, type, vol, { soften: type === 'square' ? 1800 : undefined, to: tier === 6 ? f * 1.06 : undefined });
+    },
     // The doors slide open: a soft mechanical whoosh and a low motor hum.
     doorOpen() {
       noise(0, 0.75, 0.05, { freq: 350, to: 1400, q: 0.8, attack: 0.15 });
@@ -319,7 +364,7 @@ const Sfx = (() => {
     lobby(name, tier, data) {
       currentGroup = 'lobby';
       if (name === 'ding') this.ding(tier);
-      else if (lobby[name]) lobby[name](data);
+      else if (lobby[name]) lobby[name](data, tier);
       currentGroup = null;
     },
 
