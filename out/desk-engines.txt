@@ -1,14 +1,17 @@
-✓ [firefox] lobby 0: the bell rings, "Welcome to the Condemned Lobby.Mind the …" on screen, clear of the buttons, read out
-✓ [firefox] lobby 2: the bell rings, "Floor 45 on a Daily, and theSky Tower aw…" on screen, clear of the buttons, read out
-✓ [firefox] lobby 5: the bell rings, "WELCOME TO THE ORBITAL DECK.OXYGEN LEVEL…" on screen, clear of the buttons, read out
-[firefox] game: tapping the call button → doorClose, events: pointerdown:MAIN click:MAIN
+✓ [firefox] lobby 0: (1 click events after the tap) the bell rings, "This vest was a gift.From the moths. To …" on screen, clear of the buttons, read out
+✓ [firefox] lobby 2: (1 click events after the tap) the bell rings, "Do guess freely. A miss costsnothing at …" on screen, clear of the buttons, read out
+✓ [firefox] lobby 5: (1 click events after the tap) the bell rings, "I AM NOT A ROBOT....BEEP.…" on screen, clear of the buttons, read out
+[firefox] game: tapping the call button → doorClose, events: pointerdown:MAIN click:MAIN pointerdown:settingsBtn click:settingsBtn
 [firefox] 3 checks passed
-✓ [webkit] lobby 0: the bell rings, "Today's Daily Ride is waiting.I'd go, bu…" on screen, clear of the buttons, read out
-✓ [webkit] lobby 2: the bell rings, "Not to your taste? The Swap passchanges …" on screen, clear of the buttons, read out
-✓ [webkit] lobby 5: the bell rings, "YEAR GUESSES PER SONG: 1.CALCULATE CAREF…" on screen, clear of the buttons, read out
-[webkit] game: tapping the call button → doorClose, events: pointerdown:MAIN click:MAIN
+✓ [webkit] lobby 0: (1 click events after the tap) the bell rings, "One year guess per song.I guessed 1974. …" on screen, clear of the buttons, read out
+✓ [webkit] lobby 2: (1 click events after the tap) the bell rings, "A tip, if I may: songwriters andproducer…" on screen, clear of the buttons, read out
+✓ [webkit] lobby 5: (1 click events after the tap) the bell rings, "TODAY'S DAILY RIDE: READY.PRESS PLAY, HU…" on screen, clear of the buttons, read out
+[webkit] game: tapping the call button → doorClose, events: pointerdown:MAIN click:MAIN pointerdown:settingsBtn click:settingsBtn
 [webkit] 3 checks passed
-[webkit-iPhone13] debug lobby 0: {"at":{"x":307.5,"y":394.5},"el":"MAIN","events":["pointerdown:MAIN@307,394","touchstart:MAIN@307,394","touchend:MAIN@307,394"],"scroll":[0,0],"vv":[390,664,0,1],"inner":[390,664]}
-[webkit-iPhone13] FAIL: a bubble
-[webkit-iPhone13] live: tapping the call button → events: pointerdown:MAIN touchstart:MAIN
+✓ [webkit-iPhone13] lobby 0: (0 click events after the tap) the bell rings, "Close Doors ends a song earlyand rides y…" on screen, clear of the buttons, read out
+✓ [webkit-iPhone13] lobby 2: (0 click events after the tap) the bell rings, "The bow tie? Hand-tied, naturally.Clip-o…" on screen, clear of the buttons, read out
+✓ [webkit-iPhone13] lobby 5: (0 click events after the tap) the bell rings, "TIP: SONGWRITERS AND PRODUCERS= 12 FLOOR…" on screen, clear of the buttons, read out
+[webkit-iPhone13] game: tapping the call button → doorClose, events: pointerdown:MAIN touchstart:MAIN pointerdown:settingsBtn touchstart:settingsBtn click:settingsBtn
+[webkit-iPhone13] 3 checks passed
+[webkit-iPhone13] live: tapping the call button → events: pointerdown:MAIN touchstart:MAIN pointerdown:settingsBtn touchstart:settingsBtn click:settingsBtn
 [webkit-iPhone13] 0 checks passed
