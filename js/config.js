@@ -10,6 +10,7 @@ const CONFIG = {
   musicVolume: 0.5,   // default music volume (the slider, 0–1)
   effectsVolume: 0.7, // default sound-effects volume (0 = off); the mix itself is in mixer.js
   closeUpZoom: 2,   // during a song the building view zooms in on the car this much (a whole number: crisp pixels)
+  residents: true,  // during a song, one or two people on the car's floor bob to the music (false: nobody about)
   readPause: 700,   // ms to read "Time's up!" (or cleared, or perfect) before the doors close; Close Doors closes at once
   shutPause: 500,   // ms the shut doors wait before the recap when a song banked nothing
   roundSeconds: 30,   // timer per song (iTunes previews are about 30 seconds long)

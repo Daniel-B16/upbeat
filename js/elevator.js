@@ -283,6 +283,12 @@ function createElevator(canvas, hooks = {}) {
   let notes = [];      // music notes floating out of the car: { x, y, vx, vy, age, glyph, color }
   let nextNote = 0;
   let rider = 'male';  // who's riding (see AVATAR_LOOKS in avatar.js)
+  // The residents (residents.js): one or two people on the car's floor while it
+  // stands there for a song (from the close-up until the car sets off again).
+  let residentsCalled = false;   // a song has started where the car stands
+  let residentsAt = null;        // the floor they're on (null: nobody about)
+  let exclaimAt = -10;           // a big answer: a "!" over their heads for EXCLAIM seconds
+  const EXCLAIM = 0.5;
 
   // ---------- moving to the music ----------
   // vibe: what the building moves to this frame. With Web Audio it comes from
@@ -848,12 +854,14 @@ function createElevator(canvas, hooks = {}) {
     for (let x = ROOM_R + 6; x + SLOT_W - 6 <= W; x += SLOT_W) slots.push(x);           // right room
     const streetDoor = Math.min(...slots);
     let previous = -1;
+    const placed = [];   // (for the residents: where the furniture stands)
     for (const x of slots) {
       let pick = Math.floor(rnd() * options.length);
       if (pick === previous) pick = (pick + 1) % options.length;
       previous = pick;
-      if (n === 0 && x === streetDoor) lobbyDoor(x, floorY); // the way in from the street
-      else options[pick](x, floorY, P, rnd, n);
+      const piece = n === 0 && x === streetDoor ? lobbyDoor : options[pick]; // the way in from the street
+      piece(x, floorY, P, rnd, n);
+      placed.push({ x, piece });
     }
 
     // Floor slabs
@@ -892,6 +900,88 @@ function createElevator(canvas, hooks = {}) {
       rect(SHAFT_X - 2, top + 3, 1, 9, P.digit);
       ctx.globalAlpha = 1;
     }, [SHAFT_X - plateW - 3, top + 2, plateW + 2, 11], true);
+
+    // The residents: drawn last, on top, and only while the car stands at this floor for a song
+    for (const spot of residentSpots(tier, n, floorY, placed)) {
+      live(() => { if (residentsAt === n && shown >= target) drawResidentAt(spot, tier); }, [spot.x - 1, floorY - RESIDENT_REACH, spot.w + 2, RESIDENT_REACH]);
+    }
+  }
+
+  // ---------- the residents ----------
+  // Where they stand on floor n: at most one in each room, in the part the
+  // close-up shows, as near the shaft as they can be with nothing in the way
+  // (no furniture at their height, a few pixels clear of the shaft; the number
+  // plate is above their heads, the rider inside the car). None where there's
+  // no room, none in the Spirit Realm, and none at all with CONFIG.residents off.
+  const residentsOn = () => typeof CONFIG !== 'undefined' && Boolean(CONFIG.residents) && typeof drawResident === 'function';
+  // a piece of furniture -> the columns it fills from the floor up to a resident's
+  // forehead (from its slot's x): a window whose sill is just at the top of their head is fine
+  const footprints = new Map();
+  function footprint(piece) {
+    let cols = footprints.get(piece);
+    if (cols) return cols;
+    cols = new Set();
+    const saved = [ctx, recording];
+    recording = null;
+    ctx = { fillStyle: '', globalAlpha: 1, fillRect(x, y, w, h) { if (y < 0 && y + h > -RESIDENT_H + 1) for (let c = x; c < x + w; c++) cols.add(c); } };
+    try { piece(0, 0, PALETTES[0], seededRandom(1), 1); } finally { [ctx, recording] = saved; }
+    footprints.set(piece, cols);
+    return cols;
+  }
+  function residentSpots(tier, n, floorY, placed) {
+    if (!residentsOn() || n < 0) return [];
+    const kind = RESIDENT_FOR_TIER[tier];
+    if (kind === null || kind === undefined) return [];
+    const w = residentWidth(kind);
+    const busy = new Set();
+    for (const { x, piece } of placed) for (const c of footprint(piece)) busy.add(x + c);
+    const clear = (x) => { for (let c = x - 1; c <= x + w; c++) if (busy.has(c)) return false; return true; };
+    // the close-up's view (see present()): W / CLOSE_UP wide, the car where it was
+    const ax = CAR_X + CAR_W / 2;
+    const viewL = Math.ceil(ax - ax / CLOSE_UP) + 1;
+    const viewR = Math.floor(ax - ax / CLOSE_UP + W / CLOSE_UP) - 1;
+    const GAP = 3;   // pixels clear of the shaft
+    const spots = [];
+    for (let x = SHAFT_X - GAP - w; x >= Math.max(1, viewL); x--) {   // the left room, outward from the shaft
+      if (clear(x)) { spots.push({ x, w, kind, flip: true, side: 0, look: n * 3 + 1 }); break; }
+    }
+    for (let x = ROOM_R + GAP; x + w <= Math.min(W - 1, viewR); x++) {   // the right room
+      if (clear(x)) { spots.push({ x, w, kind, flip: false, side: 1, look: n * 3 + 5 }); break; }
+    }
+    lastSpots.set(n, spots.map((spot) => ({ x: spot.x, w: spot.w, side: spot.side, kind: spot.kind })));
+    return spots.map((spot) => ({ ...spot, foot: floorY, seed: seededRandom(n * 31 + spot.side * 7 + 3)() }));
+  }
+  const lastSpots = new Map();   // (for the tests: where they stand on each floor drawn so far)
+  // One resident, this frame: bobbing (left room) or stepping (right room) on
+  // the beat while the music plays, more often when it's louder; standing calm
+  // otherwise, with a blink now and then and the odd shift of weight. Reduced
+  // motion: they only blink.
+  function residentMove(spot) {
+    if (reduceMotion) return 'stand';
+    const strength = vibe.on * (0.35 + 0.65 * vibe.level);
+    if (strength > 0.12) {
+      const lag = spot.side ? 0.12 : 0;   // (the two never move quite together)
+      let b = vibe.beat - lag;
+      let bar = vibe.bar;
+      if (b < 0) { b += 1; bar -= 1; }
+      const every = strength > 0.4 ? 1 : 2;   // quieter: every other beat
+      if (((bar % every) + every) % every) return 'stand';
+      if (spot.side === 0) return b < 0.4 ? 'dip' : 'stand';
+      return b < 0.5 ? (Math.floor(bar / every) % 2 ? 'left' : 'right') : 'stand';
+    }
+    const cycle = 6.5 + spot.seed * 4;
+    const t = time + spot.seed * 20;
+    if (t % cycle < 1.1) return Math.floor(t / cycle) % 2 ? 'left' : 'right';
+    return 'stand';
+  }
+  function drawResidentAt(spot, tier) {
+    const t = time + spot.seed * 9;
+    drawResident(rect, {
+      kind: spot.kind, x: spot.x, foot: spot.foot, look: spot.look, flip: spot.flip,
+      frame: residentMove(spot),
+      blink: t % (3.4 + spot.seed * 2.2) < 0.13,
+      exclaim: time - exclaimAt < EXCLAIM ? RESIDENT_EXCLAIM[tier] : null,
+    });
   }
 
   // ---------- the still parts of each floor, drawn once ----------
@@ -1256,6 +1346,10 @@ function createElevator(canvas, hooks = {}) {
 
   // ---------- animation ----------
   function update(dt) {
+    // the residents: about while the car stands where a song started; gone when it moves off
+    // (and not drawn on a frame where it has just set off: see paintFloor())
+    if (shown < target) { residentsAt = null; residentsCalled = false; }
+    else if (residentsCalled) residentsAt = Math.round(shown);
     // the headphones go on or off over 0.4 s (at once with reduced motion)
     const want = phonesOn ? 1 : 0;
     if (phones !== want) phones = reduceMotion ? want : want > phones ? Math.min(1, phones + dt / PHONES_TIME) : Math.max(0, phones - dt / PHONES_TIME);
@@ -1444,6 +1538,7 @@ function createElevator(canvas, hooks = {}) {
       flashColor = null; kickAt = -10; muffled = false; muffle = 0;
       reaction = null; phones = 0; phonesOn = false; closeUp = false; zoomScale = pixel;
       held = false; shutWaiting = []; doorMotion = 0;
+      residentsCalled = false; residentsAt = null; exclaimAt = -10;
     },
     // Call fn once the car has stopped and its doors are open again.
     onceSettled(fn) { settled.push(fn); },
@@ -1487,14 +1582,17 @@ function createElevator(canvas, hooks = {}) {
     setCloseUp(on) {
       if (closeUp !== Boolean(on)) zoomStepAt = time - ZOOM_STEP;   // (the first step comes on the next frame)
       closeUp = Boolean(on);
+      if (closeUp) residentsCalled = true;   // a song starts here: the residents come out (see update())
       loop.wake();
     },
     zoom: () => zoomScale / pixel,
     // A right answer: the ceiling light flashes in `color` and the speakers puff
-    // out a burst of notes (more for a bigger answer: notes = 2, 3 or 5).
+    // out a burst of notes (more for a bigger answer: notes = 2, 3 or 5). On a
+    // big one (5) the residents on the floor show a quick "!".
     cheer(color, count = 2) {
       flashColor = color;
       flashAt = time;
+      if (count >= 5) exclaimAt = time;   // a big answer: a quick "!" over the residents' heads
       if (doors >= 1) for (let i = 0; i < count; i++) addNote(color, true);
       loop.wake();
     },
@@ -1554,6 +1652,8 @@ function createElevator(canvas, hooks = {}) {
     // Forget the floors' still pictures (call it if a zone's look changes).
     redrawScenery() { floorCache.clear(); musicCache.clear(); },
     checkLiveBoxes,
+    // For the tests: where the residents stand on the car's floor right now ([] when nobody's about)
+    residents() { return residentsAt === null ? [] : lastSpots.get(residentsAt) || []; },
     // Is the car moving, or are its doors on the way open or shut?
     isMoving() { return shown < target || doorMotion !== 0 || (!held && doors < 1); },
   };
