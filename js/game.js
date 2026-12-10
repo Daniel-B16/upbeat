@@ -103,6 +103,7 @@
   });
   const lobby = createLobby($('lobbyCanvas'), {
     onSound: (name, tier, data) => Sfx.lobby(name, tier, data),
+    onTalk: () => deskTalk(),   // the desk bell rang: the receptionist answers
   });
   const compare = createCompare($('compareCanvas'));
 
@@ -1317,9 +1318,16 @@
     return tier === 0 ? TIERS[0].name : `${TIERS[tier].name} lobby`;
   }
 
+  // For tests (and the curious): ?lobby=0…6 shows that lobby, whatever your rides.
+  function forcedLobby() {
+    const m = /[?&]lobby=(\d)\b/.exec(location.search);
+    return m && TIERS[Number(m[1])] ? Number(m[1]) : null;
+  }
+
   function enterLobby() {
     const last = lastDailyRide();
-    const tier = last ? tierForFloor(last.floor) : 0;
+    const forced = forcedLobby();
+    const tier = forced !== null ? forced : last ? tierForFloor(last.floor) : 0;
     document.body.classList.add('in-lobby');
     document.body.dataset.tier = String(tier);
     $('tierName').textContent = lobbyName(tier);
@@ -1333,6 +1341,7 @@
     layoutLobby();
     lobby.start();
     lobby.arrive(); // ding! the doors open to greet you, and stay open
+    deskNews(tier, last, forced !== null);
   }
 
   function leaveLobby() {
@@ -1342,6 +1351,8 @@
     moveSoundControls(false);
     $('logoLink').setAttribute('aria-label', 'Upbeat: back to the lobby');
     lobby.stop();
+    hideDeskBubble();
+    clearTimeout(deskNewsTimer);
     Sfx.hush('lobby'); // stop the piano (or the phone…) mid-tune
     applyTier(state.tier);
     alignLogoArrow();  // back to the small header logo
@@ -1378,6 +1389,164 @@
     if ($('musicCtl').parentNode !== into) into.append($('musicCtl'), $('sfxCtl'));
   }
 
+  // ---------- the receptionist's speech bubble ----------
+  // Ring the desk bell (or click the receptionist) and they say a line from
+  // their bank in talk.js, in a bubble over the page: typed out with a few
+  // soft voice blips, up for about 4 seconds or until the next ring, and read
+  // out to screen readers. They also speak up on their own (deskNews).
+  const deskMemory = {};   // the same as localStorage, for when it's blocked
+  let deskTimer = 0;
+  let deskNewsTimer = 0;
+  let deskTyping = 0;
+  let deskTier = 0;
+  const DESK_SHOW = 4000;   // ms the words stay up once they're all out
+
+  // What the receptionist knows about you (see `needs` in talk.js).
+  function talkContext(tier) {
+    const last = lastDailyRide();
+    const key = Daily.dateKey();
+    const ago = last ? Daily.dayNumber(key) - last.day : null;
+    const next = TIERS[tier + 1];
+    return {
+      floor: last ? last.floor : null,
+      when: ago === 0 ? 'today' : ago === 1 ? 'yesterday' : 'last time',
+      streak: currentStreak(),
+      dailyDone: Boolean(store.get(`daily.${key}`, null)),
+      next: next ? next.from : null,
+      nextName: next ? next.name : null,
+    };
+  }
+  // A remembered value that still works when localStorage is blocked.
+  function deskRecall(key, fallback) {
+    const saved = store.get(key, undefined);
+    return saved !== undefined ? saved : key in deskMemory ? deskMemory[key] : fallback;
+  }
+  function deskRemember(key, value) {
+    deskMemory[key] = value;
+    store.set(key, value);
+  }
+
+  // The bell rang: a line from the bank, not repeated until the bank has cycled.
+  function deskTalk() {
+    const tier = Number(document.body.dataset.tier || 0);
+    const key = `talk.recent.${tier}`;
+    const pick = pickTalk(tier, talkContext(tier), deskRecall(key, []));
+    deskRemember(key, pick.recent);
+    showDeskBubble(tier, pick.say);
+  }
+
+  // Speaking up unprompted, once each: renovated since your last visit,
+  // downsized (a lower last Daily), or your very first visit.
+  function deskNews(tier, last, forced) {
+    clearTimeout(deskNewsTimer);
+    if (forced) return;   // (a lobby shown with ?lobby= isn't yours)
+    const seen = deskRecall('lobby.seen', null);
+    deskRemember('lobby.seen', { tier });
+    let say = null;
+    if (!seen) say = last ? null : TALK[tier].welcome;   // (riders from before there were receptionists get no welcome)
+    else if (tier > seen.tier) say = TALK[tier].renovated;
+    else if (tier < seen.tier) say = TALK[tier].downsized;
+    if (!say) return;
+    // once the doors have opened and your rider is stepping out
+    deskNewsTimer = setTimeout(() => {
+      if (document.body.classList.contains('in-lobby')) showDeskBubble(tier, say, DESK_SHOW + 1000);
+    }, 1900);
+  }
+
+  function showDeskBubble(tier, lines, stay = DESK_SHOW) {
+    const bubble = $('deskBubble');
+    const text = $('deskBubbleText');
+    clearTimeout(deskTimer);
+    clearInterval(deskTyping);
+    deskTier = tier;
+    bubble.hidden = false;
+    // fill it in whole first, so it can be measured and placed; then type it out
+    text.replaceChildren(...lines.map((line) => el('span', 'desk-line', line)));
+    placeDeskBubble();
+    // screen readers hear the whole line (cleared first, so a repeat is read again)
+    const live = $('deskSays');
+    live.textContent = '';
+    setTimeout(() => { live.textContent = `${TALK[tier].who}: ${lines.join(' ')}`; }, 30);
+    const spans = [...text.children];
+    const total = lines.reduce((a, l) => a + l.length, 0);
+    const typeMs = 28;
+    const reduce = reduceMotionQuery();
+    lobby.say(reduce ? 1 : (total * typeMs) / 1000 + 0.2);
+    // a few soft blips per line, in their voice
+    lines.forEach((line, i) => {
+      const at = reduce ? i * 350 : lines.slice(0, i).reduce((a, l) => a + l.length, 0) * typeMs;
+      const blips = Math.min(4, Math.max(2, Math.round(line.length / 9)));
+      for (let b = 0; b < blips; b++) setTimeout(() => { if (!bubble.hidden && deskTier === tier) Sfx.lobby('voice', tier); }, at + b * (reduce ? 80 : Math.max(70, (line.length * typeMs) / blips)));
+    });
+    if (reduce) {
+      spans.forEach((span) => span.classList.add('shown'));
+    } else {
+      spans.forEach((span) => { span.dataset.full = span.textContent; span.textContent = ''; span.classList.add('shown'); });
+      let typed = 0;
+      deskTyping = setInterval(() => {
+        typed++;
+        let left = typed;
+        for (const span of spans) {
+          const full = span.dataset.full;
+          span.textContent = full.slice(0, Math.max(0, left));
+          left -= full.length;
+        }
+        if (typed >= total) clearInterval(deskTyping);
+      }, typeMs);
+    }
+    deskTimer = setTimeout(hideDeskBubble, (reduce ? 0 : total * typeMs) + stay);
+  }
+
+  function hideDeskBubble() {
+    clearTimeout(deskTimer);
+    clearInterval(deskTyping);
+    $('deskBubble').hidden = true;
+  }
+
+  // Above the receptionist's head, its tail pointing down at them. Never over
+  // the page's buttons: if that spot would cover one (a short or narrow
+  // screen), the bubble tries beside them instead, and failing that, wherever
+  // covers the least.
+  function placeDeskBubble() {
+    const bubble = $('deskBubble');
+    if (bubble.hidden) return;
+    const canvas = $('lobbyCanvas');
+    const box = canvas.getBoundingClientRect();
+    if (!box.width || !canvas.width) return;
+    const scale = box.width / canvas.width;
+    const head = lobby.receptionistAt();
+    const hx = box.left + head.x * scale;          // (viewport pixels)
+    const hy = box.top + head.y * scale;
+    bubble.style.left = '0px';
+    bubble.style.top = '0px';
+    const w = bubble.offsetWidth;
+    const h = bubble.offsetHeight;
+    const vw = document.documentElement.clientWidth;
+    const avoid = [...document.querySelectorAll('#dailyBtn, .menu-row .btn, #settingsBtn, #logoLink')]
+      .map((b) => b.getBoundingClientRect()).filter((r) => r.width && r.height);
+    const gap = 14;   // room for the tail
+    const clampX = (x) => Math.max(8, Math.min(vw - w - 8, x));
+    const tries = [
+      { side: 'above', x: clampX(hx - 34), y: hy - h - gap },        // leaning away from the elevator
+      { side: 'above', x: clampX(hx - w / 2), y: hy - h - gap },
+      { side: 'above', x: clampX(hx - w + 28), y: hy - h - gap },
+      { side: 'left', x: hx - 12 * scale - w - gap, y: hy + 4 * scale - h / 2 },
+      { side: 'above', x: clampX(hx - w / 2), y: hy - h - gap - 60 },
+    ];
+    const overlap = (t) => avoid.reduce((sum, r) => {
+      const ox = Math.max(0, Math.min(t.x + w, r.right) - Math.max(t.x, r.left));
+      const oy = Math.max(0, Math.min(t.y + h, r.bottom) - Math.max(t.y, r.top));
+      return sum + ox * oy;
+    }, 0) + (t.x < 4 || t.x + w > vw - 4 || t.y < 4 ? 1e6 : 0);
+    const best = tries.reduce((a, t) => (overlap(t) < overlap(a) ? t : a));
+    bubble.dataset.side = best.side;
+    bubble.style.left = `${Math.round(best.x + window.scrollX)}px`;
+    bubble.style.top = `${Math.round(best.y + window.scrollY)}px`;
+    // the tail points at their head
+    const tail = best.side === 'above' ? Math.max(12, Math.min(w - 22, hx - best.x - 5)) : Math.max(10, Math.min(h - 20, hy + 4 * scale - best.y - 5));
+    bubble.style.setProperty('--tail', `${Math.round(tail)}px`);
+  }
+
   // ---------- clicking things in the lobby ----------
   // The lobby picture sits behind the page, so clicks land on the page.
   // Clicks on empty parts of the page are passed on to the lobby (the call
@@ -1392,8 +1561,35 @@
   }
 
   function onLobbyClick(event) {
+    if (event.target.closest('#deskBubble')) { hideDeskBubble(); return; }   // a click on the bubble puts it away
     const point = lobbyPoint(event);
     if (point) lobby.poke(point.x, point.y);
+  }
+
+  // Taps. Mobile Safari only turns a tap into a click on things that look
+  // clickable, and the lobby's open floor doesn't, so the call button, the desk
+  // bell and the surprises would never hear a tap. A quick tap on one of them is
+  // handled here instead, and the click that follows (in browsers that send one)
+  // is cancelled so it isn't handled twice. Taps anywhere else are left alone.
+  let lobbyTouch = null;
+  function onLobbyTouchStart(event) {
+    const t = event.touches.length === 1 ? event.touches[0] : null;
+    lobbyTouch = t ? { x: t.clientX, y: t.clientY, at: event.timeStamp } : null;
+  }
+  function onLobbyTouchEnd(event) {
+    const start = lobbyTouch;
+    lobbyTouch = null;
+    const t = event.changedTouches[0];
+    if (!start || !t || event.touches.length) return;
+    if (Math.hypot(t.clientX - start.x, t.clientY - start.y) > 10 || event.timeStamp - start.at > 700) return; // a swipe or a long press
+    const tap = { target: event.target, clientX: t.clientX, clientY: t.clientY };
+    if (!tap.target.closest) return;
+    if (tap.target.closest('#deskBubble')) { event.preventDefault(); hideDeskBubble(); return; }
+    const point = lobbyPoint(tap);
+    if (!point || !lobby.hotspotAt(point.x, point.y)) return;
+    event.preventDefault();
+    Sfx.init();   // (a tap's touchend may unlock sound, where its touchstart can't)
+    lobby.poke(point.x, point.y);
   }
 
   // Show a pointing hand over things you can click.
@@ -1794,6 +1990,8 @@
     $('logoLink').addEventListener('click', onLogoClick);
     document.addEventListener('click', onLobbyClick);
     document.addEventListener('mousemove', onLobbyHover);
+    document.addEventListener('touchstart', onLobbyTouchStart, { passive: true });
+    document.addEventListener('touchend', onLobbyTouchEnd, { passive: false });
     $('leaveGo').addEventListener('click', abandonRide);
     $('leaveStay').addEventListener('click', closeLeaveModal);
     document.addEventListener('keydown', (e) => {
@@ -1810,7 +2008,7 @@
     let resizeTimer = null;
     window.addEventListener('resize', () => {
       clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(() => { fitKeyboard(); sizeScene(); sizeCompare(); layoutLobby(); }, 120);
+      resizeTimer = setTimeout(() => { fitKeyboard(); sizeScene(); sizeCompare(); layoutLobby(); placeDeskBubble(); }, 120);
     });
     if (document.fonts && document.fonts.ready) {
       document.fonts.ready.then(() => { alignLogoArrow(); sizeScene(); sizeCompare(); layoutLobby(); });

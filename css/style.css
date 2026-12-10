@@ -995,3 +995,41 @@ body.kb.kb-nostrip .round-head { margin-bottom: 4px; font-size: 9px; }
 body.kb.kb-nostrip .timer-row { margin-bottom: 6px; }
 body.kb.kb-side .layout { flex-direction: row; }
 body.kb.kb-side .scene-wrap { flex: 0 0 var(--strip, 200px); }
+
+/* ---------- the lobby receptionist's speech bubble ----------
+   Cream paper, a thick dark pixel border and a hard shadow, like the game's
+   panels; a stepped pixel tail points at the receptionist (--tail: how far
+   along it sits). game.js places it and types the words out. */
+.desk-bubble {
+  position: absolute;
+  z-index: 30;
+  max-width: min(440px, calc(100vw - 16px));
+  padding: 9px 12px 8px;
+  background: #f7f1e1;
+  color: #231a12;
+  border: 3px solid #1a120c;
+  box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.55);
+  font-family: 'Press Start 2P', 'Courier New', monospace;
+  font-size: 10px;
+  line-height: 1.7;
+  width: max-content;   /* each line on one line, unless the screen is too narrow */
+  cursor: pointer;
+  animation: desk-pop 0.18s steps(3);
+}
+.desk-bubble[hidden] { display: none; }
+.desk-bubble-text { margin: 0; }
+.desk-line { display: block; min-height: 1.7em; }
+/* the tail: two stacked steps of border colour, then the paper inside */
+.desk-bubble::before, .desk-bubble::after { content: ''; position: absolute; width: 0; height: 0; border-style: solid; }
+.desk-bubble[data-side="above"]::before { left: var(--tail, 20px); bottom: -14px; border-width: 11px 9px 0 0; border-color: #1a120c transparent transparent transparent; }
+.desk-bubble[data-side="above"]::after { left: calc(var(--tail, 20px) + 3px); bottom: -7px; border-width: 6px 5px 0 0; border-color: #f7f1e1 transparent transparent transparent; }
+.desk-bubble[data-side="left"]::before { top: var(--tail, 12px); right: -14px; border-width: 9px 0 0 11px; border-color: transparent transparent transparent #1a120c; }
+.desk-bubble[data-side="left"]::after { top: calc(var(--tail, 12px) + 3px); right: -7px; border-width: 5px 0 0 6px; border-color: transparent transparent transparent #f7f1e1; }
+@keyframes desk-pop { 0% { transform: scale(0.85); opacity: 0.4; } 100% { transform: scale(1); opacity: 1; } }
+@media (max-width: 560px) {
+  .desk-bubble { font-size: 8px; padding: 7px 9px 6px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .desk-bubble { animation: none; }
+}
+body:not(.in-lobby) .desk-bubble { display: none; }

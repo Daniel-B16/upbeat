@@ -72,6 +72,8 @@ The lobby has seven looks, one for each zone of the building, from a condemned l
 
 Each time you walk in, the elevator dings and its doors slide open to greet you, and they stay open. Click the button beside the elevator, or the **UPBEAT** logo, to close them; click again to open them. Hang around and each lobby has its own surprise: a rat scurries through the condemned lobby, the office phone rings (nobody answers), the Grand Hotel's piano plays a waltz by itself, a helicopter flies past the Sky Tower's windows, champagne pops in the Penthouse, the Orbital Deck's robot receptionist chirps hello, and a harp sends sparkles drifting up through the Spirit Realm. Don't want to wait? Click them: the crates (where the rat hides), the phone, the piano, a Sky Tower window, the champagne, or the receptionist. (Browsers stay silent until you click or press a key, so the very first ding after opening the page may be quiet.)
 
+**The front desk.** Every lobby has someone behind its desk, seen from the chest up: a skeleton in a moth-eaten vest (Condemned Lobby; its jaw clacks, and now and then it nods off and a cobweb appears), a tired temp with a headset and a coffee mug (Walk-up Offices; sips, types, and when the phone rings glances at it and pointedly doesn't answer), a mustached concierge in a red jacket with gold epaulettes (Grand Hotel; straightens his bow tie), a sleek receptionist with an earpiece and a tablet (Sky Tower; taps the tablet, touches the earpiece), a butler with a silver tray (Penthouse Suites; the champagne bottle stands on his tray, and he's the one who pops it), the robot (Orbital Deck) and the ghost (Spirit Realm). They all blink and breathe, and look up when someone rings. Each desk has a bell at the elevator end (brass; rusty in the Condemned Lobby, sleek in the Orbital Deck): click or tap it, or the receptionist, and it dings with a sound of its zone and they answer in a speech bubble, a line or two in their own voice, typed out with little voice blips and read out to screen readers. Rings closer together than 0.6 s are ignored, and one bubble shows at a time (about 4 s, or until the next ring; tap it to put it away). The bubble sits above the receptionist with its tail pointing at them, and moves wherever it fits so it never covers the Play buttons, Settings or the logo. What they say: about you (your streak, your last daily floor, whether today's daily is done, the floor that earns the next lobby), tips (connections pay the most, one year guess per song, the Swap pass, Close Doors, misses cost nothing) and small talk, about 16 lines each, with no repeats until a character has said them all (remembered in this browser). Three lines are said once, unprompted, when you walk in: a welcome on your very first visit that points you at Play, the news when your lobby is renovated, and an apology when it's downsized. With reduced motion they only blink and the text appears at once; with sound effects off the bell is silent but the bubble still shows. The lines live in `js/talk.js`: edit them there (each line is two parts of at most 40 characters, and `{floor}`, `{streak}`, `{next}`, `{nextName}` and `{when}` are filled in). To see any lobby without earning it, open the game with `?lobby=0` to `?lobby=6` on the address (nothing is remembered and nothing is said unprompted in that mode).
+
 ## On a phone
 
 Most daily players are on phones, so a song works a little differently there (desktop is unchanged; this is all in `js/game.js` under "phones", with the layout in `css/style.css`):
@@ -111,6 +113,8 @@ Plain HTML, CSS and JavaScript. No frameworks and no build step, so every line y
 | `js/elevator.js` | Draws the building and the elevator on a tiny 144×192 canvas |
 | `js/avatar.js` | Your rider (male or female, in the shared Record Shop Regular outfit): steps out of the lobby elevator and leans on the wall, then vibes in the car while a song plays, headphones on, with short reactions (`AVATAR_REACTIONS`) |
 | `js/lobby.js` | Draws the hotel lobby behind the title screen, in seven styles, with the arriving elevator and each lobby's surprise; also works out how big to draw it for the room the page leaves |
+| `js/receptionist.js` | The five drawn receptionists (skeleton, temp, concierge, Sky Tower receptionist, butler) with their blinks, breathing and idle moves, and the desk bells |
+| `js/talk.js` | Everything the receptionists say, per lobby, and how a line is picked (no repeats until all are said) |
 | `js/compare.js` | The two-elevator "you vs. today's average" animation after a daily ride (any canvas size; `resize()` lays the scenery out again) |
 | `js/streak-fire.js` | The Daily streak's animated flame, sized and coloured by streak length |
 | `js/game.js` | Runs the game: rounds, the timer, your discoveries, the recap board, and the screens |
@@ -124,7 +128,9 @@ Plain HTML, CSS and JavaScript. No frameworks and no build step, so every line y
 | `tests/fire.test.js` | Automatic checks that the streak flame climbs the zones and grows |
 | `tests/beat.test.js` | Automatic checks of the beat tracker on made-up songs (`tests/beat-songs.js`: pop, dance, a fast one, boom-bap, trap, a ballad, a quiet intro, a tempo change, no drums, silence): the tempo, how fast it locks on, where the beats land, the delay for Bluetooth, the cost |
 | `tests/vibe.test.js` | Automatic checks of the building moving to the music: the rider and speakers on the beat, notes on the beats, reduced motion, no Web Audio, settling when the song stops |
-| `tests/lobby.test.js` | Automatic checks for how the lobby is sized to the screen and that the opening copy, the Settings dialog and the controls are in place |
+| `tests/lobby.test.js` | Automatic checks for how the lobby is sized to the screen and that the opening copy, the Settings dialog, the controls and the speech bubble are in place |
+| `tests/receptionist.test.js` | Automatic checks that each receptionist fits behind the desk and leaves the bell free, blinks with only the eyes, breathes and looks up, shows each idle move, keeps still with reduced motion, and that the bells differ by zone |
+| `tests/talk.test.js` | Automatic checks of the lines: about 16 per character, none over 40 characters even with long numbers filled in, no daily spoilers or guilt-tripping, and no repeats until every line has been said |
 | `tools/` | The scripts that collected the chart hits (see `tools/README.md`) |
 
 ### Follow one round through the code
@@ -203,6 +209,9 @@ node tests/bonus.test.js
 node tests/daily.test.js
 node tests/avatar.test.js
 node tests/lobby.test.js
+node tests/receptionist.test.js
+node tests/talk.test.js
+node tests/compare.test.js
 node tests/fire.test.js
 node tests/elevator.test.js
 node tests/mixer.test.js
