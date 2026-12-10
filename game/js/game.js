@@ -95,7 +95,7 @@
     swapping: false, // true while the swapped-in song is loading
   };
 
-  const elevator = createElevator($('scene'), {
+  const elevator = window.__el = createElevator($('scene'), {
     onPass: onFloorPass,
     onArrive: onFloorArrive,
     onDoors: (opening) => Sfx.doors(opening),
@@ -552,6 +552,7 @@
     state.index = 0;
     elevator.reset();
     applyTier(0);
+    if (window.__startFloor) { state.floor = window.__startFloor; state.tier = tierForFloor(state.floor); elevator.__jump(state.floor); applyTier(state.tier); }
     $('floorNum').textContent = floorLabel(0);
     $('indicator').setAttribute('aria-label', 'Floor G');
   }
