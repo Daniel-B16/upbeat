@@ -46,7 +46,7 @@ function makeBuilding({ reduceMotion = false, webAudio = true } = {}) {
   };
   sandbox.Math = Object.create(Math, { random: { value: () => { sandbox.randoms++; return Math.random(); } } });
   vm.createContext(sandbox);
-  for (const file of ['config.js', 'avatar.js', 'elevator.js']) {
+  for (const file of ['config.js', 'avatar.js', 'spirit.js', 'elevator.js']) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', file), 'utf8'), sandbox, { filename: file });
   }
   const poses = [];

@@ -47,10 +47,10 @@ const PALETTES = [
     wall: '#05050f', wallDark: '#0a0a1c', trim: '#00f0ff', floor: '#101024', floorTop: '#ff3ad0',
     shaft: '#000000', rail: '#1a1a40', light: '#00f0ff', car: '#e8eef8', carDark: '#7a88a8',
     carHi: '#ffffff', cable: '#00f0ff', digit: '#ff3ad0' },
-  { // 6 Spirit Realm — violet sky, aurora and clouds
-    wall: '#241540', wallDark: '#1c1033', trim: '#b8fff0', floor: '#cfc8f0', floorTop: '#ffffff',
-    shaft: '#120a24', rail: '#3a2a60', light: '#c8fff4', car: '#efeaff', carDark: '#9a88d0',
-    carHi: '#ffffff', cable: '#b8fff0', digit: '#b8fff0' },
+  { // 6 Spirit Realm — open sky, pastel light, made of music (the rest of its look is in spirit.js)
+    wall: '#e9defc', wallDark: '#cdb8ff', trim: '#ffd66b', floor: '#fffaf3', floorTop: '#fffaf3',
+    shaft: '#fff8ec', rail: '#e2c06a', light: '#ffd66b', car: '#fff8ec', carDark: '#d8ae58',
+    carHi: '#fff2d6', cable: '#d2b162', digit: '#fff4d6' },
 ];
 
 // A tiny 3×5 pixel font for floor numbers.
@@ -234,6 +234,7 @@ function createElevator(canvas, hooks = {}) {
   const SLOT_W = 40;                   // each piece of furniture gets this much room
 
   const floorCache = new Map();   // floor number -> its still layers and live parts (see drawFloor)
+  const pictures = new Map();     // small pictures painted once (the Spirit Realm's sky, record, decor): see picture()
   const musicCache = new Map();   // the same with the parts that only move to the music (see live())
   // These depend on the canvas size, so layout() sets them (and resize() changes them).
   let W;        // canvas width in game pixels
@@ -253,6 +254,7 @@ function createElevator(canvas, hooks = {}) {
     ROOMS = [[0, SHAFT_X], [ROOM_R, W]];
     floorCache.clear(); // the floors are laid out again
     musicCache.clear();
+    pictures.clear();
   }
   layout(canvas.width, canvas.height);
 
@@ -285,6 +287,13 @@ function createElevator(canvas, hooks = {}) {
   let rider = 'male';  // who's riding (see AVATAR_LOOKS in avatar.js)
   // The residents (residents.js): one or two people on the car's floor while it
   // stands there for a song (from the close-up until the car sets off again).
+  // The Spirit Realm (spirit.js): its arrival, the first time a ride crosses its
+  // first floor, and the album covers that float in its sky.
+  let spiritDone = false;        // crossed into it this ride?
+  let spiritAt = -10;            // when (the flash, or a fade to light with reduced motion)
+  let spiritQuick = false;       // the fast replay: a quick version
+  let covers = [];               // the covers of the songs played this ride: { picture } (null until loaded)
+  let stringShimmer = 0;         // the car's golden strings shimmer while it moves (1), then settle
   let residentsCalled = false;   // a song has started where the car stands
   let residentsAt = null;        // the floor they're on (null: nobody about)
   let exclaimAt = -10;           // a big answer: a "!" over their heads for EXCLAIM seconds
@@ -496,22 +505,8 @@ function createElevator(canvas, hooks = {}) {
           }, [Math.round(sx), Math.round(sy), 1, 1]);
         }
         rect(x0, top, w, 1, P.trim);
-      } else { // Spirit Realm: drifting aurora ribbons and sparkles
-        live(() => {
-          // Two ribbons, one pixel column at a time; neighbouring columns at the
-          // same height are filled together (columns never overlap, so it looks
-          // the same, and each pink pixel is still drawn after the green under it).
-          ctx.globalAlpha = 0.55;
-          ribbon(x0, x1, (x) => top + 6 + Math.round(3 * Math.sin(x * 0.18 + time * 0.9)), 2, '#3fcf9f');
-          ribbon(x0, x1, (x) => top + 13 + Math.round(3 * Math.sin(x * 0.13 - time * 0.7 + 2)), 1, '#e07ac8');
-          ctx.globalAlpha = 1;
-        }, [x0, top + 3, w, 14]);
-        for (let i = 0; i < 6; i++) {
-          const sx = x0 + rnd() * w;
-          const sy = top + 2 + rnd() * (FLOOR_H - 8);
-          live(() => { if (Math.sin(time * 2.5 + i * 2.1) > 0.2) rect(sx, sy, 1, 1, '#ffffff'); }, [Math.round(sx), Math.round(sy), 1, 1]);
-        }
       }
+      // (the Spirit Realm has no walls: see paintFloor() and drawSpiritSky())
     }
   }
 
@@ -612,25 +607,8 @@ function createElevator(canvas, hooks = {}) {
           } else color = Math.sin(time * 4 + n) > 0 ? P.trim : '#ff3ad0';
           rect(x0 + 2, top + 2, x1 - x0 - 4, 1, vibe.hurry > 0 ? lit(color) : color);
         }, [x0 + 2, top + 2, x1 - x0 - 4, 1]);
-      } else { // floating will-o'-the-wisps: they bob to the beat while music plays
-        live(() => {
-          const moving = vibe.real && vibe.on > 0.02;
-          for (const [dx, phase] of [[-10, 0], [9, 2]]) {
-            let wy = top + 4 + Math.round(2 * Math.sin(time * 1.6 + phase + n));
-            let halo = 0.35;
-            if (moving) {
-              const hit = lightHit();
-              if (reduceMotion) halo = 0.35 + 0.3 * hit;   // brighter, not bouncing
-              else wy = top + 4 + Math.round(2 * Math.sin(time * 1.6 + phase + n) * (1 - vibe.on)) - Math.round(2 * hit);
-            }
-            const color = vibe.hurry > 0 ? lit(P.light) : P.light;
-            ctx.globalAlpha = halo;
-            rect(cx + dx - 1, wy - 1, 4, 4, color);
-            ctx.globalAlpha = 1;
-            rect(cx + dx, wy, 2, 2, vibe.hurry > 0 ? lit('#ffffff') : '#ffffff');
-          }
-        }, [cx - 11, top + 1, 23, 9]);
       }
+      // (no ceiling lights in the open air of the Spirit Realm: its notes glow instead)
     }
   }
 
@@ -781,28 +759,59 @@ function createElevator(canvas, hooks = {}) {
         }, [x + 9, fy - 14, 11, 12]);
       },
     ],
-    [ // 6 Spirit Realm
-      function ghost(x, fy, P, rnd, n) {
-        live(() => {
-          ctx.globalAlpha = 0.85;
-          sprite('ghost', x + 12, fy - 13 + Math.round(2 * Math.sin(time * 2 + n)));
-          ctx.globalAlpha = 1;
-        }, [x + 12, fy - 15, SPRITES.ghost.rows[0].length, SPRITES.ghost.rows.length + 4]);
-        rect(x + 12, fy - 1, 7, 1, '#1c1033'); // its shadow
+    [ // 6 Spirit Realm: musical things floating over the clouds (spirit.js has their pictures)
+      function harp(x, fy, P, rnd) { // a see-through harp that plays itself: its strings shimmer on the beat
+        const hx = x + 5 + Math.floor(rnd() * 6);
+        const strings = paintSpiritHarp(() => {}, hx, fy);   // (where its strings run)
+        const seed = rnd();
+        live(() => spiritHarp(hx, fy, strings, seed), [hx - 1, fy - 26, 19, 26]);
       },
-      function crystals(x, fy) {
-        spriteOnFloor('crystal', x + 6, fy);
-        spriteOnFloor('crystal', x + 15, fy);
-        live(() => { if (Math.sin(time * 3) > 0.6) rect(x + 18, fy - 6, 1, 1, '#ffffff'); }, [x + 18, fy - 6, 1, 1]); // a glint
-      },
-      function lanterns(x, fy, P, rnd, n) {
+      function saxophone(x, fy, P, rnd) { // a saxophone, floating
+        const sx = x + 9 + Math.floor(rnd() * 8);
+        const phase = rnd() * 6;
         live(() => {
-          sprite('lantern', x + 6, fy - 22 + Math.round(Math.sin(time * 1.5 + n)));
-          sprite('lantern', x + 18, fy - 15 + Math.round(Math.sin(time * 1.5 + n + 2)));
-        }, [x + 6, fy - 23, 17, 16]);
+          const bob = reduceMotion ? 0 : Math.round(2 * Math.sin(time * 1.3 + phase));
+          spiritPicture('sax', sx, fy - 19 + bob);
+        }, [sx, fy - 21, 8, 18]);
+      },
+      function records(x, fy, P, rnd) { // three small records, slowly spinning
+        const list = [[x + 7, fy - 9, 5, SPIRIT.rose], [x + 16, fy - 19, 4, SPIRIT.gold], [x + 25, fy - 11, 5, SPIRIT.mint]];
+        const phase = rnd() * 6;
+        live(() => {
+          list.forEach(([cx, cy, r, label], i) => {
+            const bob = reduceMotion ? 0 : Math.round(Math.sin(time * 1.1 + phase + i * 2));
+            const turn = reduceMotion ? 0 : ((time * (0.35 + 0.1 * i) + i / 3) % 1);
+            spiritVinyl(cx, cy + bob, r, turn, label);
+          });
+        }, [x + 2, fy - 24, 29, 22]);
+      },
+      function songSpirits(x, fy, P, rnd) { // little song spirits: notes with faces, hopping on the beat
+        const kinds = ['spiritRose', 'spiritGold', 'spiritMint'];
+        const pair = [[x + 5, kinds[Math.floor(rnd() * 3)], 0], [x + 18, kinds[Math.floor(rnd() * 3)], 0.5]];
+        const phase = rnd() * 6;
+        live(() => {
+          for (const [sx, kind, offset] of pair) {
+            let hop = 0;
+            if (!reduceMotion) {
+              if (vibe.real && vibe.on > 0.1) { const b = (vibe.beat + offset) % 1; hop = b < 0.3 ? Math.round(2 * Math.sin((b / 0.3) * Math.PI)) : 0; }
+              else if (!vibe.real && music) { const b = (time * 2 + offset) % 1; hop = b < 0.3 ? 1 : 0; }
+              else hop = Math.round(Math.max(0, Math.sin(time * 1.7 + phase + offset * 6)));
+            }
+            const blink = (time + phase + offset * 3) % 3.3 < 0.14;
+            spiritPicture(kind, sx, fy - 11 - hop, blink);
+          }
+        }, [x + 5, fy - 13, 22, 12]);
       },
     ],
   ];
+  // The one ghost left in the Spirit Realm (a nod to its old look): on its first floor, in the left-hand room
+  function spiritGhost(x, fy, P, rnd, n) {
+    live(() => {
+      ctx.globalAlpha = 0.8;
+      spiritPicture('ghost', x + 12, fy - 14 + Math.round((reduceMotion ? 0 : 2) * Math.sin(time * 2 + n)));
+      ctx.globalAlpha = 1;
+    }, [x + 12, fy - 16, 7, 12]);
+  }
 
   // The street entrance, only on the ground floor.
   function lobbyDoor(x, fy) {
@@ -841,10 +850,16 @@ function createElevator(canvas, hooks = {}) {
     const P = PALETTES[tier];
     const rnd = seededRandom(n * 9973 + 17);
 
-    // Rooms either side of the shaft
-    for (const [x0, x1] of ROOMS) rect(x0, top, x1 - x0, FLOOR_H, P.wall);
-    wallPattern(tier, P, top, floorY, rnd);
-    lights(tier, P, n, top);
+    // Rooms either side of the shaft. The Spirit Realm has none: it's open air,
+    // its sky drawn behind the floors (drawSpiritSky()), with notes drifting about
+    // like fireflies.
+    const spirit = tier === 6;
+    if (spirit) spiritFireflies(top, rnd);
+    else {
+      for (const [x0, x1] of ROOMS) rect(x0, top, x1 - x0, FLOOR_H, P.wall);
+      wallPattern(tier, P, top, floorY, rnd);
+      lights(tier, P, n, top);
+    }
 
     // Furniture: a row of "slots" in each room, each with a random piece
     // (never the same piece twice in a row). Wider screens get more slots.
@@ -856,48 +871,48 @@ function createElevator(canvas, hooks = {}) {
     let previous = -1;
     const placed = [];   // (for the residents: where the furniture stands)
     for (const x of slots) {
+      if (spirit && x === ROOM_R + 6) continue;   // (up there, open sky beside the column on the right: the record sun's)
       let pick = Math.floor(rnd() * options.length);
       if (pick === previous) pick = (pick + 1) % options.length;
       previous = pick;
-      const piece = n === 0 && x === streetDoor ? lobbyDoor : options[pick]; // the way in from the street
+      let piece = n === 0 && x === streetDoor ? lobbyDoor : options[pick]; // the way in from the street
+      if (spirit && n === spiritFloor() && x === SHAFT_X - 8 - SLOT_W + 4) piece = spiritGhost;   // the Spirit Realm's one ghost
       piece(x, floorY, P, rnd, n);
       placed.push({ x, piece });
     }
 
-    // Floor slabs
+    // Floor slabs (in the Spirit Realm, a full, bright bank of cloud)
     for (const [x0, x1] of ROOMS) {
+      if (spirit) { spiritCloudFloor(x0, x1, floorY, n); continue; }
       rect(x0, floorY, x1 - x0, 3, P.floor);
       rect(x0, floorY, x1 - x0, 1, P.floorTop);
-      if (tier === 6) { // the floor is a cloud: puffy bumps along the top
-        for (let x = x0 + (n * 3) % 7; x < x1 - 4; x += 7) {
-          rect(x, floorY - 1, 5, 1, P.floorTop);
-          rect(x + 1, floorY - 2, 3, 1, P.floorTop);
-        }
-      }
     }
 
-    // The shaft: dark column with guide rails and a closed landing door
-    rect(SHAFT_X, top, SHAFT_W, FLOOR_H, P.shaft);
-    rect(SHAFT_X + 2, top, 1, FLOOR_H, P.rail);
-    rect(SHAFT_X + SHAFT_W - 3, top, 1, FLOOR_H, P.rail);
-    rect(CAR_X, floorY - CAR_H + 1, CAR_W, CAR_H - 1, P.wallDark);
-    rect(CAR_X + CAR_W / 2, floorY - CAR_H + 1, 1, CAR_H - 1, P.shaft);
-    rect(CAR_X - 2, floorY, CAR_W + 4, 1, P.floorTop);
+    if (!spirit) { // (in the Spirit Realm the shaft is a column of soft light, drawn with the sky)
+      // The shaft: dark column with guide rails and a closed landing door
+      rect(SHAFT_X, top, SHAFT_W, FLOOR_H, P.shaft);
+      rect(SHAFT_X + 2, top, 1, FLOOR_H, P.rail);
+      rect(SHAFT_X + SHAFT_W - 3, top, 1, FLOOR_H, P.rail);
+      rect(CAR_X, floorY - CAR_H + 1, CAR_W, CAR_H - 1, P.wallDark);
+      rect(CAR_X + CAR_W / 2, floorY - CAR_H + 1, 1, CAR_H - 1, P.shaft);
+      rect(CAR_X - 2, floorY, CAR_W + 4, 1, P.floorTop);
+    }
 
-    // Floor number plate next to the shaft
+    // Floor number plate next to the shaft (soft lilac with pearl digits in the Spirit Realm)
     const label = floorLabel(n);
     const plateW = textWidth(label) + 4;
-    rect(SHAFT_X - plateW - 2, top + 3, plateW, 9, '#000000');
+    const glowColor = spirit ? SPIRIT.goldDeep : P.digit;
+    rect(SHAFT_X - plateW - 2, top + 3, plateW, 9, spirit ? SPIRIT.plate : '#000000');
     text(label, SHAFT_X - plateW, top + 5, P.digit);
     live(() => { // a faint glow on each beat
       const glow = vibe.real ? vibe.on * vibe.pulse : 0;
       if (glow < 0.05) return;
       text(label, SHAFT_X - plateW, top + 5, mix(P.digit, '#ffffff', 0.45 * glow));
       ctx.globalAlpha = 0.35 * glow;
-      rect(SHAFT_X - plateW - 3, top + 2, plateW + 2, 1, P.digit);
-      rect(SHAFT_X - plateW - 3, top + 12, plateW + 2, 1, P.digit);
-      rect(SHAFT_X - plateW - 3, top + 3, 1, 9, P.digit);
-      rect(SHAFT_X - 2, top + 3, 1, 9, P.digit);
+      rect(SHAFT_X - plateW - 3, top + 2, plateW + 2, 1, glowColor);
+      rect(SHAFT_X - plateW - 3, top + 12, plateW + 2, 1, glowColor);
+      rect(SHAFT_X - plateW - 3, top + 3, 1, 9, glowColor);
+      rect(SHAFT_X - 2, top + 3, 1, 9, glowColor);
       ctx.globalAlpha = 1;
     }, [SHAFT_X - plateW - 3, top + 2, plateW + 2, 11], true);
 
@@ -982,6 +997,315 @@ function createElevator(canvas, hooks = {}) {
       blink: t % (3.4 + spot.seed * 2.2) < 0.13,
       exclaim: time - exclaimAt < EXCLAIM ? RESIDENT_EXCLAIM[tier] : null,
     });
+  }
+
+  // ---------- the Spirit Realm (floor 150 and up; its colours and pictures are in spirit.js) ----------
+  // Past the stars everything is light. There are no walls up here: one sky is
+  // drawn behind all its floors (drawSpiritSky()), the floors are banks of cloud
+  // with musical things floating over them, the shaft is a column of soft light
+  // and the car hangs from golden harp strings.
+  const spiritFloor = () => (typeof TIERS !== 'undefined' ? TIERS[TIERS.length - 1].from : 150);
+  const SKY_PARALLAX = 0.35;   // the sky's bands scroll at this share of the floors' speed (for depth)
+
+  // A small picture painted once into an offscreen canvas, then copied in:
+  // paint(rect) draws it at (0, 0), w × h. See-through copies are fine here.
+  // While a floor is being recorded or tested (ctx isn't the canvas), or with no
+  // offscreen canvases at all, it's painted straight in instead.
+  function picture(key, w, h, paint, x, y, sx = 0, sy = 0, sw = w, sh = h) {
+    if (ctx === screen && canCache) {
+      let p = pictures.get(key);
+      if (!p) {
+        p = makeCanvas(w, h);
+        const pctx = p.getContext('2d');
+        paint((px, py, pw, ph, color) => { pctx.fillStyle = color; pctx.fillRect(Math.round(px), Math.round(py), Math.round(pw), Math.round(ph)); });
+        pictures.set(key, p);
+      }
+      if (sw > 0 && sh > 0) ctx.drawImage(p, sx, sy, sw, sh, Math.round(x), Math.round(y), sw, sh);
+      return;
+    }
+    paint((px, py, pw, ph, color) => {
+      // (only the part asked for)
+      const x0 = Math.max(px, sx), y0 = Math.max(py, sy);
+      const x1 = Math.min(px + pw, sx + sw), y1 = Math.min(py + ph, sy + sh);
+      if (x1 > x0 && y1 > y0) rect(x + x0 - sx, y + y0 - sy, x1 - x0, y1 - y0, color);
+    });
+  }
+  // One of spirit.js's little pictures (blink: eyes shut)
+  function spiritPicture(name, x, y, blink = false) {
+    const P = SPIRIT_PICTURES[name];
+    const w = Math.max(...P.rows.map((r) => r.length));
+    picture(`${name}:${blink ? 1 : 0}`, w, P.rows.length, (r) => {
+      P.rows.forEach((row, ry) => [...row].forEach((ch, cx) => {
+        if (ch === '.') return;
+        r(cx, ry, 1, 1, P.colors[ch === 'e' && blink ? 'h' : ch]);
+      }));
+    }, x, y);
+  }
+  // A small spinning record (8 steps a turn)
+  function spiritVinyl(cx, cy, r, turn, label) {
+    const step = Math.floor(turn * 8) % 8;
+    picture(`vinyl${r}${label}:${step}`, r * 2 + 1, r * 2 + 1, (p) => drawSpiritVinyl(p, r, r, r, step / 8, label), cx - r, cy - r);
+  }
+  // The see-through harp: its frame, then its strings, which shimmer in a ripple on
+  // each beat (and now and then by themselves, as if someone were playing it)
+  function spiritHarp(hx, fy, strings, seed) {
+    ctx.globalAlpha = 0.72;
+    picture('harp', 18, 27, (p) => paintSpiritHarp(p, 0, 26), hx, fy - 26);
+    let phase = -1;   // where the ripple is across the strings (0 = first string)
+    let strength = 0;
+    if (vibe.real && vibe.on > 0.1) { phase = vibe.beat * 6; strength = vibe.on * (0.5 + 0.5 * vibe.level); }
+    else if (!vibe.real && music) { phase = ((time * 2) % 1) * 6; strength = 0.8; }
+    else { const t = (time + seed * 7) % 5; if (t < 1) { phase = t * 7; strength = 0.6; } }   // a glissando every few seconds
+    strings.forEach(([sx, top, bottom], i) => {
+      const s = strength * Math.max(0, 1 - Math.abs(phase - i) * 0.9);
+      ctx.globalAlpha = 0.8;
+      const color = s > 0.05 ? mix('#b5a4ec', SPIRIT.goldDeep, Math.min(1, s * 1.4)) : '#b5a4ec';
+      const wobble = !reduceMotion && s > 0.5 && Math.floor(time * 30) % 2 ? 1 : 0;   // a plucked string quivers
+      const mid = Math.round((top + bottom) / 2);
+      rect(sx, top, 1, mid - top - 2, color);
+      rect(sx + wobble, mid - 2, 1, 5, color);
+      rect(sx, mid + 3, 1, bottom - mid - 2, color);
+    });
+    ctx.globalAlpha = 1;
+  }
+  // Glowing notes drifting about each room like fireflies (gold, rose and lilac),
+  // glowing brighter on the beat. Reduced motion: they stay put and only glow.
+  function spiritFireflies(top, rnd) {
+    for (const [x0, x1] of ROOMS) {
+      const w = x1 - x0;
+      const count = Math.max(1, Math.round(w / 36));
+      for (let i = 0; i < count; i++) {
+        const fx = Math.round(x0 + 6 + rnd() * Math.max(1, w - 14));
+        const fy = Math.round(top + 5 + rnd() * 10);
+        const phase = rnd() * 6.28;
+        const color = SPIRIT_ACCENTS[Math.floor(rnd() * 3)];
+        live(() => {
+          const drift = reduceMotion ? 0 : 1;
+          const x = fx + Math.round(drift * 4 * Math.sin(time * 0.7 + phase));
+          const y = fy + Math.round(drift * 2 * Math.sin(time * 1.1 + phase * 1.7));
+          const hit = vibe.real && vibe.on > 0.02 ? lightHit() : 0;
+          ctx.globalAlpha = Math.min(0.75, 0.2 + 0.12 * Math.sin(time * 2.3 + phase) + 0.45 * hit);
+          rect(x - 1, y - 1, 5, 6, SPIRIT.gold);   // its glow
+          ctx.globalAlpha = 1;
+          const c = vibe.hurry > 0 ? lit(color) : color;
+          NOTE_GLYPHS[0].forEach((row, r) => [...row].forEach((ch, k) => { if (ch === 'c') rect(x + k, y + r, 1, 1, c); }));
+        }, [fx - 5, fy - 3, 13, 10]);
+      }
+    }
+  }
+  // The floor: a full, bright bank of cloud with puffs along its top, different on each floor
+  function spiritCloudFloor(x0, x1, floorY, n) {
+    rect(x0, floorY, x1 - x0, 3, SPIRIT.cloud);
+    rect(x0, floorY + 2, x1 - x0, 1, SPIRIT.cloudShade);
+    let i = 0;
+    for (let x = x0 - 4 + ((n * 5) % 9); x < x1; x += 8 + ((n + i) % 3) * 2, i++) {
+      const w = 7 + ((n * 3 + i * 5) % 5);
+      const h = 2 + ((n + i * 2) % 3);
+      const a = Math.max(x0, x);
+      const b = Math.min(x1, x + w);
+      if (b <= a) continue;
+      rect(a, floorY - h, b - a, h, SPIRIT.cloud);
+      const c = Math.max(x0, x + 1);
+      const d = Math.min(x1, x + w - 1);
+      if (d > c) rect(c, floorY - h - 1, d - c, 1, SPIRIT.cloud);
+      if (x + w - 2 >= x0 && x + w - 2 < x1) rect(x + w - 2, floorY - h + 1, 1, h - 1, SPIRIT.cloudShade);
+    }
+  }
+
+  // The sky behind every Spirit Realm floor in view (rows -8 … bottom: the bottom of
+  // its first floor; the Orbital Deck below stays as it is). Back to front:
+  //   the bands, a layer of sky repeated upward, scrolling slower than the floors
+  //   (at the realm's first floor its pale gold sits just above the car's floor);
+  //   the golden record, rising behind the building like a sun as you climb, turning,
+  //   partly behind its clouds; slanted rays of light drifting across; two music
+  //   staffs flowing in a gentle wave with notes riding them that step on the beat;
+  //   the covers of the ride's songs; and the shaft's column of soft light.
+  function drawSpiritSky(bottom) {
+    const SF = spiritFloor();
+    const C = SPIRIT_LAYER;
+    // 1. the bands
+    const scroll = BASE_Y + 1 - (C - SPIRIT_BANK) + (shown - SF) * FLOOR_H * SKY_PARALLAX;
+    for (let y = Math.round(scroll - Math.ceil((scroll + 8) / C) * C); y < bottom; y += C) {
+      picture('skyLayer', W, C, (p) => paintSpiritLayer(p, W, 0), 0, y, 0, 0, W, Math.min(C, bottom - y));
+    }
+    // 2. the record sun and the clouds in front of it
+    const r = Math.max(11, Math.min(15, Math.round(W * 0.08)));   // (it fits between two cloud floors)
+    const cx = ROOM_R + r + 6;
+    const cy = BASE_Y - r + 2;   // risen just above the car's floor, its foot behind clouds
+    const turn = reduceMotion ? 0.1 : (time / 10) % 1;
+    const step = Math.floor(turn * 16) % 16;
+    picture(`record${r}:${step}`, r * 2 + 3, r * 2 + 3, (p) => drawSpiritRecord(p, r + 1, r + 1, r, step / 16), cx - r - 1, cy - r - 1);
+    picture(`sunClouds${r}`, r * 3 + 8, Math.round(r * 0.9) + 6, (p) => {
+      const y = Math.round(r * 0.9) + 5;
+      drawSpiritCloud(p, 0, y, Math.round(r * 1.3));
+      drawSpiritCloud(p, Math.round(r * 0.9), y - 2, Math.round(r * 1.1));
+      drawSpiritCloud(p, Math.round(r * 1.8), y + 1, Math.round(r * 1.2));
+    }, cx - Math.round(r * 1.45), cy + Math.round(r * 0.25));
+    // 3. rays of light, slanting and drifting slowly across
+    const rayH = H + 16;
+    const slant = 0.36;
+    const rayW = Math.round(H * slant) + 14;
+    ctx.globalAlpha = 0.32;
+    for (const share of [0.08, 0.46, 0.83]) {
+      const x = ((share * (W + rayW) + (reduceMotion ? 0 : time * 1.2)) % (W + rayW)) - rayW;
+      picture(`ray${H}`, rayW, rayH, (p) => { for (let y = 0; y < rayH; y++) p(Math.round(y * slant), y, 12, 1, SPIRIT.pearl); }, x, -8, 0, 0, rayW, Math.max(0, Math.min(rayH, bottom + 8)));
+    }
+    ctx.globalAlpha = 1;
+    // 4. the staffs, and the notes riding them
+    const flow = reduceMotion ? 0 : time * 5;
+    const wave = SPIRIT_STAFF_WAVE;
+    const staffH = SPIRIT_STAFF_GAP * 4 + 7;
+    STAFFS.forEach((above, k) => {
+      const sy = BASE_Y - above;
+      if (sy - 4 > bottom) return;
+      picture(`staff${W}`, W + wave, staffH, (p) => {
+        for (let x = 0; x < W + wave; x++) for (let l = 0; l < 5; l++) p(x, 3 + l * SPIRIT_STAFF_GAP + spiritStaffWave(x), 1, 1, SPIRIT.line);
+      }, -((flow + k * 37) % wave), sy - 3, 0, 0, W + wave, staffH);
+      for (let j = 0; j < 3; j++) {
+        const nx = Math.round(((j * (W + 24)) / 3 + k * 29 - (reduceMotion ? 0 : flow) + 4 * (W + 24)) % (W + 24)) - 12;
+        // which line or space: a little tune, one step on each beat while the music plays
+        const beats = !reduceMotion && (vibe.real ? vibe.on > 0.1 : music) ? (vibe.real ? vibe.bar : Math.floor(time * 2)) : 0;
+        const pitch = STAFF_TUNE[(beats + j * 3 + k * 5) % STAFF_TUNE.length];
+        const ny = sy + SPIRIT_STAFF_GAP * 4 - Math.round(pitch * SPIRIT_STAFF_GAP / 2) + spiritStaffWave(nx + ((flow + k * 37) % wave)) - 5;
+        spiritPicture(j % 2 ? 'staffNoteGold' : 'staffNote', nx - 1, ny);
+      }
+    });
+    // 5. the covers of the songs played this ride, floating in the sky
+    covers.forEach((cover, i) => {
+      if (!cover.picture || i >= COVER_SPOTS.length) return;
+      const [side, d, above] = COVER_SPOTS[i];
+      const x = side < 0 ? SHAFT_X - d - 12 : ROOM_R + d;
+      const y = BASE_Y - above + (reduceMotion ? 0 : Math.round(1.2 * Math.sin(time * 0.8 + i * 1.9)));
+      if (y > bottom) return;
+      rect(x, y, 12, 12, COVER_FRAMES[i % COVER_FRAMES.length]);
+      if (ctx === screen) ctx.drawImage(cover.picture, x + 1, y + 1);
+    });
+    // 6. the shaft: a column of soft light
+    ctx.globalAlpha = 0.45;
+    rect(SHAFT_X, -8, SHAFT_W, bottom + 8, SPIRIT.pearl);
+    ctx.globalAlpha = 0.3;
+    rect(SHAFT_X + 7, -8, SHAFT_W - 14, bottom + 8, SPIRIT.pearl);
+    ctx.globalAlpha = 1;
+  }
+  // The staffs: how far above the car's floor each one flows (one in the close-up, one higher up)
+  const STAFFS = [56, 100];
+  // The notes' little tune: steps between the staff's lines and spaces (0 = the bottom line)
+  const STAFF_TUNE = [2, 3, 4, 5, 4, 3, 5, 6, 7, 6, 4, 2, 3, 5, 4, 1];
+  // Where each cover floats: [side of the shaft, pixels from it, pixels above the car's floor]
+  const COVER_SPOTS = [[-1, 12, 46], [1, 10, 62], [-1, 40, 80], [1, 44, 92], [-1, 22, 106]];
+  const COVER_FRAMES = [SPIRIT.rose, '#a8d4f6', SPIRIT.mint, SPIRIT.gold, SPIRIT.lilac];
+
+  // The arrival, the first time a ride crosses into the Spirit Realm: until then
+  // it's hidden behind its veil, dark; as the car nears it on the climb, the stars
+  // streak down past it; at its first floor a soft flash (never a strobe), and
+  // the scene has flipped from dark to light. The fast replay gets a quick
+  // version; with reduced motion, no streaks or flash: just a fade to light.
+  function drawStreaks(lightBottom) {   // (it's dark below lightBottom: -Infinity while the realm is veiled)
+    if (reduceMotion) return;
+    const SF = spiritFloor();
+    let a = 0;
+    if (!spiritDone && target >= SF && shown < SF && shown < target) {
+      const span = topSpeed > 18 ? 12 : 5;   // (the fast replay starts them sooner, so they're seen at all)
+      a = Math.max(0, Math.min(1, (shown - (SF - span)) / span));
+    } else if (spiritDone && time - spiritAt < 0.3) a = 1 - (time - spiritAt) / 0.3;
+    if (a <= 0) return;
+    const count = Math.round(W / 6);
+    for (let i = 0; i < count; i++) {
+      const rnd = seededRandom(i * 7 + 3);
+      const x = Math.floor(rnd() * W);
+      const speed = 260 + rnd() * 320;
+      const len = Math.round(5 + a * (10 + rnd() * 16));
+      const y = Math.round(((rnd() * (H + 60) + time * speed * (0.6 + a)) % (H + 60)) - 30);
+      const from = Math.max(0, lightBottom);   // only where it's dark
+      if (y + len <= from) continue;
+      const top = Math.max(from, y);
+      ctx.globalAlpha = 0.45 * a;
+      rect(x, top, 1, y + len - top, '#cfe4ff');
+      const head = Math.max(top, y + len - 4);
+      ctx.globalAlpha = Math.min(1, 1.1 * a);
+      rect(x, head, 1, y + len - head, '#ffffff');
+    }
+    ctx.globalAlpha = 1;
+  }
+  // Before a ride first reaches the Spirit Realm, all of it is hidden: dark, with
+  // stars (they scroll with the floors)...
+  function drawVeiledRealm(bottom, first, last) {
+    rect(0, -8, W, bottom + 8, '#05050f');
+    for (let n = Math.max(first, spiritFloor()); n <= last; n++) {
+      const floorBottom = Math.round(BASE_Y + 3 + (shown - n) * FLOOR_H);
+      const rnd = seededRandom(n * 13 + 5);
+      for (let i = 0; i < Math.round(W / 22); i++) {
+        const x = Math.floor(rnd() * W);
+        const y = floorBottom - 2 - Math.floor(rnd() * (FLOOR_H - 3));
+        const twinkle = Math.sin(time * 2.6 + i * 1.9 + n) > -0.2;
+        if (y < bottom && twinkle) rect(x, y, 1, 1, i % 4 ? '#ffffff' : '#cdb8ff');
+      }
+    }
+  }
+  // ...and at its first floor a shimmering veil: pearl, rose and lilac light, with
+  // threads of light that brighten and fade (still, with reduced motion).
+  function drawVeil(y) {
+    ctx.globalAlpha = 0.3;
+    rect(0, y - 9, W, 3, SPIRIT.rose);
+    ctx.globalAlpha = 0.45;
+    rect(0, y - 6, W, 3, SPIRIT.lilac);
+    ctx.globalAlpha = 0.9;
+    rect(0, y - 3, W, 3, SPIRIT.pearl);
+    ctx.globalAlpha = 0.35;
+    rect(0, y, W, 2, SPIRIT.lilac);
+    for (let i = 0, x = 2; x < W; x += 5, i++) {
+      const a = 0.5 + 0.5 * Math.sin((reduceMotion ? 0 : time * 3) + i * 1.7);
+      if (a < 0.2) continue;
+      ctx.globalAlpha = 0.75 * a;
+      rect(x, y - 8 - (i % 4), 1, 9 + (i % 4) * 2, i % 3 === 0 ? SPIRIT.mint : i % 3 === 1 ? SPIRIT.pearl : SPIRIT.rose);
+    }
+    ctx.globalAlpha = 1;
+  }
+  // The flash: the light from above grows as the car nears the veil, peaks as it
+  // goes through (hiding the flip from dark to light) and fades away. One soft
+  // swell, never flickering. (With reduced motion: none; see drawBuilding().)
+  function drawArrivalLight() {
+    if (reduceMotion) return;
+    const quick = spiritDone ? spiritQuick : topSpeed > 18;
+    const peak = quick ? 0.5 : 0.7;
+    let a = 0;
+    if (!spiritDone && target >= spiritFloor() && shown < spiritFloor() && shown < target) {
+      const span = quick ? 12 : 5;
+      a = 0.45 * peak * Math.pow(Math.max(0, (shown - (spiritFloor() - span)) / span), 3);
+    } else if (spiritDone) {
+      const t = time - spiritAt;
+      const length = quick ? 0.35 : 0.9;
+      if (t >= 0 && t < length) a = peak * Math.pow(1 - t / length, 2);
+    }
+    if (a <= 0.01) return;
+    ctx.globalAlpha = a;
+    rect(0, 0, W, H, SPIRIT.pearl);
+    ctx.globalAlpha = 1;
+  }
+
+  // The cover of a song just played (its artwork URL), for the Spirit Realm's sky.
+  // It's loaded with crossOrigin 'anonymous'; if that fails, or the picture can't
+  // be read back (which would leave the canvas unreadable), it's simply left out.
+  function addCover(url) {
+    if (!url || covers.length >= COVER_SPOTS.length) return;
+    const cover = { picture: null };
+    covers.push(cover);
+    if (typeof Image === 'undefined') return;
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      const c = makeCanvas(10, 10);
+      if (!c || !covers.includes(cover)) return;
+      try {
+        const cctx = c.getContext('2d');
+        cctx.imageSmoothingEnabled = true;
+        cctx.drawImage(img, 0, 0, 10, 10);
+        cctx.getImageData(0, 0, 1, 1);   // throws if it would make the canvas unreadable
+        cover.picture = c;
+        loop.wake();
+      } catch (e) { /* left out */ }
+    };
+    img.src = String(url).replace(/\/\d+x\d+bb\./, '/60x60bb.');
   }
 
   // ---------- the still parts of each floor, drawn once ----------
@@ -1175,6 +1499,11 @@ function createElevator(canvas, hooks = {}) {
       }
     } else if (tier === 5) { // neon stripe
       rect(x + 5, doorY + 2, 20, 1, '#ff3ad0');
+    } else if (tier === 6) { // pearl, a golden trim and a little golden note on each door
+      rect(x + 3, doorY + 1, 24, 1, P.carDark);
+      for (const dx of [8, 20]) {
+        NOTE_GLYPHS[0].forEach((row, r) => [...row].forEach((ch, k) => { if (ch === 'c') rect(x + dx + k, doorY + 4 + r, 1, 1, SPIRIT.goldDeep); }));
+      }
     }
   }
 
@@ -1189,7 +1518,8 @@ function createElevator(canvas, hooks = {}) {
     rect(x + 3, doorY + doorH - 2, 24, 2, shade(base, 0.65));       // the floor
     rect(x + 3, doorY + 8, 24, 1, P.trim);                         // handrail
     const flash = flashColor ? Math.max(0, 1 - (time - flashAt) / FLASH) : 0;   // a right answer
-    rect(x + 6, doorY, 18, 1, flash > 0 ? mix('#ffffff', flashColor, flash) : '#ffffff');   // ceiling light
+    const ceiling = tier === 6 ? SPIRIT.pearl : '#ffffff';
+    rect(x + 6, doorY, 18, 1, flash > 0 ? mix(ceiling, flashColor, flash) : ceiling);   // ceiling light
     ctx.globalAlpha = 0.18 + 0.32 * flash;
     rect(x + 4, doorY + 1, 22, doorH - 3, flash > 0 ? mix(P.light, flashColor, flash) : P.light);
     ctx.globalAlpha = 1;
@@ -1248,13 +1578,16 @@ function createElevator(canvas, hooks = {}) {
     const x = CAR_X + jitter;
     const y = BASE_Y - CAR_H;
 
-    if (tier === 6) { // no cables in the Spirit Realm: just shimmering threads of light
-      for (let cy = Math.floor(time * 12) % 3; cy < y - 2; cy += 3) {
-        rect(x + 9, cy, 1, 1, P.cable);
-        rect(x + CAR_W - 10, cy, 1, 1, P.cable);
+    if (tier === 6) { // the cables are golden harp strings: they shimmer as the car passes
+      for (const sx of [x + 7, x + 12, x + 17, x + 22]) {
+        rect(sx, 0, 1, y - 2, P.cable);
+        if (stringShimmer <= 0) continue;
+        const bright = mix(P.cable, '#fff0b8', stringShimmer);
+        if (reduceMotion) { rect(sx, 0, 1, y - 2, bright); continue; }   // brighter, nothing running along them
+        for (let cy = Math.floor((time * 90 + sx * 5) % 7); cy < y - 3; cy += 7) rect(sx, cy, 1, 2, bright);
       }
-      ctx.globalAlpha = 0.35; // a soft glow
-      rect(x - 2, y - 1, CAR_W + 4, CAR_H + 2, P.trim);
+      ctx.globalAlpha = 0.3; // a soft golden glow
+      rect(x - 2, y - 1, CAR_W + 4, CAR_H + 2, SPIRIT.gold);
       ctx.globalAlpha = 1;
     } else {
       rect(x + 9, 0, 1, y - 2, P.cable);
@@ -1267,7 +1600,7 @@ function createElevator(canvas, hooks = {}) {
     if (tier !== 6) rect(x + 1, y + 1, CAR_W - 2, 1, P.carHi);
 
     // Floor display inside the car
-    rect(x + 7, y + 2, CAR_W - 14, 7, tier === 6 ? '#120a24' : '#000000');
+    rect(x + 7, y + 2, CAR_W - 14, 7, tier === 6 ? SPIRIT.plate : '#000000');
     const label = floorLabel(Math.round(shown));
     text(label, x + CAR_W / 2 - textWidth(label) / 2, y + 3, P.digit);
     if (tier !== 6) rect(x + 3, y + 3, 3, 3, arriveGlow > 0 ? '#7fff7f' : '#224422');
@@ -1303,10 +1636,11 @@ function createElevator(canvas, hooks = {}) {
       for (let i = 0; i < 5; i++) {
         const v = bars[i] * vibe.on;
         const bx = x + 10 + i * 2;
-        if (reduceMotion) rect(bx, y - 4, 1, 2, mix(P.carDark, P.digit, 0.3 + 0.7 * v));
+        const accent = tier === 6 ? SPIRIT_ACCENTS[i % 3] : null;   // on the pale sky: gold, rose, lilac
+        if (reduceMotion) rect(bx, y - 4, 1, 2, accent ? mix(SPIRIT.line, accent, 0.3 + 0.7 * v) : mix(P.carDark, P.digit, 0.3 + 0.7 * v));
         else {
           const h = 1 + Math.round(v * 4);
-          rect(bx, y - 2 - h, 1, h, mix(P.carDark, P.digit, Math.min(1, vibe.on * 1.5)));
+          rect(bx, y - 2 - h, 1, h, accent || mix(P.carDark, P.digit, Math.min(1, vibe.on * 1.5)));
         }
       }
     }
@@ -1321,28 +1655,33 @@ function createElevator(canvas, hooks = {}) {
       const flame = Math.sin(time * 30) > 0 ? '#ff3ad0' : '#ffb43a';
       rect(x + 6, BASE_Y, 3, 2, flame);
       rect(x + CAR_W - 9, BASE_Y, 3, 2, flame);
-    } else if (tier === 6) { // the halo and sparkles
+    } else if (tier === 6) { // the halo and sparkles (gold and rose: they have to show on the pale sky)
       const hy = y - 8 + Math.round(Math.sin(time * 2));
-      rect(x + 10, hy, 10, 1, '#ffe08a');
-      rect(x + 8, hy + 1, 2, 1, '#ffe08a');
-      rect(x + 20, hy + 1, 2, 1, '#ffe08a');
-      rect(x + 10, hy + 2, 10, 1, '#ffe08a');
+      rect(x + 10, hy, 10, 1, SPIRIT.goldDeep);
+      rect(x + 8, hy + 1, 2, 1, SPIRIT.goldDeep);
+      rect(x + 20, hy + 1, 2, 1, SPIRIT.goldDeep);
+      rect(x + 10, hy + 2, 10, 1, SPIRIT.goldDeep);
       for (let i = 0; i < 4; i++) {
-        if (Math.sin(time * 4 + i * 1.6) > 0.5) rect(x - 3 + (i % 2) * (CAR_W + 5), y + 4 + i * 5, 1, 1, '#ffffff');
+        if (Math.sin(time * 4 + i * 1.6) > 0.5) rect(x - 3 + (i % 2) * (CAR_W + 5), y + 4 + i * 5, 1, 1, i % 2 ? SPIRIT.roseDeep : SPIRIT.goldDeep);
       }
     }
   }
 
   // The notes floating out of the speakers, drawn on top of everything.
   function drawNotes() {
+    const up = tierForFloor(Math.floor(shown + 1e-6)) === 6;
     for (const n of notes) {
       ctx.globalAlpha = Math.min(1, Math.max(0, 1.4 - n.age / 1.6));
       const glyph = NOTE_GLYPHS[n.glyph];
       const nx = Math.round(n.x + 2 * Math.sin(n.age * 4 + n.phase));
-      glyph.forEach((row, r) => [...row].forEach((ch, c) => { if (ch === 'c') rect(nx + c, Math.round(n.y) + r, 1, 1, n.color); }));
+      const color = noteColor(n, up);
+      glyph.forEach((row, r) => [...row].forEach((ch, c) => { if (ch === 'c') rect(nx + c, Math.round(n.y) + r, 1, 1, color); }));
     }
     ctx.globalAlpha = 1;
   }
+  // (up in the Spirit Realm, notes still out from below it take its colours too:
+  // white and mint wouldn't show on its pale sky)
+  const noteColor = (n, up) => (up ? spiritAccent(n.color) : n.color);
 
   // ---------- animation ----------
   function update(dt) {
@@ -1361,6 +1700,7 @@ function createElevator(canvas, hooks = {}) {
     }
     time += dt;
     if (arriveGlow > 0) arriveGlow -= dt;
+    if (stringShimmer > 0) stringShimmer = Math.max(0, stringShimmer - dt / 0.7);
     updateNotes(dt);
 
     const run = (list) => list.forEach((fn) => fn());
@@ -1389,7 +1729,14 @@ function createElevator(canvas, hooks = {}) {
 
     const remaining = target - shown;
     const speed = reduceMotion ? 200 : Math.min(topSpeed, 2.5 + remaining * 1.2); // floors per second
+    const before = shown;
     shown = Math.min(target, shown + speed * dt);
+    stringShimmer = 1;
+    if (!spiritDone && before < spiritFloor() && shown >= spiritFloor()) { // into the Spirit Realm: the flash
+      spiritDone = true;
+      spiritAt = time;
+      spiritQuick = topSpeed > 18;
+    }
 
     const whole = Math.floor(shown + 1e-6);
     while (lastWhole < whole) {
@@ -1439,7 +1786,7 @@ function createElevator(canvas, hooks = {}) {
       age: 0,
       phase: Math.random() * 6,
       glyph: [0, 0, 1, 1, 2][Math.floor(Math.random() * 5)],
-      color: color && Math.random() < 0.7 ? color : [P.digit, '#ffffff', P.light][Math.floor(Math.random() * 3)],
+      color: color && Math.random() < 0.7 ? color : (tier === 6 ? SPIRIT_ACCENTS : [P.digit, '#ffffff', P.light])[Math.floor(Math.random() * 3)],
     });
   }
 
@@ -1489,6 +1836,7 @@ function createElevator(canvas, hooks = {}) {
     if (kickY) { ctx.save(); ctx.translate(0, kickY); }
     drawBuilding();
     if (kickY) ctx.restore();
+    drawArrivalLight();
   }
   function drawBuilding() {
     const moving = shown < target;
@@ -1496,9 +1844,28 @@ function createElevator(canvas, hooks = {}) {
     const jitter = moving && carTier === 0 ? Math.round(Math.sin(time * 70)) : 0; // the old car rattles
     const first = Math.floor(shown - (H - BASE_Y) / FLOOR_H) - 1;
     const last = Math.ceil(shown + BASE_Y / FLOOR_H) + 1;
+    // the Spirit Realm's sky, behind its floors (down to the bottom of its first floor).
+    // Until a ride first crosses into it, it's hidden: dark, with stars, behind a shimmering veil.
+    const SF = spiritFloor();
+    const skyBottom = Math.round(BASE_Y + 3 + (shown - SF) * FLOOR_H);
+    const veiled = !spiritDone && shown < SF;
+    if (skyBottom > -8) {
+      if (veiled) drawVeiledRealm(Math.min(H + 8, skyBottom), first, last);
+      else drawSpiritSky(Math.min(H + 8, skyBottom));
+    }
     for (let n = first; n <= last; n++) {
+      if (veiled && n >= SF) continue;
       drawFloor(n, Math.round(BASE_Y + 3 + (shown - n) * FLOOR_H));
     }
+    if (veiled && skyBottom > -8 && skyBottom < H + 8) drawVeil(skyBottom);
+    // reduced motion: no streaks or flash; the realm fades in from dark instead
+    const fade = reduceMotion && spiritDone ? 1 - (time - spiritAt) / 1.2 : 0;
+    if (fade > 0 && skyBottom > -8) {
+      ctx.globalAlpha = fade;
+      rect(0, -8, W, Math.min(H + 8, skyBottom) + 8, '#05050f');
+      ctx.globalAlpha = 1;
+    }
+    drawStreaks(veiled ? -Infinity : skyBottom);
     drawCar(carTier, jitter);
     drawNotes();
   }
@@ -1539,6 +1906,7 @@ function createElevator(canvas, hooks = {}) {
       reaction = null; phones = 0; phonesOn = false; closeUp = false; zoomScale = pixel;
       held = false; shutWaiting = []; doorMotion = 0;
       residentsCalled = false; residentsAt = null; exclaimAt = -10;
+      spiritDone = false; spiritAt = -10; covers = []; stringShimmer = 0;
     },
     // Call fn once the car has stopped and its doors are open again.
     onceSettled(fn) { settled.push(fn); },
@@ -1590,6 +1958,7 @@ function createElevator(canvas, hooks = {}) {
     // out a burst of notes (more for a bigger answer: notes = 2, 3 or 5). On a
     // big one (5) the residents on the floor show a quick "!".
     cheer(color, count = 2) {
+      if (tierForFloor(Math.floor(shown + 1e-6)) === 6) color = spiritAccent(color);   // gold, rose or lilac on the pale sky
       flashColor = color;
       flashAt = time;
       if (count >= 5) exclaimAt = time;   // a big answer: a quick "!" over the residents' heads
@@ -1605,6 +1974,11 @@ function createElevator(canvas, hooks = {}) {
       loop.wake();
     },
     setMusic(on) { music = on; },
+    // The cover of a song just played (its artwork URL): it floats in the Spirit Realm's sky
+    // for the rest of the ride (if it loads safely: see addCover()).
+    addCover,
+    // Is the car on the fast replay's climb? (Its zone stings are quick versions too.)
+    climbingFast: () => topSpeed > 18,
     // The music is muffled (heard through the shut doors): the lights and the
     // equalizer react at a little over half strength.
     setMuffled(on) { muffled = Boolean(on); },
@@ -1652,6 +2026,8 @@ function createElevator(canvas, hooks = {}) {
     // Forget the floors' still pictures (call it if a zone's look changes).
     redrawScenery() { floorCache.clear(); musicCache.clear(); },
     checkLiveBoxes,
+    // For the tests: the Spirit Realm's arrival and covers
+    spiritState: () => ({ done: spiritDone, at: spiritAt, quick: spiritQuick, time, covers: covers.map((c) => Boolean(c.picture)), notes: notes.map((n) => noteColor(n, tierForFloor(Math.floor(shown + 1e-6)) === 6)) }),
     // For the tests: where the residents stand on the car's floor right now ([] when nobody's about)
     residents() { return residentsAt === null ? [] : lastSpots.get(residentsAt) || []; },
     // Is the car moving, or are its doors on the way open or shut?

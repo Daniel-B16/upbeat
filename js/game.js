@@ -195,7 +195,7 @@
       state.tier = tier;
       applyTier(tier);
       showBanner(`Now entering: ${TIERS[tier].name}`);
-      Sfx.sting(tier);   // a second of the new zone's lobby surprise
+      Sfx.sting(tier, { quick: elevator.climbingFast() });   // a second of the new zone's lobby surprise (quicker on the fast replay)
     }
   }
 
@@ -276,7 +276,7 @@
   const reduceMotion = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   function flyPoints(a, color) {
     const pop = el('div', `fly-pts size-${answerSize(a)}`, `+${a.floors}`);
-    pop.style.color = color;
+    pop.style.color = state.tier === 6 ? spiritAccent(color) : color;   // up there: gold, rose or lilac on the pale sky
     const from = carOnPage() || centreOf($('banked'));
     if (!from) return;
     const lane = pickLane();
@@ -942,6 +942,7 @@
       title: round.song.title, artist: artistLine(round.song),
       floors: round.floors, found: foundCount, total, swapped: Boolean(round.swapped),
     });
+    elevator.addCover(round.preview && round.preview.artwork);   // it floats in the Spirit Realm's sky from now on
     if (state.mode === 'daily') saveDaily('playing');
     if (!muffledEnding()) {          // without Web Audio: faded out now, as before
       fadeOutMusic();

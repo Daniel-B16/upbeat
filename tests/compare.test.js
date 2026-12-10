@@ -21,7 +21,7 @@ function test(name, fn) {
 
 const sandbox = { console, Math, Number, String, Array, Object, Set, Map, JSON, performance: { now: () => 0 }, requestAnimationFrame: () => 1 };
 vm.createContext(sandbox);
-for (const file of ['config.js', 'elevator.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', file), 'utf8'), sandbox, { filename: file });
+for (const file of ['config.js', 'spirit.js', 'elevator.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', file), 'utf8'), sandbox, { filename: file });
 vm.runInContext("const SIGN_GLYPHS = { ' ': ['0', '0', '0', '0', '0'] };", sandbox); // (lobby.js's sign font isn't needed here)
 vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'compare.js'), 'utf8'), sandbox, { filename: 'compare.js' });
 const { TIERS, PALETTES } = vm.runInContext('({ TIERS, PALETTES })', sandbox);
@@ -184,6 +184,38 @@ test('every zone draws at every size without errors (0 floors, equal scores, Spi
       }
     }
   }
+});
+
+test('the Spirit Realm: a shimmering veil at its first floor, the stars stop below it, and above it bright bands, the record sun, music staffs and the islands in its colours', () => {
+  const SP = vm.runInContext('SPIRIT', sandbox);
+  for (const W of [181, 295, 480]) {
+    const H = 222;
+    const cam = { center: 160, floorH: 3, spread: 0.6 };
+    const yOf = (floor) => H / 2 - (floor - cam.center) * cam.floorH;
+    const veil = yOf(Z(6));
+    const calls = frame(W, H, cam, 45, 230, 3);
+    const stars = calls.filter((c) => c.w === 1 && c.h === 1 && ['#9fb0e0', '#ffffff', '#e8d8ff'].includes(c.style));
+    assert.ok(stars.length > 10, 'stars below the veil');
+    assert.ok(stars.every((c) => c.y >= Math.round(veil) - 1), `a star above the veil at W=${W}`);   // (one right at it is under the veil)
+    assert.ok(calls.some((c) => c.style === SP.pearl && c.w === W && Math.abs(c.y - (veil - 1)) <= 1), 'the veil');
+    // the sky above the veil: the stepped bands, not violet
+    const sky = calls.filter((c) => c.x === 0 && c.w === W && c.y + c.h <= veil - 8);   // (the veil's own glow is just above it)
+    assert.ok(sky.length && sky.every((c) => ['#fff0cf', '#ffe3c9', '#fbd6e3', '#e0c5f3', '#cdb8ff'].includes(c.style)), JSON.stringify([...new Set(sky.map((c) => c.style))]));
+    assert.ok(calls.some((c) => c.style === SP.record), 'the record sun');
+    assert.ok(calls.filter((c) => c.style === SP.line && c.h === 1).length > 20, 'staffs');
+    assert.ok(calls.some((c) => c.style === SP.mint && c.w === 16), 'islands with mint grass');
+    assert.ok(!calls.some((c) => c.style === '#7ad08a'), 'not the old green');
+  }
+});
+
+test('the tower is made of light above the veil (no dark shafts up there)', () => {
+  const H = 222;
+  const cam = { center: 160, floorH: 3, spread: 0.6 };
+  const veil = H / 2 - (Z(6) - cam.center) * cam.floorH;
+  const calls = frame(295, H, cam, 45, 230, 3);
+  const darkShafts = calls.filter((c) => c.style === '#08080f');
+  assert.ok(darkShafts.length && darkShafts.every((c) => c.y >= Math.round(veil) - 1), 'dark shafts only below the veil');
+  assert.ok(calls.some((c) => c.style === '#fff4ec' && c.y === 0), 'light shafts above it');
 });
 
 console.log(`${passed} passed, ${failed} failed`);
