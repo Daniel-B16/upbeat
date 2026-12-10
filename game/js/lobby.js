@@ -33,8 +33,18 @@
  * works out the pixel size and door height that make the most of the room.
  *
  * Like elevator.js, it draws tiny pixels and lets CSS scale them up.
- * It reuses PALETTES, SPRITES, GLYPHS, seededRandom and shade from elevator.js.
+ * It reuses PALETTES (with its own copy of the Spirit Realm's old colours: LOBBY_PALETTES),
+ * SPRITES, GLYPHS, seededRandom and shade from elevator.js.
  */
+
+// The lobby keeps the Spirit Realm's old look for now (a violet sky with aurora
+// ribbons): the building's palette for that zone changed (see spirit.js), so the
+// lobby has its own copy of the old one. The other zones share the building's.
+const LOBBY_PALETTES = typeof PALETTES === 'undefined' ? [] : PALETTES.map((P, tier) => (tier !== 6 ? P : {
+  wall: '#241540', wallDark: '#1c1033', trim: '#b8fff0', floor: '#cfc8f0', floorTop: '#ffffff',
+  shaft: '#120a24', rail: '#3a2a60', light: '#c8fff4', car: '#efeaff', carDark: '#9a88d0',
+  carHi: '#ffffff', cable: '#b8fff0', digit: '#b8fff0',
+}));
 
 // The lobby elevator's doors: how long after the ding they start opening,
 // and how long they take to slide open or shut (seconds).
@@ -357,7 +367,7 @@ function createLobby(canvas, { onSound, onTalk } = {}) {
 
   // A window, painting or porthole on the wall, centred at x.
   function wallFeature(x, top, floorY, variant) {
-    const P = PALETTES[tier];
+    const P = LOBBY_PALETTES[tier];
     const h = floorY - top;
     if (tier === 0) {
       const wx = x - 10;
@@ -467,7 +477,7 @@ function createLobby(canvas, { onSound, onTalk } = {}) {
 
   // ---------- ceiling lights ----------
   function light(x, ceilH) {
-    const P = PALETTES[tier];
+    const P = LOBBY_PALETTES[tier];
     if (tier === 0) {
       const off = seededRandom(x * 31 + Math.floor(time * 8))() < 0.15;
       rect(x, ceilH, 1, 6, '#222222');
@@ -588,7 +598,7 @@ function createLobby(canvas, { onSound, onTalk } = {}) {
   }
 
   function pillar(x, ceilH, floorY) {
-    const P = PALETTES[tier];
+    const P = LOBBY_PALETTES[tier];
     const h = floorY - ceilH;
     if (tier === 0) { rect(x - 3, ceilH, 6, h, '#5a5046'); rect(x - 3, ceilH, 1, h, '#6a6056'); rect(x + 1, ceilH + h * 0.4, 2, 3, '#3a322a'); }
     else if (tier === 1) { rect(x - 2, ceilH, 4, h, P.wallDark); }
@@ -671,7 +681,7 @@ function createLobby(canvas, { onSound, onTalk } = {}) {
   // ---------- the elevator, the sign and the front desk ----------
   // The frame around the doors (and, up in the Spirit Realm, its glow).
   function doorFrame(x, y, doorW, doorH) {
-    const P = PALETTES[tier];
+    const P = LOBBY_PALETTES[tier];
     if (tier === 6) {
       ctx.globalAlpha = 0.3 + 0.1 * Math.sin(time * 2);
       rect(x - 6, y - 6, doorW + 12, doorH + 6, P.trim);
@@ -694,7 +704,7 @@ function createLobby(canvas, { onSound, onTalk } = {}) {
   // The doors themselves, shut. When they open, this is drawn twice, once
   // for each half, slid apart (see elevatorDoors).
   function doorFace(x, y, doorW, doorH, cx) {
-    const P = PALETTES[tier];
+    const P = LOBBY_PALETTES[tier];
     rect(x, y, doorW, doorH, P.carHi);
     rect(cx, y, 1, doorH, P.carDark);
     if (tier === 0) {
@@ -726,7 +736,7 @@ function createLobby(canvas, { onSound, onTalk } = {}) {
   // Inside the elevator car, seen when the doors open: a lit box with a
   // handrail, darker than the doors so you can tell they've opened.
   function carInside(x, y, doorW, doorH) {
-    const P = PALETTES[tier];
+    const P = LOBBY_PALETTES[tier];
     const base = tier === 6 ? '#c8b8ff' : P.car;
     rect(x, y, doorW, doorH, shade(base, 0.45));                   // back wall
     for (let px = x + 6; px < x + doorW - 5; px += 6) rect(px, y + 4, 1, doorH - 8, shade(base, 0.35)); // panels
@@ -746,7 +756,7 @@ function createLobby(canvas, { onSound, onTalk } = {}) {
   }
 
   function elevatorDoors(cx, floorY, doorW, doorH) {
-    const P = PALETTES[tier];
+    const P = LOBBY_PALETTES[tier];
     const x = cx - doorW / 2;
     const y = floorY - doorH;
     doorFrame(x, y, doorW, doorH);
@@ -815,7 +825,7 @@ function createLobby(canvas, { onSound, onTalk } = {}) {
     const width = Math.max(...lines.map(signWidth)) + 8;
     const top = doorTop - 33;
     rect(cx - width / 2, top, width, 17, L.sign);
-    rect(cx - width / 2, top, width, 1, PALETTES[tier].trim);
+    rect(cx - width / 2, top, width, 1, LOBBY_PALETTES[tier].trim);
     lines.forEach((line, row) => {
       const y = top + 3 + row * 7;
       signText(line, Math.round(cx - signWidth(line) / 2), y, (i) => {
@@ -1017,7 +1027,7 @@ function createLobby(canvas, { onSound, onTalk } = {}) {
   }
 
   function frontDesk(x, floorY) {
-    const P = PALETTES[tier];
+    const P = LOBBY_PALETTES[tier];
     const body = ['#5a4632', '#8a6038', '#5a2a18', '#e2eaf0', '#1a0f24', '#0a0a1c', '#2a1a4a'][tier];
     const top = ['#6a5642', '#b0845a', '#d6a83c', '#aeb9c2', '#f0c040', '#00f0ff', '#b8fff0'][tier];
     const deskTop = floorY - 13;
@@ -1127,7 +1137,7 @@ function createLobby(canvas, { onSound, onTalk } = {}) {
   // ---------- the whole scene ----------
   function draw() {
     spots = [];
-    const P = PALETTES[tier];
+    const P = LOBBY_PALETTES[tier];
     const L = LOBBY_LOOK[tier];
     const { cx, floorY, doorH, doorW } = geometry();
     const ceilH = 6;

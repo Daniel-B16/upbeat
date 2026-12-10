@@ -213,6 +213,9 @@ body[data-tier="0"] .indicator .num { animation: flicker 3s steps(1) infinite; }
 }
 .fly-pts.size-medium { font-size: 19px; }
 .fly-pts.size-big { font-size: 26px; text-shadow: 3px 3px 0 #000, -1px -1px 0 #000, 0 0 8px currentColor; }
+/* In the Spirit Realm the "+N" pops out over a pale sky: a soft lilac shadow instead of black */
+body[data-tier="6"] .fly-pts { text-shadow: 2px 2px 0 #6e5bb8, -1px -1px 0 #6e5bb8; }
+body[data-tier="6"] .fly-pts.size-big { text-shadow: 3px 3px 0 #6e5bb8, -1px -1px 0 #6e5bb8, 0 0 8px #fff8ec; }
 .indicator.bump { animation: ind-bump 0.3s steps(3); }
 @keyframes ind-bump { 40% { transform: scale(1.12); box-shadow: inset 0 0 0 2px #222, 0 0 10px var(--led); } }
 

@@ -290,13 +290,26 @@ const Sfx = (() => {
         at += len + 0.04;
       }
     },
-    // Spirit Realm: a short harp sweep up the pentatonic scale
-    6() {
+    // Spirit Realm: a choir-like swell (an "aah" chord: each voice two sines a
+    // hair apart, so they shimmer, with a soft reed on top) and a harp sweep up
+    // through it. The fast replay gets a quick version.
+    6({ quick = false } = {}) {
+      const swell = quick ? 0.12 : 0.5;
+      const length = quick ? 0.6 : 1.75;
+      for (const [note, level] of [[60, 1], [67, 0.9], [72, 0.8], [76, 0.75], [79, 0.6]]) {
+        const f = hz(note);
+        tone(f, 0, length, 'sine', 0.0085 * level, { attack: swell });
+        tone(f * 1.0035, 0.02, length, 'sine', 0.0075 * level, { attack: swell });
+        tone(f * 2, 0.04, length * 0.9, 'triangle', 0.0022 * level, { attack: swell, soften: 1600 });
+      }
       const scale = [0, 2, 4, 7, 9];
-      for (let i = 0; i < 8; i++) {
+      const notes = quick ? 6 : 11;
+      const from = quick ? 0.05 : 0.22;
+      const gap = quick ? 0.03 : 0.05;
+      for (let i = 0; i < notes; i++) {
         const note = 72 + 12 * Math.floor(i / 5) + scale[i % 5];
-        tone(hz(note), i * 0.06, 0.9, 'triangle', 0.024);
-        tone(hz(note + 12), i * 0.06, 0.4, 'sine', 0.006);
+        tone(hz(note), from + i * gap, quick ? 0.45 : 0.85, 'triangle', 0.02);
+        tone(hz(note + 12), from + i * gap, quick ? 0.25 : 0.4, 'sine', 0.005);
       }
     },
   };
@@ -427,11 +440,12 @@ const Sfx = (() => {
 
     // Entering a new zone on the climb: a short, quiet sting made from that
     // zone's lobby surprise. A new one cuts off the last (a climb can cross two).
-    sting(tier) {
+    // { quick: true } on the fast replay (the Spirit Realm's is shorter then).
+    sting(tier, options = {}) {
       this.hush('sting');
       if (!stings[tier]) return;
       currentGroup = 'sting';
-      stings[tier]();
+      stings[tier](options);
       currentGroup = null;
     },
 

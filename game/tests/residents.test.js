@@ -173,7 +173,7 @@ function makeBuilding({ reduceMotion = false, residents = true, withScript = tru
   };
   if (offscreen) sandbox.OffscreenCanvas = FakeOffscreen;
   vm.createContext(sandbox);
-  const files = ['config.js', 'avatar.js', ...(withScript ? ['residents.js'] : []), 'elevator.js'];
+  const files = ['config.js', 'avatar.js', ...(withScript ? ['residents.js'] : []), 'spirit.js', 'elevator.js'];
   for (const file of files) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', file), 'utf8'), sandbox, { filename: file });
   vm.runInContext(`CONFIG.residents = ${residents};`, sandbox);
   const seen = [];   // what the residents were asked to draw, each drawn frame

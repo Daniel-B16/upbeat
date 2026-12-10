@@ -1,9 +1,0 @@
-✓ [firefox] floor 12: 2 resident(s) (kind 1), frames dip/left/right/stand, the "!" on a big answer, no errors
-✓ [firefox] floor 72: 2 resident(s) (kind 4), frames dip/left/right/stand, the "!" on a big answer, no errors
-[firefox] 2 checks passed
-✓ [webkit] floor 12: 2 resident(s) (kind 1), frames dip/left/right/stand, the "!" on a big answer, no errors
-✓ [webkit] floor 72: 2 resident(s) (kind 4), frames dip/left/right/stand, the "!" on a big answer, no errors
-[webkit] 2 checks passed
-✓ [webkit-iPhone13] floor 12: 2 resident(s) (kind 1), frames dip/left/right/stand, the "!" on a big answer, no errors
-✓ [webkit-iPhone13] floor 72: 2 resident(s) (kind 4), frames dip/left/right/stand, the "!" on a big answer, no errors
-[webkit-iPhone13] 2 checks passed

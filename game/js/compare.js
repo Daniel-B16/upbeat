@@ -8,14 +8,17 @@
  *
  * Around the tower, the scenery changes with altitude to match each zone:
  * a smoggy street, office buildings, skyscraper tops and the sun, clouds,
- * a sea of clouds under the moon, space with Earth's horizon, and the
- * Spirit Realm's aurora. Neighbouring zones blend into each other.
+ * a sea of clouds under the moon, space with Earth's horizon, and, past a
+ * shimmering veil at the Spirit Realm's first floor, a bright sky of pastel
+ * bands with a golden record for a sun and music staffs flowing across it
+ * (spirit.js). Neighbouring zones blend into each other; the veil doesn't.
  *
  * The camera works like this: `center` is the floor in the middle of the
  * screen and `floorH` is how many pixels tall one floor is. Zooming out just
  * means shrinking floorH, so everything is drawn from those two numbers.
  *
- * Reuses PALETTES, GLYPHS, seededRandom (elevator.js) and SIGN_GLYPHS (lobby.js).
+ * Reuses PALETTES, GLYPHS, seededRandom (elevator.js), SIGN_GLYPHS (lobby.js)
+ * and the Spirit Realm's colours and pictures (spirit.js).
  */
 function createCompare(canvas) {
   const ctx = canvas.getContext('2d');
@@ -40,8 +43,13 @@ function createCompare(canvas) {
     [191, 227, 247], // 3 Sky Tower: bright, hazy, cloud level
     [32, 58, 128],   // 4 Penthouse Suites: deep blue above the clouds
     [5, 5, 15],      // 5 Orbital Deck: space
-    [42, 22, 80],    // 6 Spirit Realm: violet
+    [5, 5, 15],      // 6 Spirit Realm: (its bright bands are painted above the veil: see spiritBands)
   ];
+  // The Spirit Realm's bands above the veil, from the bottom up: [floors above its first floor, colour]
+  // (spirit.js's SPIRIT_BANDS: pale gold just above the veil, lilac high up)
+  const spiritBands = [[0, '#fff0cf'], [8, '#ffe3c9'], [20, '#fbd6e3'], [34, '#e0c5f3'], [50, '#cdb8ff']];
+  const STAFF_P = 180;                  // a music staff's wave repeats every 180 pixels
+  const STAFF_K = (2 * Math.PI) / STAFF_P;
 
   // ---------- scenery (positions in floors, "world" pixels or fractions of the width) ----------
   // layout() makes it all from one seed for the current canvas size, and runs
@@ -55,8 +63,9 @@ function createCompare(canvas) {
   let nearClouds = []; // bigger and faster, drifting in front of the tower
   let stars = [];
   let islands = [];
-  let auroras = [];
+  let staffs = [];
   function layout() {
+    pictures.clear();
     const rand = seededRandom(2026);
     const wide = Math.max(0.8, W / 200);   // 1 at the original 200 pixels wide
     neighbours = [];
@@ -83,7 +92,7 @@ function createCompare(canvas) {
       const floor = z < 0.15 ? Z(4) + 6 + rand() * (Z(5) - Z(4) - 6) : z < 0.7 ? Z(5) + rand() * (Z(6) - Z(5)) : Z(6) + rand() * 160;
       return { floor, x: rand(), phase: rand() * 6 };
     });
-    auroras = [[Z(6) + 12, '#3fcf9f', 0.7], [Z(6) + 28, '#7affd4', -0.5], [Z(6) + 48, '#e07ac8', 0.4], [Z(6) + 75, '#3fcf9f', -0.6]];
+    staffs = [[Z(6) + 14, 0.7], [Z(6) + 36, -0.5], [Z(6) + 62, 0.4], [Z(6) + 92, -0.6]];   // [floor, how fast its wave flows]
     const count = clamp(Math.round(W / 70), 3, 6); // a few more floating islands on a wide canvas
     islands = Array.from({ length: count }, (_, k) => ({
       floor: Z(6) + 18 + k * (50 / (count - 1)), side: k % 2 ? 1 : -1, out: 0.62 + rand() * 0.3,
@@ -160,13 +169,21 @@ function createCompare(canvas) {
   let sky = { key: '', picture: null };
   function paintSky(target, cam, yOf) {
     const blend = clamp(cam.floorH * 1.5, 4, 40);
+    const veil = yOf(Z(6));
+    const band = (y) => { // above the veil: the Spirit Realm's stepped bands, by height
+      const floor = cam.center + (H / 2 - y) / cam.floorH - Z(6);
+      let c = spiritBands[0][1];
+      for (const [from, color] of spiritBands) if (floor >= from) c = color;
+      return c;
+    };
     let from = 0;
     let color = null;
     for (let y = 0; y <= H; y++) {
       let c = null;
-      if (y < H) {
+      if (y < H && y < veil) c = band(y + 0.5);
+      else if (y < H) {
         let v = 0;
-        for (let t = 1; t < TIERS.length; t++) v += clamp((yOf(TIERS[t].from) - y) / (2 * blend) + 0.5, 0, 1);
+        for (let t = 1; t < TIERS.length - 1; t++) v += clamp((yOf(TIERS[t].from) - y) / (2 * blend) + 0.5, 0, 1);
         const lo = Math.floor(v);
         c = rgb(mix(SKY[lo], SKY[Math.min(SKY.length - 1, lo + 1)], v - lo));
       }
@@ -176,6 +193,40 @@ function createCompare(canvas) {
         from = y;
       }
     }
+    // a checkered dither where two bands meet (two rows, every other pixel,
+    // offset by one on the second): one ready-made strip per edge
+    for (let i = 1; i < spiritBands.length; i++) {
+      const y = Math.round(yOf(Z(6) + spiritBands[i][0]));
+      if (y < 1 || y >= Math.min(H, veil) - 1) continue;
+      const above = spiritBands[i][1];
+      const below = spiritBands[i - 1][1];
+      const strip = cached(`dither:${i}:${W}`, W, 2, (paint) => checker(paint, 0, W, above, below));
+      if (strip) target.drawImage(strip, 0, y - 1);
+      else checker((x, yy, w, h, c) => { target.fillStyle = c; target.fillRect(x, yy + y - 1, w, h); }, 0, W, above, below);
+    }
+  }
+  // the dither's two rows (the bands themselves are already there): on every
+  // other pixel the colour from below pokes up into the last row above the edge,
+  // and the one from above down into the first row below it, so the two rows
+  // alternate in opposite order, a checkerboard
+  function checker(paint, y, width, above, below) {
+    for (let x = 0; x < width; x += 2) {
+      paint(x, y, 1, 1, below);
+      paint(x, y + 1, 1, 1, above);
+    }
+  }
+  // Small pictures painted once and kept (cleared when the size changes); null
+  // where no offscreen canvas can be made, and the caller paints directly instead.
+  const pictures = new Map();
+  function cached(key, w, h, paint) {
+    if (pictures.has(key)) return pictures.get(key);
+    const c = makeCanvas(w, h);
+    if (c) {
+      const g = c.getContext('2d');
+      paint((x, y, pw, ph, color) => { g.fillStyle = color; g.fillRect(x, y, pw, ph); });
+    }
+    pictures.set(key, c);
+    return c;
   }
   function drawSky(cam, yOf) {
     const key = `${W}x${H}:${cam.center}:${cam.floorH}`;
@@ -216,6 +267,7 @@ function createCompare(canvas) {
 
     // 2. Stars (above the clouds, in space and in the Spirit Realm)
     for (const s of stars) {
+      if (s.floor >= Z(6)) continue;   // the stars stop below the Spirit Realm's veil
       const y = yOf(s.floor);
       if (!visible(y, 0)) continue;
       const on = Math.sin(time * 2.5 + s.phase) > -0.3;
@@ -250,22 +302,75 @@ function createCompare(canvas) {
       columns(arc.map((y) => y - 1), 1, '#c8ecff');
     }
 
-    // 5. Spirit Realm: aurora ribbons and floating islands
-    ctx.globalAlpha = 0.55;
-    for (const [floor, color, speed] of auroras) {
-      const base = yOf(floor);
-      if (!visible(base, 30)) continue;
-      columns(Array.from({ length: W }, (_, x) => base + 4 * Math.sin(x * 0.05 + time * speed) + 2 * Math.sin(x * 0.13 - time)), 2, color);
+    // 5. Spirit Realm: the shimmering veil at its first floor, then above it the
+    //    record sun, music staffs flowing across the sky, and the floating islands
+    const veilY = yOf(Z(6));
+    if (visible(veilY, 12)) {
+      ctx.globalAlpha = 0.3;
+      rect(0, veilY - 7, W, 3, SPIRIT.rose);
+      ctx.globalAlpha = 0.45;
+      rect(0, veilY - 4, W, 3, SPIRIT.lilac);
+      ctx.globalAlpha = 0.4;
+      rect(0, veilY + 3, W, 3, SPIRIT.lilac);
+      ctx.globalAlpha = 0.92;
+      rect(0, veilY - 1, W, 4, SPIRIT.pearl);
+      for (let i = 0, x = 2; x < W; x += 6, i++) { // its shimmer: threads of light that brighten and fade
+        const a = 0.5 + 0.5 * Math.sin(time * (reduceMotion ? 0 : 3) + i * 1.7);
+        if (a < 0.2) continue;
+        ctx.globalAlpha = 0.7 * a;
+        rect(x, veilY - 5 - (i % 4), 1, 10 + (i % 4) * 2, i % 3 === 0 ? SPIRIT.mint : i % 3 === 1 ? SPIRIT.pearl : SPIRIT.rose);
+      }
+      ctx.globalAlpha = 1;
     }
-    ctx.globalAlpha = 1;
+    const recordX = MID + outside(0.74, 16);
+    const recordY = yOf(Z(6) + 24);
+    if (visible(recordY, 14)) {
+      // (16 steps a turn, each painted once and kept)
+      const step = reduceMotion ? 1 : Math.floor(((time / 10) % 1) * 16);
+      const sun = cached(`record:${step}`, 19, 19, (paint) => drawSpiritRecord(paint, 9, 9, 9, step / 16));
+      if (sun) ctx.drawImage(sun, Math.round(recordX) - 9, Math.round(recordY) - 9);
+      else drawSpiritRecord(rect, Math.round(recordX), Math.round(recordY), 9, step / 16);
+      drawSpiritCloud(rect, Math.round(recordX - 14), Math.round(recordY + 8), 14);
+      drawSpiritCloud(rect, Math.round(recordX - 2), Math.round(recordY + 9), 12);
+    }
+    for (const [floor, speed] of staffs) {
+      const base = yOf(floor);
+      if (!visible(base, 20)) continue;
+      // the five lines' wave repeats every STAFF_P pixels: one ready-made stretch
+      // of it, slid along and laid end to end
+      const shift = (time * speed) / STAFF_K;                    // how far the wave has flowed (pixels)
+      const wave = (x) => base + 3 * Math.sin((x + shift) * STAFF_K);
+      const tile = cached('staff', STAFF_P, 7 + 4 * SPIRIT_STAFF_GAP, (paint) => {
+        for (let x = 0; x < STAFF_P; x++) for (let l = 0; l < 5; l++) paint(x, 3 + Math.round(3 * Math.sin(x * STAFF_K)) + l * SPIRIT_STAFF_GAP, 1, 1, SPIRIT.line);
+      });
+      ctx.globalAlpha = 0.75;
+      if (tile) {
+        const top = Math.round(base) - 3;
+        for (let x = -(((Math.round(shift) % STAFF_P) + STAFF_P) % STAFF_P); x < W; x += STAFF_P) ctx.drawImage(tile, x, top);
+      } else {
+        const ys = Array.from({ length: W }, (_, x) => wave(x));
+        for (let l = 0; l < 5; l++) columns(ys.map((y) => y + l * SPIRIT_STAFF_GAP), 1, SPIRIT.line);
+      }
+      ctx.globalAlpha = 1;
+      for (let j = 0; j < 3; j++) { // notes riding it
+        const nx = Math.round(((j * W) / 3 + time * 8 * Math.sign(speed) + 3 * W) % W);
+        const pos = (j * 3 + floor) % 9;                        // on a line or in a space, top to bottom
+        const head = Math.round(wave(nx) + (pos * SPIRIT_STAFF_GAP) / 2) - 1;
+        const c = j % 2 ? SPIRIT.goldDeep : SPIRIT.lilacDeep;
+        rect(nx + 2, head - 4, 1, 5, c);
+        rect(nx, head, 3, 2, c);
+      }
+    }
     for (const { floor, side, out } of islands) {
       const y = yOf(floor) + Math.round(Math.sin(time + floor));
       if (!visible(y)) continue;
       const x = MID + side * outside(out, 16);
-      rect(x - 8, y, 16, 3, '#7ad08a');
-      rect(x - 6, y + 3, 12, 2, '#6a4a7a');
-      rect(x - 3, y + 5, 6, 2, '#4a3460');
-      disc(x + 2, y - 4, 2, '#ff9ad8');
+      rect(x - 8, y, 16, 3, SPIRIT.mint);          // mint grass
+      rect(x - 8, y, 16, 1, '#e4fff8');
+      rect(x - 6, y + 3, 12, 2, SPIRIT.lilac);     // lilac rock
+      rect(x - 3, y + 5, 6, 2, SPIRIT.line);
+      disc(x + 2, y - 4, 2, SPIRIT.rose);          // a rose flower
+      rect(x + 2, y - 4, 1, 1, SPIRIT.gold);
     }
 
     // 6. Clouds drifting past the Sky Tower: the far layer, behind the tower
@@ -328,7 +433,7 @@ function createCompare(canvas) {
       if (cam.floorH >= 12) {
         const label = floorLabel(n);
         const w = textWidth(label) + 4;
-        rect(MID - w / 2, y + 3, w, 8, '#000000');
+        rect(MID - w / 2, y + 3, w, 8, tierForFloor(n) === 6 ? SPIRIT.plate : '#000000');
         text(label, MID - w / 2 + 2, y + 4, P.digit);
       }
     }
@@ -337,14 +442,28 @@ function createCompare(canvas) {
       if (visible(y, 2)) rect(MID - towerHalf, y, towerHalf * 2, 1, PALETTES[t].trim);
     }
     const towerBottom = Math.min(H, groundY);
-    rect(MID - towerHalf - 1, 0, 1, towerBottom, '#1a1a1a');
-    rect(MID + towerHalf, 0, 1, towerBottom, '#1a1a1a');
+    const lightTo = clamp(Math.round(veilY), 0, towerBottom);   // above the veil the tower is made of light
+    if (lightTo > 0) {
+      rect(MID - towerHalf - 1, 0, 1, lightTo, SPIRIT.line);
+      rect(MID + towerHalf, 0, 1, lightTo, SPIRIT.line);
+    }
+    if (towerBottom > lightTo) {
+      rect(MID - towerHalf - 1, lightTo, 1, towerBottom - lightTo, '#1a1a1a');
+      rect(MID + towerHalf, lightTo, 1, towerBottom - lightTo, '#1a1a1a');
+    }
 
-    // 10. Shafts
+    // 10. Shafts (columns of soft light with golden strings above the veil)
     for (const sx of shafts) {
-      rect(sx - shaftW / 2, 0, shaftW, towerBottom, '#08080f');
-      rect(sx - shaftW / 2 + 1, 0, 1, towerBottom, '#2a2a3a');
-      rect(sx + shaftW / 2 - 2, 0, 1, towerBottom, '#2a2a3a');
+      if (towerBottom > lightTo) {
+        rect(sx - shaftW / 2, lightTo, shaftW, towerBottom - lightTo, '#08080f');
+        rect(sx - shaftW / 2 + 1, lightTo, 1, towerBottom - lightTo, '#2a2a3a');
+        rect(sx + shaftW / 2 - 2, lightTo, 1, towerBottom - lightTo, '#2a2a3a');
+      }
+      if (lightTo > 0) {
+        rect(sx - shaftW / 2, 0, shaftW, lightTo, '#fff4ec');
+        rect(sx - shaftW / 2 + 1, 0, 1, lightTo, SPIRIT.goldDeep);
+        rect(sx + shaftW / 2 - 2, 0, 1, lightTo, SPIRIT.goldDeep);
+      }
     }
 
     // 10b. The near clouds, in front of the tower and its shafts but behind the
@@ -386,7 +505,7 @@ function createCompare(canvas) {
     for (const car of cars) {
       const w = textWidth(car.label) + 4;
       const ty = Math.max(1, Math.min(H - 9, car.top - 10));
-      rect(car.x - w / 2, ty, w, 8, '#000000');
+      rect(car.x - w / 2, ty, w, 8, car.tier === 6 ? SPIRIT.plate : '#000000');
       text(car.label, car.x - w / 2 + 2, ty + 1, car.color);
     }
   }

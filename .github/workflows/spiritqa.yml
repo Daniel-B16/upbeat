@@ -1,8 +1,8 @@
-# Temporary: the residents in WebKit (desktop, iPhone 13) and Firefox.
-name: res-qa
+# Temporary: the Spirit Realm in WebKit (desktop, iPhone 13) and Firefox.
+name: spirit-qa
 on:
   push:
-    branches: [tmp-res]
+    branches: [tmp-spirit]
 permissions:
   contents: write
 jobs:
@@ -23,11 +23,11 @@ jobs:
           pactl set-default-sink dummy || true
       - run: |
           rm -rf out && mkdir -p out
-          (node qa/res-ci.js game firefox 2>&1; node qa/res-ci.js game webkit 2>&1; node qa/res-ci.js game webkit "iPhone 13" 2>&1) | tee out/res-engines.txt || true
+          (node qa/spirit-ci.js game firefox 2>&1; node qa/spirit-ci.js game webkit 2>&1; node qa/spirit-ci.js game webkit "iPhone 13" 2>&1) | tee out/spirit-engines.txt || true
       - run: |
           git config user.name "upbeat-collector"
           git config user.email "noreply@github.com"
           git add out
-          git commit -m "Residents QA results" || echo nothing
+          git commit -m "Spirit Realm QA results" || echo nothing
           git pull --rebase || true
           git push

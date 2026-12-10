@@ -81,7 +81,7 @@ test('blips on a fast climb get quieter, down to half (they can\'t pile up)', ()
   assert.ok(Math.abs(vols[0] - 0.028) < 1e-6 && Math.abs(Math.min(...vols) - 0.014) < 1e-6, `${vols[0]} → ${Math.min(...vols)}`);
 });
 
-test('each zone has a short sting (Offices to Spirit Realm), and a new one cuts off the last', () => {
+test('each zone has a short sting (Offices to Spirit Realm, its choir and harp quicker on the fast replay), and a new one cuts off the last', () => {
   const sfx = makeSfx();
   for (let tier = 1; tier <= 6; tier++) {
     const before = sfx.notes.length;
@@ -89,8 +89,13 @@ test('each zone has a short sting (Offices to Spirit Realm), and a new one cuts 
     const made = sfx.notes.slice(before);
     assert.ok(made.length > 0, `zone ${tier}`);
     const end = Math.max(...made.map((m) => m.end));
-    assert.ok(end <= 1.6, `zone ${tier} lasts ${end.toFixed(2)} s`);
+    assert.ok(end <= (tier === 6 ? 2 : 1.6), `zone ${tier} lasts ${end.toFixed(2)} s`);   // (the Spirit Realm's choir swells a little longer)
   }
+  // the Spirit Realm's on the fast replay: a quick version
+  const quickFrom = sfx.notes.length;
+  sfx.Sfx.sting(6, { quick: true });
+  const quick = sfx.notes.slice(quickFrom);
+  assert.ok(quick.length > 0 && Math.max(...quick.map((m) => m.end)) <= 0.8, 'quick choir and harp');
   const before = sfx.notes.length;
   sfx.Sfx.sting(2);
   const piano = sfx.notes.slice(before);

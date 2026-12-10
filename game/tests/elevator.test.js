@@ -40,7 +40,7 @@ function makeElevator({ reduceMotion = false } = {}) {
     matchMedia: () => ({ matches: reduceMotion }),
   };
   vm.createContext(sandbox);
-  for (const file of ['config.js', 'avatar.js', 'elevator.js']) {
+  for (const file of ['config.js', 'avatar.js', 'spirit.js', 'elevator.js']) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', file), 'utf8'), sandbox, { filename: file });
   }
   const sounds = [];
