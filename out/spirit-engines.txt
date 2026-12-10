@@ -1,0 +1,18 @@
+✓ [firefox] a song on floor 160: covers [CORS ✓, no CORS left out, missing left out], the canvas readable, no errors
+✓ [firefox] a song on floor 200: covers [CORS ✓, no CORS left out, missing left out], the canvas readable, no errors
+✓ [firefox] a climb across 150: 69 frames on the approach (brightness 65), the flash (237), light after (226), no flicker; one full Spirit Realm sting
+✓ [firefox] the fast replay to 172 crosses 150: the quick flash and the quick sting
+✓ [firefox] reduced motion: no flash (peak 230, settled 230), the light fades in over 33 frames
+[firefox] 5 checks passed
+✓ [webkit] a song on floor 160: covers [CORS ✓, no CORS left out, missing left out], the canvas readable, no errors
+✓ [webkit] a song on floor 200: covers [CORS ✓, no CORS left out, missing left out], the canvas readable, no errors
+✓ [webkit] a climb across 150: 36 frames on the approach (brightness 61), the flash (238), light after (227), no flicker; one full Spirit Realm sting
+✓ [webkit] the fast replay to 172 crosses 150: the quick flash and the quick sting
+✓ [webkit] reduced motion: no flash (peak 230, settled 230), the light fades in over 35 frames
+[webkit] 5 checks passed
+✓ [webkit-iPhone13] a song on floor 160: covers [CORS ✓, no CORS left out, missing left out], the canvas readable, no errors
+✓ [webkit-iPhone13] a song on floor 200: covers [CORS ✓, no CORS left out, missing left out], the canvas readable, no errors
+✓ [webkit-iPhone13] a climb across 150: 50 frames on the approach (brightness 48), the flash (241), light after (225), no flicker; one full Spirit Realm sting
+✓ [webkit-iPhone13] the fast replay to 172 crosses 150: the quick flash and the quick sting
+✓ [webkit-iPhone13] reduced motion: no flash (peak 226, settled 226), the light fades in over 36 frames
+[webkit-iPhone13] 5 checks passed
