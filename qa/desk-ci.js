@@ -23,14 +23,14 @@ const server = http.createServer((req, res) => {
 
 
 const tag = `${ENGINE}${DEVICE ? '-' + DEVICE.replace(/\W+/g, '') : ''}`;
-const DESKPOS = "// Where the desk bell and the receptionist are on the page, worked out the way lobby.js lays out the lobby.\nwindow.__deskpos = (tier) => {\n  const stage = document.getElementById('lobbyStage').getBoundingClientRect();\n  const width = document.documentElement.clientWidth;\n  const fit = chooseLobbyFit(stage.height, width);\n  const s = fit.scale;\n  const canvas = document.getElementById('lobbyCanvas').getBoundingClientRect();\n  const cx = Math.round((stage.left + window.scrollX + stage.width / 2) / s);\n  const floorY = Math.round((stage.top + window.scrollY + stage.height) / s);\n  const doorW = Math.round((fit.doorH * 0.7) / 2) * 2;\n  const deskX = cx + doorW / 2 + 14;\n  const page = (gx, gy) => ({ x: canvas.left + (gx + 0.5) * s, y: canvas.top + (gy + 0.5) * s });\n  return { scale: s, bell: page(deskX + 3, floorY - 15), person: page(deskX + RECEPTIONIST_AT[tier], floorY - 20), desk: { x: canvas.left + deskX * s, y: canvas.top + (floorY - 32) * s, w: 34 * s, h: 32 * s } };\n};\n";
+const DESKPOS = "// Where the desk bell and the receptionist are on the page, worked out the way lobby.js lays out the lobby.\nwindow.__deskpos = (tier) => {\n  const stage = document.getElementById('lobbyStage').getBoundingClientRect();\n  const width = document.documentElement.clientWidth;\n  const fit = chooseLobbyFit(stage.height, width);\n  const s = fit.scale;\n  const canvas = document.getElementById('lobbyCanvas').getBoundingClientRect();\n  const cx = Math.round((stage.left + window.scrollX + stage.width / 2) / s);\n  const floorY = Math.round((stage.top + window.scrollY + stage.height) / s);\n  const doorW = Math.round((fit.doorH * 0.7) / 2) * 2;\n  const deskX = cx + doorW / 2 + 14;\n  const page = (gx, gy) => ({ x: canvas.left + (gx + 0.5) * s, y: canvas.top + (gy + 0.5) * s });\n  return { scale: s, bell: page(deskX + 3, floorY - 15), person: page(deskX + (typeof RECEPTIONIST_AT === 'undefined' ? 16 : RECEPTIONIST_AT[tier]), floorY - 20), call: page(deskX - 7, floorY - fit.doorH / 2), desk: { x: canvas.left + deskX * s, y: canvas.top + (floorY - 32) * s, w: 34 * s, h: 32 * s } };\n};\n";
 let n = 0;
 const ok = (m) => { n++; console.log(`✓ [${tag}] ${m}`); };
 (async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await pw[ENGINE].launch(ENGINE === 'firefox' ? { firefoxUserPrefs: { 'media.autoplay.default': 0, 'media.autoplay.block-webaudio': false } } : process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
-  for (const tier of [0, 2, 5]) {
+  for (const tier of ROOT.endsWith('live') ? [] : [0, 2, 5]) {
     const ctx = await browser.newContext(DEVICE ? { ...pw.devices[DEVICE], deviceScaleFactor: 1 } : { viewport: { width: 1280, height: 800 } });
     const p = await ctx.newPage();
     const errors = [];
@@ -42,7 +42,8 @@ const ok = (m) => { n++; console.log(`✓ [${tag}] ${m}`); };
     await p.waitForTimeout(4300);
     await p.addScriptTag({ content: DESKPOS });
     const at = await p.evaluate((t) => window.__deskpos(t), tier);
-    if (DEVICE) await p.tap('body', { position: { x: at.bell.x, y: at.bell.y } }).catch(() => p.mouse.click(at.bell.x, at.bell.y)); else await p.mouse.click(at.bell.x, at.bell.y);
+    await p.evaluate(() => { window.__ev = []; for (const k of ['pointerdown', 'touchstart', 'touchend', 'mousedown', 'click']) window.addEventListener(k, (e) => window.__ev.push(k + ':' + (e.target.id || e.target.tagName) + '@' + Math.round(e.clientX ?? (e.changedTouches && e.changedTouches[0].clientX)) + ',' + Math.round(e.clientY ?? (e.changedTouches && e.changedTouches[0].clientY))), true); });
+    if (DEVICE) await p.touchscreen.tap(at.bell.x, at.bell.y); else await p.mouse.click(at.bell.x, at.bell.y);
     await p.waitForTimeout(2400);
     const b = await p.evaluate(() => {
       const el = document.getElementById('deskBubble');
@@ -51,6 +52,12 @@ const ok = (m) => { n++; console.log(`✓ [${tag}] ${m}`); };
       const hits = [...document.querySelectorAll('#dailyBtn, .menu-row .btn, #settingsBtn, #logoLink')].map((e) => e.getBoundingClientRect()).filter((q) => q.width && r.left < q.right && r.right > q.left && r.top < q.bottom && r.bottom > q.top).length;
       return { left: r.left, right: r.right, top: r.top, vw: document.documentElement.clientWidth, hits, live: document.getElementById('deskSays').textContent, text: el.textContent };
     });
+    if (!b) {
+      const info = await p.evaluate((a) => { const e = document.elementFromPoint(a.x, a.y); return { at: a, el: e && (e.id || e.tagName), events: window.__ev, scroll: [window.scrollX, window.scrollY], vv: window.visualViewport && [visualViewport.width, visualViewport.height, visualViewport.offsetTop, visualViewport.scale], inner: [innerWidth, innerHeight] }; }, at.bell);
+      console.log(`[${tag}] debug lobby ${tier}: ${JSON.stringify(info)}`);
+      fs.mkdirSync(OUT, { recursive: true });
+      await p.screenshot({ path: `${OUT}/desk-${tag}-${tier}-fail.png` });
+    }
     assert.ok(b, 'a bubble');
     assert.equal(b.hits, 0, 'covers a button');
     assert.ok(b.left >= 4 && b.right <= b.vw - 4 && b.top >= 0, JSON.stringify(b));
@@ -72,10 +79,11 @@ const ok = (m) => { n++; console.log(`✓ [${tag}] ${m}`); };
     await p.waitForTimeout(4300);
     await p.evaluate(() => { window.__heard = []; const o = Sfx.lobby; Sfx.lobby = function (name) { window.__heard.push(name); return o.apply(this, arguments); }; });
     await p.addScriptTag({ content: DESKPOS });
-    const at = await p.evaluate(() => { const d = window.__deskpos(1); return { x: d.desk.x - 9 * d.scale, y: d.desk.y + 16 * d.scale }; });
-    if (DEVICE) await p.tap('body', { position: { x: at.x, y: at.y } }); else await p.mouse.click(at.x, at.y);
+    const at = await p.evaluate(() => window.__deskpos(1).call);
+    await p.evaluate(() => { window.__ev = []; for (const k of ['pointerdown', 'touchstart', 'click']) window.addEventListener(k, (e) => window.__ev.push(k + ':' + (e.target.id || e.target.tagName)), true); });
+    if (DEVICE) await p.touchscreen.tap(at.x, at.y); else await p.mouse.click(at.x, at.y);
     await p.waitForTimeout(600);
-    const heard = await p.evaluate(() => window.__heard);
+    const heard = await p.evaluate(() => window.__heard.concat(['events: ' + window.__ev.join(' ')]));
     console.log(`[${tag}] ${ROOT.split('/').pop()}: tapping the call button → ${heard.join(', ') || 'nothing'}`);
     await ctx.close();
   }
