@@ -1,12 +1,14 @@
-✓ [firefox] lobby 0: the bell rings, "Sorry, I'm a little stiff today.Every da…" on screen, clear of the buttons, read out
-✓ [firefox] lobby 2: the bell rings, "One year guess per song, I'm afraid.Hous…" on screen, clear of the buttons, read out
-✓ [firefox] lobby 5: the bell rings, "TIP: SONGWRITERS AND PRODUCERS= 12 FLOOR…" on screen, clear of the buttons, read out
-[firefox] game: tapping the call button → nothing
+✓ [firefox] lobby 0: the bell rings, "Welcome to the Condemned Lobby.Mind the …" on screen, clear of the buttons, read out
+✓ [firefox] lobby 2: the bell rings, "Floor 45 on a Daily, and theSky Tower aw…" on screen, clear of the buttons, read out
+✓ [firefox] lobby 5: the bell rings, "WELCOME TO THE ORBITAL DECK.OXYGEN LEVEL…" on screen, clear of the buttons, read out
+[firefox] game: tapping the call button → doorClose, events: pointerdown:MAIN click:MAIN
 [firefox] 3 checks passed
-✓ [webkit] lobby 0: the bell rings, "One year guess per song.I guessed 1974. …" on screen, clear of the buttons, read out
+✓ [webkit] lobby 0: the bell rings, "Today's Daily Ride is waiting.I'd go, bu…" on screen, clear of the buttons, read out
 ✓ [webkit] lobby 2: the bell rings, "Not to your taste? The Swap passchanges …" on screen, clear of the buttons, read out
-✓ [webkit] lobby 5: the bell rings, "GRAVITY: OPTIONAL.ELEVATOR: STILL REQUIR…" on screen, clear of the buttons, read out
-[webkit] game: tapping the call button → nothing
+✓ [webkit] lobby 5: the bell rings, "YEAR GUESSES PER SONG: 1.CALCULATE CAREF…" on screen, clear of the buttons, read out
+[webkit] game: tapping the call button → doorClose, events: pointerdown:MAIN click:MAIN
 [webkit] 3 checks passed
+[webkit-iPhone13] debug lobby 0: {"at":{"x":307.5,"y":394.5},"el":"MAIN","events":["pointerdown:MAIN@307,394","touchstart:MAIN@307,394","touchend:MAIN@307,394"],"scroll":[0,0],"vv":[390,664,0,1],"inner":[390,664]}
 [webkit-iPhone13] FAIL: a bubble
-[webkit-iPhone13] FAIL: page.evaluate: ReferenceError: Can't find variable: RECEPTIONIST_AT
+[webkit-iPhone13] live: tapping the call button → events: pointerdown:MAIN touchstart:MAIN
+[webkit-iPhone13] 0 checks passed
