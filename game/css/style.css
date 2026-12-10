@@ -421,6 +421,13 @@ body { position: relative; }
 .lobby-bg canvas { display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
 body.in-lobby .lobby-bg { opacity: 1; }
 body.lobby-hover { cursor: pointer; } /* over something clickable in the lobby */
+/* On touch screens (no cursor to show), the lobby's empty space counts as
+   clickable: mobile WebKit only sends a tap's click event to elements that look
+   clickable, and the lobby (the call button, the desk bell, the piano…) hears
+   taps through that event. */
+@media (hover: none) {
+  body.in-lobby, body.in-lobby .app, body.in-lobby .screen, body.in-lobby .lobby-stage, body.in-lobby main { cursor: pointer; }
+}
 body.in-lobby #scene { visibility: hidden; }  /* the lobby's own elevator stands here instead */
 body.in-lobby .footer { background: rgba(0, 0, 0, 0.78); padding: 8px 12px; }
 

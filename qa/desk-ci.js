@@ -61,6 +61,24 @@ const ok = (m) => { n++; console.log(`✓ [${tag}] ${m}`); };
     ok(`lobby ${tier}: the bell rings, "${b.text.slice(0, 40)}…" on screen, clear of the buttons, read out`);
     await ctx.close();
   }
+  // the call button beside the elevator (the doors close when tapped), in this game
+  {
+    const ctx = await browser.newContext(DEVICE ? { ...pw.devices[DEVICE], deviceScaleFactor: 1 } : { viewport: { width: 1280, height: 800 } });
+    const p = await ctx.newPage();
+    await p.route('https://itunes.apple.com/lookup**', mockLookup(p));
+    await p.route('https://fonts.*/**', (r) => r.abort());
+    await p.goto(base + '/index.html?lobby=1');
+    await p.addStyleTag({ content: FONT_FIX });
+    await p.waitForTimeout(4300);
+    await p.evaluate(() => { window.__heard = []; const o = Sfx.lobby; Sfx.lobby = function (name) { window.__heard.push(name); return o.apply(this, arguments); }; });
+    await p.addScriptTag({ content: DESKPOS });
+    const at = await p.evaluate(() => { const d = window.__deskpos(1); return { x: d.desk.x - 9 * d.scale, y: d.desk.y + 16 * d.scale }; });
+    if (DEVICE) await p.tap('body', { position: { x: at.x, y: at.y } }); else await p.mouse.click(at.x, at.y);
+    await p.waitForTimeout(600);
+    const heard = await p.evaluate(() => window.__heard);
+    console.log(`[${tag}] ${ROOT.split('/').pop()}: tapping the call button → ${heard.join(', ') || 'nothing'}`);
+    await ctx.close();
+  }
   console.log(`[${tag}] ${n} checks passed`);
   await browser.close(); server.close();
 })().catch((e) => { console.error(`[${tag}] FAIL:`, e.message); process.exit(1); });

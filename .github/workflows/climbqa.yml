@@ -23,7 +23,7 @@ jobs:
           pactl set-default-sink dummy || true
       - run: |
           rm -rf out && mkdir -p out
-          (node qa/desk-ci.js game firefox 2>&1; node qa/desk-ci.js game webkit 2>&1; node qa/desk-ci.js game webkit "iPhone 13" 2>&1) | tee out/desk-engines.txt || true
+          (node qa/desk-ci.js game firefox 2>&1; node qa/desk-ci.js game webkit 2>&1; node qa/desk-ci.js game webkit "iPhone 13" 2>&1; node qa/desk-ci.js live webkit "iPhone 13" 2>&1) | tee out/desk-engines.txt || true
       - run: |
           git config user.name "upbeat-collector"
           git config user.email "noreply@github.com"

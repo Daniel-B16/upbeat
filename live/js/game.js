@@ -1,0 +1,1858 @@
+/*
+ * game.js — runs a ride of Upbeat.
+ *
+ * The flow:  title → loading → round (×5, each followed by a summary) → final
+ *
+ * Two modes:
+ *   daily     – the same 5 songs for everyone, once a day (picked by daily.js)
+ *   unlimited – 5 random songs, as many rides as you like
+ *
+ * This file picks the songs, plays the music, runs the timer, checks guesses
+ * (using match.js), tells the elevator where to go (elevator.js), and updates
+ * everything on the page.
+ */
+(function () {
+  'use strict';
+
+  const $ = (id) => document.getElementById(id);
+  const SCREENS = ['title', 'loading', 'round', 'summary', 'compare', 'final'];
+  const CATEGORY_ORDER = ['artist', 'title', 'album', 'year', 'genre', 'country', 'link', 'track'];
+  const CATEGORY_NAMES = {
+    artist: 'Artist', title: 'Song', album: 'Album or label', year: 'Year', genre: 'Genre',
+    country: 'Country', link: 'Connections', track: 'Album track',
+  };
+  // Each kind of answer has a colour theme borrowed from a zone of the building:
+  // the more it pays, the higher the zone (see the th-* rules in style.css).
+  const ANSWER_THEME = {
+    country: 'condemned',                       // Condemned Lobby
+    genre: 'offices', yearClose: 'offices', // Walk-up Offices
+    artist: 'grand',                            // Grand Hotel
+    title: 'sky',                               // Sky Tower
+    album: 'penthouse', yearExact: 'penthouse', // Penthouse Suites
+    link: 'orbital',                            // Orbital Deck
+    trackHit: 'condemned', trackDeep: 'grand',  // album tracks: a hit 2F, a lesser-known one 5F
+  };
+  // The colour of each theme, for things drawn or coloured in code (the "+N",
+  // the car's ceiling light): bright versions of the zones'.
+  const THEME_COLOURS = {
+    condemned: '#ffb466', offices: '#9ff5d6', grand: '#ff7f90',
+    sky: '#8fd8ff', penthouse: '#ffd85a', orbital: '#4ff0ff',
+  };
+  const themeOf = (slot) => (slot.cat === 'track' ? (slot.tier === 'hit' ? ANSWER_THEME.trackHit : ANSWER_THEME.trackDeep) : ANSWER_THEME[slot.cat]);
+  // How a found fact is labelled in the list: "Connection (writer)", "Lesser-known album track"…
+  function answerLabel(slot) {
+    if (slot.cat === 'link') return `Connection (${slot.roles.join(' & ')})`;
+    if (slot.cat === 'track') return slot.tier === 'hit' ? 'Album track (hit)' : 'Lesser-known album track';
+    return CATEGORY_NAMES[slot.cat];
+  }
+  // A found fact's own label and text: the album or the record label, the
+  // country and (on a collaboration) whose country it is.
+  function foundAs(slot, shown) {
+    const what = shown || slot.display;
+    if (slot.cat === 'album') return { name: (slot.labels || []).includes(what) && what !== slot.album ? 'Record label' : 'Album', what };
+    if (slot.cat === 'country' && slot.countryBy && slot.countryBy[what]) return { name: 'Country', what: `${what} · ${slot.countryBy[what]}` };
+    return { name: answerLabel(slot), what };
+  }
+  // Why a date guess earned what it did, for the live list and the recap.
+  function dateLine(round) {
+    const song = round.song;
+    if (round.yearGuess === null || round.yearGuess === undefined) return null;
+    const reason = yearReason(round.yearGuess, song);
+    const parts = [`Guessed ${round.yearGuess}`, `${reason}${round.yearCredit ? ` +${round.yearCredit}F` : ''}`];
+    if (round.yearCredit !== FLOORS.yearExact) parts.push(`Released in ${song.year}`);
+    return parts.join(' · ');
+  }
+  // A silent sound, played on the Start click so phones allow music later.
+  const SILENT_WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+
+  const music = $('music');
+  let currentRider = 'male'; // 'male' or 'female' (see avatar.js)
+  let panelOpener = null;    // what had focus when a lobby panel opened, so it gets focus back
+
+  // Everything that changes during a ride lives here.
+  const state = {
+    mode: 'daily',  // 'daily' or 'unlimited'
+    dayKey: '',     // today's date, e.g. "2026-11-26"
+    dayNumber: 0,   // which daily ride this is (#1, #2, …)
+    result: null,   // the finished ride shown on the final screen
+    rounds: [],     // the songs for this ride: [{ song, preview }]
+    spares: [],     // backups in case a preview won't play
+    index: 0,       // which round we're on
+    floor: 0,       // floors earned so far
+    tier: 0,        // which zone the page is styled as
+    round: null,    // details of the current round (see startRound)
+    log: [],        // results of finished rounds
+    timer: null,
+    timeLeft: 0,
+    lastTick: null,
+    playing: false, // true while the clock is running
+    inRide: false,  // true from Start until the final screen
+    rideId: 0,      // changes when a ride starts or is abandoned, so stale timers do nothing
+    pool: [],       // the songs rides can use (worth all 55 floors)
+    rideSongs: new Set(), // ids of every song in this ride, spares included, so none repeats
+    swapPool: [],   // Unlimited: where a swapped-in song comes from
+    swapUsed: false, // one Swap song pass per ride
+    swapping: false, // true while the swapped-in song is loading
+  };
+
+  const elevator = createElevator($('scene'), {
+    onPass: onFloorPass,
+    onArrive: onFloorArrive,
+    onDoors: (opening) => Sfx.doors(opening),
+    onVibe: panelVibe,
+  });
+  const lobby = createLobby($('lobbyCanvas'), {
+    onSound: (name, tier, data) => Sfx.lobby(name, tier, data),
+  });
+  const compare = createCompare($('compareCanvas'));
+
+  // While a song plays (and Web Audio can hear it), the panel moves with it a
+  // little: the timer bar throbs with the bass and the guess box glows faintly
+  // on each beat (style.css, from --bass and --beat). Off otherwise.
+  // Each value goes on the one element that uses it (so only that element is
+  // restyled), in steps of 1/32, and only when it has changed.
+  let panelVibing = false;
+  let shownBass = -1;
+  let shownBeat = -1;
+  function panelVibe(vibe) {
+    const on = vibe.real && vibe.on > 0.01;
+    if (on !== panelVibing) { panelVibing = on; $('screen-round').classList.toggle('vibing', on); }
+    if (!on) return;
+    const bass = Math.round(vibe.bass * vibe.on * 32) / 32;
+    const beat = Math.round(vibe.pulse * vibe.on * 32) / 32;
+    if (bass !== shownBass) { shownBass = bass; $('timer').style.setProperty('--bass', bass); }
+    if (beat !== shownBeat) { shownBeat = beat; $('guessInput').style.setProperty('--beat', beat); }
+  }
+
+  // ---------- small helpers ----------
+  function el(tag, className, textContent) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    // textContent (not innerHTML) so typed guesses can never inject HTML
+    if (textContent !== undefined) node.textContent = textContent;
+    return node;
+  }
+
+  function showScreen(name) {
+    for (const s of SCREENS) $(`screen-${s}`).hidden = s !== name;
+    if (name === 'title') enterLobby();
+    else leaveLobby();
+    if (name !== 'compare') compare.stop();
+    // While the comparison is up, its picture takes the building's place (see style.css)
+    const was = document.body.classList.contains('in-compare');
+    document.body.classList.toggle('in-compare', name === 'compare');
+    if (name === 'compare') sizeCompare();
+    else if (was) sizeScene(); // the box may have been taller; refit the building to it
+    // The building only draws while it can be seen (not in the lobby, not behind the VS picture)
+    if (name === 'title' || name === 'compare') elevator.pause();
+    else elevator.resume();
+    if (name !== 'loading' && name !== 'round') dropKeyboard();
+    fitKeyboard();
+  }
+
+  function setFeedback(message, tone) {
+    const box = $('feedback');
+    box.textContent = message;
+    box.className = `feedback ${tone || ''}`;
+  }
+
+  function shuffle(list) {
+    const copy = list.slice();
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+  }
+
+  // localStorage can be blocked (private browsing), so never let it crash the game.
+  const store = {
+    get(key, fallback) {
+      try {
+        const value = localStorage.getItem(`upbeat.${key}`);
+        return value === null ? fallback : JSON.parse(value);
+      } catch (e) { return fallback; }
+    },
+    set(key, value) {
+      try { localStorage.setItem(`upbeat.${key}`, JSON.stringify(value)); } catch (e) { /* ignore */ }
+    },
+  };
+
+  function artistLine(song) {
+    const main = song.artists.map((a) => a.name).join(' & ');
+    const feat = (song.featured || []).map((a) => a.name).join(' & ');
+    return feat ? `${main} feat. ${feat}` : main;
+  }
+
+  // ---------- elevator & building ----------
+  function onFloorPass(floor, target) {
+    $('floorNum').textContent = floorLabel(floor);
+    Sfx.blip(floor, { target });
+    followRide();
+    const tier = tierForFloor(floor);
+    if (tier > state.tier) {
+      state.tier = tier;
+      applyTier(tier);
+      showBanner(`Now entering: ${TIERS[tier].name}`);
+      Sfx.sting(tier);   // a second of the new zone's lobby surprise
+    }
+  }
+
+  function onFloorArrive(floor) {
+    $('floorNum').textContent = floorLabel(floor);
+    $('indicator').setAttribute('aria-label', `Floor ${floorLabel(floor)}`);
+    $('indicator').classList.remove('moving');
+    Sfx.ding(state.tier);
+  }
+
+  function applyTier(tier) {
+    document.body.dataset.tier = String(tier);
+    $('tierName').textContent = TIERS[tier].name;
+  }
+
+  function showBanner(message) {
+    const banner = el('div', 'banner', message);
+    $('sceneFx').appendChild(banner);
+    setTimeout(() => banner.remove(), 2800);
+  }
+
+  // ---------- a right answer is an event ----------
+  // Each right answer (with floors) chimes, sends its "+N" out of the car to the floor display,
+  // flashes the car's ceiling light with a puff of notes, and a big one kicks
+  // the camera. If the beat is a quarter of a second away or less, all of it
+  // lands on that beat; otherwise right away. Misses and repeats stay quiet.
+  let answerStep = 0;       // the song's answers so far: each chime starts a step higher
+  let pendingAnswers = [];  // visuals waiting for their beat: { timer, run }
+  const answerSize = (a) => (a.big ? 'big' : a.floors >= 5 ? 'medium' : 'small');
+
+  function celebrate(answers) {
+    if (!answers.length) return;
+    const toBeat = Beat.secondsToNextBeat();
+    const wait = toBeat !== null && toBeat <= 0.25 ? toBeat : 0;
+    // the visuals land when the beat is heard (the sound already does)
+    const heard = Math.min(Beat.state.latency || 0, 0.5);
+    answers.forEach((a, i) => {
+      const stagger = i * 0.12;   // two facts from one guess: one after the other
+      Sfx.chime(answerSize(a), answerStep++, state.tier, wait + stagger);
+      const item = { timer: 0, run: () => answerVisuals(a) };
+      item.timer = setTimeout(() => {
+        pendingAnswers = pendingAnswers.filter((x) => x !== item);
+        item.run();
+      }, (wait + heard + stagger) * 1000);
+      pendingAnswers.push(item);
+    });
+  }
+  // Show any that are still waiting now (the song is ending), or drop them (a new song).
+  function settleAnswers(show) {
+    for (const item of pendingAnswers) { clearTimeout(item.timer); if (show) item.run(); }
+    pendingAnswers = [];
+  }
+
+  function answerVisuals(a) {
+    const color = THEME_COLOURS[a.theme] || '#ffffff';
+    flyPoints(a, color);
+    elevator.cheer(color, { small: 2, medium: 3, big: 5 }[answerSize(a)]);
+    elevator.react(a.floors >= 8 ? 'hop' : 'pump');   // with the chime (on the beat, if it waited for one)
+    if (a.floors >= 8) elevator.kick(a.floors >= 12 ? 2 : 1);
+  }
+
+  // "+N" pops out of the car and flies to the floor display in the header (or,
+  // when that's out of sight, the banked counter), which bumps when it lands.
+  // Quick answers each get their own lane, so they don't run together: while
+  // one hangs at the car, the next pops out a lane lower, below it. Everything
+  // flies up, so the higher one leaves first and nothing crosses a "+N" still
+  // waiting to go. Reduced motion: it fades in and out where it is, at the car.
+  const LANE_GAP = 36;                    // px between lanes (a big "+N" is about 30 px tall)
+  const laneLeaves = [0, 0, 0, 0];        // when each lane's "+N" sets off from the car (performance.now())
+  function pickLane() {
+    const now = performance.now();
+    let lowest = -1;   // the lowest lane with a "+N" still at the car
+    laneLeaves.forEach((t, i) => { if (t > now) lowest = i; });
+    const lane = Math.min(lowest + 1, laneLeaves.length - 1);
+    laneLeaves[lane] = now + 470;   // it pops and hangs for the first 40% of its flight
+    return lane;
+  }
+  const reduceMotion = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function flyPoints(a, color) {
+    const pop = el('div', `fly-pts size-${answerSize(a)}`, `+${a.floors}`);
+    pop.style.color = color;
+    const from = carOnPage() || centreOf($('banked'));
+    if (!from) return;
+    const lane = pickLane();
+    const x = Math.round(from.x);
+    const y = Math.round(from.y - 6 + lane * LANE_GAP);
+    pop.style.left = `${x}px`;
+    pop.style.top = `${y}px`;
+    $('flyLayer').appendChild(pop);
+    const done = () => pop.remove();
+    const centred = 'translate(-50%, -50%)';
+    if (!pop.animate) { setTimeout(done, 1000); return; }
+    if (reduceMotion) {
+      pop.animate([{ opacity: 0, transform: centred }, { opacity: 1, transform: centred, offset: 0.15 },
+        { opacity: 1, transform: centred, offset: 0.7 }, { opacity: 0, transform: centred }], { duration: 1100 }).onfinish = done;
+      return;
+    }
+    const target = flyTarget();
+    const dx = target ? Math.round(target.x - x) : 0;
+    const dy = target ? Math.round(target.y - y) : -60;
+    pop.animate([
+      { opacity: 0, transform: `${centred} scale(0.4)` },
+      { opacity: 1, transform: `${centred} translateY(-10px) scale(1.2)`, offset: 0.14, easing: 'steps(3)' },
+      { opacity: 1, transform: `${centred} translateY(-12px) scale(1)`, offset: 0.4, easing: 'ease-in' },
+      { opacity: 1, transform: `${centred} translate(${dx}px, ${dy}px) scale(0.6)`, offset: 0.9 },
+      { opacity: 0, transform: `${centred} translate(${dx}px, ${dy}px) scale(0.5)` },
+    ], { duration: 1150 }).onfinish = () => {
+      done();
+      if (target) bump(target.el);
+    };
+  }
+  function centreOf(node) {
+    const r = node && node.getBoundingClientRect();
+    if (!r || !r.width || !r.height) return null;
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2, el: node, r };
+  }
+  function onScreen(c) {
+    return c && c.r.bottom > 0 && c.r.top < window.innerHeight && c.r.right > 0 && c.r.left < window.innerWidth;
+  }
+  // The top of the car on the page (null when the building isn't showing)
+  function carOnPage() {
+    const scene = $('scene');
+    const r = scene.getBoundingClientRect();
+    if (!r.width || !r.height || !scene.width) return null;
+    const p = elevator.carOnCanvas('top');   // (above the car's roof, following the close-up: the rider stays in view)
+    const at = { x: r.left + p.x * r.width, y: r.top + p.y * r.height };
+    const box = $('sceneBox').getBoundingClientRect();   // (the phone strip shows only part of the canvas)
+    if (at.y < box.top || at.y > box.bottom) return null;
+    return at;
+  }
+  function flyTarget() {
+    const indicator = centreOf($('indicator'));
+    if (onScreen(indicator)) return indicator;
+    const banked = centreOf($('banked'));
+    return onScreen(banked) ? banked : null;
+  }
+  function bump(node) {
+    node.classList.remove('bump');
+    void node.offsetWidth;   // (so it can bump again)
+    node.classList.add('bump');
+  }
+
+  // Right answers are banked during the song; the elevator only rides up
+  // when the song ends (see rideUp), carrying everything you earned.
+  function award(floors) {
+    if (floors <= 0) return;
+    state.floor += floors; // (round.floors is kept by scoreGuess in match.js)
+    showBanked();
+  }
+
+  function showBanked() {
+    const banked = $('banked');
+    banked.textContent = `+${state.round.floors}F`;
+    banked.classList.toggle('some', state.round.floors > 0);
+    banked.classList.remove('bump');
+    void banked.offsetWidth; // restart the bump animation
+    if (state.round.floors > 0) banked.classList.add('bump');
+  }
+
+  // The doors are shut at the end of a song: with floors banked, the car rides
+  // up to the new floor, dings and opens, then `done` runs; with nothing banked
+  // it stays put with the doors shut, and `done` runs after a short pause.
+  function rideUp(done) {
+    const climbing = state.round.floors > 0 || elevator.isMoving();
+    // The music outside fades with the climb, gone as the car arrives (at least
+    // a second on a short one); with nothing banked, over a second.
+    endSongMusic(climbing ? Math.max(elevator.rideTime(state.floor), MIX.rideMinFade) : MIX.emptyFade, climbing ? state.floor : null);
+    if (climbing) {
+      $('indicator').classList.add('moving');
+      const fromTier = state.tier;
+      elevator.goTo(state.floor);
+      // doors stay shut for the ride, then open on arrival; in a new zone, the rider looks around, impressed
+      elevator.openDoors(() => { if (state.tier > fromTier) elevator.react('impressed'); done(); });
+    } else {
+      setTimeout(done, CONFIG.shutPause);
+    }
+  }
+
+  // ---------- music ----------
+  /*
+   * The music plays through the game's one mix (js/mixer.js): Phones (iPhone
+   * Safari above all) ignore an audio element's own volume, so the music goes
+   * through Web Audio and the slider sets a gain there. Apple's preview server
+   * allows this (it sends Access-Control-Allow-Origin: *), which is why the
+   * element asks for the preview with crossOrigin = 'anonymous'. Without Web
+   * Audio, the mixer falls back to the element's own volume.
+   */
+  // Called from a tap (browsers only start audio then).
+  function routeMusic() {
+    Mixer.unlock();
+    Mixer.attachMusic(music);
+  }
+
+  // Does the game want the preview playing right now? Some browsers (seen in
+  // WebKit, Safari's engine) can start a paused <audio> again on their own a
+  // moment after pause(); when the game doesn't want music, it pauses it again.
+  let musicWanted = false;
+  function startMusic() { musicWanted = true; return music.play(); }
+  function stopMusic() { musicWanted = false; music.pause(); }
+
+  function unlockAudio() {
+    routeMusic();
+    music.src = SILENT_WAV;
+    const attempt = startMusic();
+    if (attempt) attempt.then(() => { if (music.src === SILENT_WAV) stopMusic(); }).catch(() => {});
+  }
+
+  function playMusic() {
+    music.loop = true;
+    routeMusic(); // the volume carries from song to song
+    const attempt = startMusic();
+    if (!attempt) { Mixer.startSong(); Beat.songStarted(); beginTimer(); return; }
+    attempt.then(() => {
+      $('tapToPlay').hidden = true;
+      Mixer.startSong();   // fades in from silence and evens out its loudness; the timer starts as before
+      Beat.songStarted();  // the building starts listening for its beat
+      beginTimer();
+    }).catch((err) => {
+      if (err && err.name === 'NotAllowedError') {
+        // The browser wants a fresh tap before it will play sound.
+        $('tapToPlay').hidden = false;
+        setFeedback('Tap “Play music” to start the song.', 'info');
+      } else {
+        onAudioError();
+      }
+    });
+  }
+
+  function onAudioError() {
+    if (state.playing || $('screen-round').hidden || state.round.audioFailed) return;
+    state.round.audioFailed = true; // the error can arrive twice; only react once
+    if (state.spares.length) {
+      setFeedback('That preview wouldn’t load. Swapping in another song…', 'info');
+      state.rounds[state.index] = state.spares.shift();
+      startRound(state.index);
+    } else {
+      setFeedback('Couldn’t load the music. Guess blind!', 'bad');
+      beginTimer();
+    }
+  }
+
+  /*
+   * The end of a song, heard from inside the elevator. The music keeps playing
+   * through the read pause; as the doors close it's muffled (muffleMusic: a
+   * lowpass down to 600 Hz and 6 dB quieter, as if outside the shut doors);
+   * then it fades over the climb (endSongMusic) and stops as the car arrives.
+   * MIX.rideEndLevel is where it fades to: above 0, it would keep playing
+   * quietly under the recap. Without Web Audio: the plain fade-out, at once.
+   */
+  const muffledEnding = () => Mixer.musicRouted();
+  function muffleMusic() {
+    if (!muffledEnding() || !musicWanted) return;
+    Mixer.muffle(1, 0.45);           // as the doors slide shut (they take 0.45 s)
+    elevator.setMuffled(true);       // the lights react at a little over half strength
+  }
+  let rideFade = null;   // the fade over the end-of-song climb: { round, target, endsAt }
+  function endSongMusic(seconds, target = null) {
+    if (!muffledEnding() || !musicWanted) return;
+    Beat.songEnding(seconds);        // the building settles as the music fades
+    elevator.setMusic(false);
+    rideFade = { round: state.round, target, endsAt: 0 };
+    fadeRide(seconds);
+  }
+  function fadeRide(seconds) {
+    const { round } = rideFade;
+    rideFade.endsAt = performance.now() + seconds * 1000;
+    Mixer.fadeTo(MIX.rideEndLevel, seconds, () => {
+      // (not if the next song has started meanwhile)
+      if (state.round === round && !state.playing && MIX.rideEndLevel <= 0) stopMusic();
+    });
+  }
+  // On the climb: the fade follows the car. A slow device can fall behind
+  // the planned climb; then the fade is stretched so it still ends as the car arrives.
+  function followRide() {
+    if (!rideFade || rideFade.target === null || rideFade.round !== state.round || state.playing) return;
+    const left = elevator.rideTime(rideFade.target);
+    const planned = (rideFade.endsAt - performance.now()) / 1000;
+    if (left - planned > 0.1) fadeRide(left);
+  }
+
+  // A smooth fade, then pause. If the next song starts first, it isn't paused.
+  function fadeOutMusic() {
+    musicWanted = false;   // it's ending: don't let it restart while it fades
+    Beat.songEnding(MIX.fadeOut);   // the building settles down as it fades
+    Mixer.fadeOutSong(() => stopMusic());
+  }
+
+  // ---------- starting a ride ----------
+  // Daily ride: one try per day. If today's is already done, show its result.
+  function startDaily() {
+    const key = Daily.dateKey();
+    const saved = store.get(`daily.${key}`, null);
+    if (saved) showDailyResult(key, saved);
+    else startGame('daily');
+  }
+
+  async function startGame(mode) {
+    holdKeyboard(); // (during the tap, before the songs load)
+    Sfx.init();
+    unlockAudio();
+    setStartButtonsDisabled(true);
+    resetRide();
+    state.inRide = true;
+    const rideId = ++state.rideId;
+    state.mode = mode;
+    state.dayKey = Daily.dateKey();
+    state.dayNumber = Daily.dayNumber(state.dayKey);
+    showScreen('loading');
+    try {
+      // Only songs worth the full 55 base floors go in rides (daily.js keeps the list fixed).
+      const pool = Daily.ridePool(SONGS);
+      const dailyOrder = Daily.songOrder(state.dayKey, pool, CONFIG.rounds);
+      let candidates;
+      if (mode === 'daily') {
+        candidates = dailyOrder; // everyone gets the same songs, in the same order
+      } else {
+        // Keep today's daily songs out of unlimited rides, so they stay a surprise.
+        const todays = new Set(dailyOrder.slice(0, CONFIG.rounds).map((s) => s.id));
+        candidates = shuffle(pool.filter((s) => !todays.has(s.id)));
+      }
+      const picked = await pickSongs(candidates, CONFIG.rounds + 1); // +1 spare
+      if (rideId !== state.rideId) return; // they went back to the lobby while we were loading
+      if (!picked.length) throw new Error('No previews found');
+      state.rounds = picked.slice(0, CONFIG.rounds);
+      state.spares = picked.slice(CONFIG.rounds);
+      state.pool = pool;
+      state.rideSongs = new Set(picked.map((p) => p.song.id));
+      // Unlimited swaps draw an unused song (never one of today's daily songs either).
+      const todays = new Set(dailyOrder.slice(0, CONFIG.rounds).map((s) => s.id));
+      state.swapPool = mode === 'daily' ? [] : shuffle(pool.filter((s) => !todays.has(s.id) && !state.rideSongs.has(s.id)));
+      prefetchSwaps();
+      // Save the daily ride as soon as it starts: leaving halfway still counts as your try.
+      if (mode === 'daily') saveDaily('playing');
+      startRound(0);
+    } catch (err) {
+      state.inRide = false;
+      showScreen('title');
+      $('titleError').textContent = 'Couldn’t reach the song service. Check your internet connection and try again.';
+    } finally {
+      setStartButtonsDisabled(false);
+    }
+  }
+
+  function setStartButtonsDisabled(disabled) {
+    for (const id of ['dailyBtn', 'unlimitedBtn', 'againBtn']) $(id).disabled = disabled;
+  }
+
+  function resetRide() {
+    state.swapUsed = false;
+    state.swapping = false;
+    state.floor = 0;
+    state.tier = 0;
+    state.log = [];
+    state.index = 0;
+    elevator.reset();
+    applyTier(0);
+    $('floorNum').textContent = floorLabel(0);
+    $('indicator').setAttribute('aria-label', 'Floor G');
+  }
+
+  // Find previews for the first `count` candidates, moving down the list if some are missing.
+  async function pickSongs(candidates, count) {
+    const pool = candidates.slice();
+    const picked = [];
+    // One request to Apple for this ride's songs (plus a few backups).
+    try { await ITunes.prefetch(pool.slice(0, count + 4)); } catch (e) { /* findPreview retries below */ }
+    while (picked.length < count && pool.length) {
+      const batch = pool.splice(0, count - picked.length);
+      const found = await Promise.all(batch.map((song) =>
+        ITunes.findPreview(song).then((preview) => (preview ? { song, preview } : null)).catch(() => null)));
+      found.forEach((item) => { if (item) picked.push(item); });
+      $('loadingDetail').textContent = `Found ${picked.length} of ${count} songs`;
+    }
+    return picked;
+  }
+
+  // ---------- a round ----------
+  function startRound(index) {
+    state.index = index;
+    const { song, preview, swapped } = state.rounds[index];
+    state.round = {
+      ...startScoring(song), // the facts to find and what's been found (match.js)
+      preview,
+      swapped: Boolean(swapped), // brought in with the Swap song pass
+      fresh: new Set(),      // just-found slots, for the flip animation
+      hint: 0,               // which idea "Need an idea?" offers next
+    };
+    const prefix = state.mode === 'daily' ? `Daily #${state.dayNumber} · ` : '';
+    $('roundLabel').textContent = `${prefix}Song ${index + 1}/${state.rounds.length}`;
+    showBanked();
+    $('foundList').textContent = '';
+    settleAnswers(false);
+    elevator.setMuffled(false);
+    answerStep = 0;   // each song's chimes climb from the bottom of the scale
+    renderYearStatus();
+    setTimer(CONFIG.roundSeconds);
+    $('timer').classList.remove('low');
+    elevator.setHurry(false);
+    $('guessInput').value = '';
+    $('guessInput').disabled = true;
+    $('tapToPlay').hidden = true;
+    setFeedback('Listen…', 'info');
+    updateSwapButton();
+    $('closeDoorsBtn').disabled = false;
+    showScreen('round');
+    music.src = preview.previewUrl;
+    playMusic();
+  }
+
+  function beginTimer(seconds = CONFIG.roundSeconds) {
+    if (state.playing) return;
+    state.playing = true;
+    state.timeLeft = seconds;
+    state.lastTick = null;
+    if (seconds === CONFIG.roundSeconds) state.hurried = false;   // (a fresh song: the wrist glance can come again)
+    elevator.openDoors();   // the doors open (if the last song shut them) as the music starts
+    elevator.setPhones(true);    // the rider puts their headphones on
+    elevator.setCloseUp(true);   // and the view closes in on the car
+    const input = $('guessInput');
+    input.disabled = false;
+    $('keyboardKeeper').value = ''; // anything typed before the music started doesn't count
+    input.focus();                  // (on phones the keyboard is already up: it stays)
+    if (state.round.swapped && seconds === CONFIG.roundSeconds) {
+      setFeedback('Swapped! A fresh song and a fresh 30 seconds. Type one fact and press Enter.', 'info');
+    } else if (!$('feedback').classList.contains('bad')) {
+      setFeedback('Type one fact and press Enter. Misses cost nothing.', 'info');
+    }
+
+    let last = performance.now();
+    state.timer = setInterval(() => {
+      const now = performance.now();
+      state.timeLeft -= (now - last) / 1000;
+      last = now;
+      const left = Math.max(0, state.timeLeft);
+      setTimer(left);
+      if (left <= 5) {
+        $('timer').classList.add('low');
+        if (!state.hurried) { state.hurried = true; elevator.react('watch'); }   // a glance at the wrist
+        elevator.setHurry(true);   // the building's lights turn red-amber and pulse on each beat
+        const second = Math.ceil(left);
+        if (second > 0 && second !== state.lastTick) {
+          state.lastTick = second;
+          Sfx.tick();
+        }
+      }
+      if (left <= 0) endRound('time');
+    }, 100);
+  }
+
+  function setTimer(secondsLeft) {
+    $('timerFill').style.width = `${(secondsLeft / CONFIG.roundSeconds) * 100}%`;
+    $('timerText').textContent = String(Math.ceil(secondsLeft));
+  }
+
+  function onGuess(event) {
+    event.preventDefault();
+    if (!state.playing) return;
+    const input = $('guessInput');
+    const guess = input.value.trim();
+    input.value = '';
+    input.focus(); // keep typing: one fact per Enter
+    if (!guess) return;
+
+    const round = state.round;
+    const result = scoreGuess(guess, round);
+    const facts = [];
+
+    for (const { slot, floors, shown } of result.found) {
+      const { name, what } = foundAs(slot, shown);
+      addDiscovery(name, what, floors, floors ? '' : 'close', themeOf(slot));
+      let note = '';
+      if (!floors && slot.cat === 'link') note = ' (your two connections are already paid)';
+      if (!floors && slot.cat === 'track') note = ' (you already have an album track worth as much)';
+      if (floors && slot.cat === 'track' && floors < slot.floors) note = ` (a lesser-known album track: ${floors} more)`;
+      facts.push(`${name}: ${what}${note}`);
+    }
+
+    let yearNote = '';
+    let missed = false;   // a guess that matched nothing (a wrong year counts)
+    if (result.year) {
+      const { guess: y, floors: worth, added } = result.year;
+      if (worth === FLOORS.yearExact) {
+        addDiscovery('Year', String(y), added, '', ANSWER_THEME.yearExact);
+        facts.push(`Year: ${y}`);
+      } else if (worth > 0) {
+        addDiscovery('Year', `${y} · correct decade`, added, 'close', ANSWER_THEME.yearClose);
+        yearNote = `Year guess used: ${y} isn’t exact, but it’s the right decade (+${added}F).`;
+      } else {
+        yearNote = `Year guess used: it isn’t ${y}.`; // a missed year stays secret until the recap
+        missed = true;
+      }
+    }
+
+    if (result.found.length || (result.year && result.year.floors > 0)) buzz(); // a right answer (never a miss)
+    // The answers that earned floors, each with the floor it takes you to
+    const answers = [];
+    let reach = state.floor;
+    for (const { slot, floors } of result.found) {
+      if (floors <= 0) continue;
+      reach += floors;
+      answers.push({ floors, floor: reach, theme: themeOf(slot), big: slot.cat === 'link' });
+    }
+    if (result.year && result.year.added > 0) {
+      reach += result.year.added;
+      const exact = result.year.floors === FLOORS.yearExact;
+      answers.push({ floors: result.year.added, floor: reach, theme: exact ? ANSWER_THEME.yearExact : ANSWER_THEME.yearClose, big: exact });
+    }
+    award(result.gained);
+    celebrate(answers);
+    renderYearStatus();
+    updateSwapButton(); // the pass is gone once this song has earned floors
+
+    // Tell the player what happened
+    if (result.gained > 0 || facts.length) {
+      const parts = [facts.join(' + '), yearNote.replace(/\.$/, '')].filter(Boolean);
+      setFeedback(`${result.gained > 0 ? 'DING! ' : ''}${parts.join(' · ')}. +${result.gained}F banked`, result.gained > 0 ? 'good' : 'info');
+    } else if (yearNote) {
+      setFeedback(`${yearNote} Keep guessing other facts.`, 'info');
+    } else if (result.futureYear) {
+      setFeedback(`${result.futureYear}${result.futureYear % 10 === 0 && !/^\d{4}$/.test(guess.trim()) ? 's' : ''} hasn’t happened yet. Try again: that didn’t use your guess.`, 'info');
+      missed = true;
+    } else if (result.yearAlreadyUsed) {
+      setFeedback('Year guess used. Keep guessing other facts.', 'info');
+    } else if (result.decadeTyped) {
+      setFeedback(round.yearUsed
+        ? 'Year guess used. Keep guessing other facts.'
+        : `Guess one specific year, like 1994: the exact year earns ${FLOORS.yearExact}F, a year in the right decade ${FLOORS.decade}F. That didn’t use your guess.`, 'info');
+    } else if (result.already) {
+      const again = round.slots.find((s) => result.alreadySlots.includes(s.id));
+      const sample = again && again.cat === 'link' && again.kinds.includes('sample');
+      setFeedback(sample ? `That’s the same sample: ${again.display}. Already found. +0F` : 'Already found that one. +0F', 'info');
+    } else {
+      setFeedback('No match yet.', 'quiet');
+      missed = true;
+    }
+    if (missed && !result.gained) {
+      shakeInput();
+      // a friendly shrug, at most every 1.5 s (spamming guesses doesn't turn into constant shrugging)
+      if (performance.now() - lastShrug >= 1500) { lastShrug = performance.now(); elevator.react('shrug'); }
+    }
+    else if (result.found.some(({ slot }) => ANSWER_THEME[slot.cat] === 'orbital')) shakeInput();   // a connection: shake plus sparkle
+
+    if (roundComplete(round)) endRound(round.floors >= maxFloors(round.song) ? 'perfect' : 'cleared');
+  }
+
+  let lastShrug = -Infinity;
+
+  // A light shake of the answer box: that guess matched nothing.
+  function shakeInput() {
+    const input = $('guessInput');
+    input.classList.remove('shake');
+    void input.offsetWidth;   // so it can shake again straight away
+    input.classList.add('shake');
+  }
+
+  // A found fact appears at the top of the list, with the floors it banked.
+  function addDiscovery(category, answer, floors, tone, theme) {
+    const item = el('li', `pop${tone ? ` ${tone}` : ''}${theme ? ` th-${theme}` : ''}`);
+    const what = el('span');
+    what.append(el('span', 'cat', category), document.createTextNode(answer));
+    item.append(what, el('span', 'pts', `+${floors}F`));
+    $('foundList').prepend(item);
+    $('foundList').scrollTop = 0; // (on a phone with the keyboard up, the list scrolls: show the newest)
+  }
+
+  // One year guess per song.
+  function renderYearStatus() {
+    const { yearUsed } = state.round;
+    $('yearStatus').textContent = yearUsed ? 'Year guess used' : 'Year: 1 try';
+    $('yearStatus').classList.toggle('used', yearUsed);
+  }
+
+  // "Need an idea?": point at a kind of fact still out there (it never gives the answer).
+  const IDEAS = {
+    artist: () => 'Who’s performing it? Name the artist.',
+    title: () => 'What’s the song called?',
+    album: (n, f, slot) => (slot && slot.isLabel ? 'Which record label put it out?'
+      : slot && slot.labels && slot.labels.length ? 'Which album is it from, or which record label put it out? Either one counts.' : 'Which album is it from?'),
+    genre: () => 'What genre is it? A word from its genre counts: “pop” for dance-pop.',
+    country: () => 'Which country is the artist from?',
+    link: (n, f, slot, open) => `Name a connection: ${linkIdea(open)}.`,
+    track: (n, f, slot, open) => (open.some((s) => s.tier === 'deep')
+      ? 'Name another song from the same album. A hit is worth 2F, a lesser-known album track 5F.'
+      : 'Name another hit from the same album.'),
+    year: () => `What year did it come out? You get one try: the exact year earns ${FLOORS.yearExact}F, a year in the right decade ${FLOORS.decade}F.`,
+  };
+  // The kinds of connection this song still has, in words: only ones it really has.
+  function linkIdea(open) {
+    const kinds = new Set(open.flatMap((s) => s.kinds));
+    const parts = [];
+    const people = ['writer', 'producer'].filter((k) => kinds.has(k));
+    if (people.length) parts.push(`a ${people.join(' or ')}`);
+    if (kinds.has('featured')) parts.push('a featured artist');
+    if (kinds.has('member')) parts.push('a band member who played on it');
+    if (kinds.has('sample')) parts.push('the song it samples (or that song’s artist)');
+    const places = ['film', 'tv', 'game'].filter((k) => kinds.has(k)).map((k) => ({ film: 'film', tv: 'show', game: 'game' })[k]);
+    if (places.length) parts.push(`a ${places.join(' or ')} it was in`);
+    if (kinds.has('original')) parts.push('who sang it first');
+    return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} or ${parts[parts.length - 1]}` : parts[0] || 'someone involved';
+  }
+
+  function onHint() {
+    const round = state.round;
+    if (!round || !state.playing) return;
+    const open = CATEGORY_ORDER.filter((cat) => {
+      if (cat === 'year') return !round.yearUsed;
+      if (cat === 'link' && round.linksPaid >= CONFIG.paidConnections) return false;
+      if (cat === 'track') return round.slots.some((s) => s.cat === 'track' && !round.revealed.has(s.id) && s.floors > round.trackCredit);
+      return round.slots.some((s) => s.cat === cat && !round.revealed.has(s.id));
+    });
+    if (!open.length) setFeedback('You’ve found everything!', 'info');
+    else {
+      const cat = open[round.hint++ % open.length];
+      const ofCat = round.slots.filter((s) => s.cat === cat);
+      const left = ofCat.filter((s) => !round.revealed.has(s.id));
+      setFeedback(`Idea: ${IDEAS[cat](left.length, ofCat.length - left.length, ofCat[0], left)}`, 'info');
+    }
+    $('guessInput').focus();
+  }
+
+  // ---------- your rider ----------
+  function setRider(kind) {
+    currentRider = AVATAR_KINDS.includes(kind) ? kind : 'male';
+    lobby.setRider(currentRider);
+    elevator.setRider(currentRider);
+    $('riderName').textContent = currentRider.charAt(0).toUpperCase() + currentRider.slice(1);
+  }
+
+  // The Change rider button in Settings: the next look in the list.
+  function onChangeRider() {
+    const next = AVATAR_KINDS[(AVATAR_KINDS.indexOf(currentRider) + 1) % AVATAR_KINDS.length];
+    store.set('rider', next);
+    setRider(next);
+    $('riderNow').textContent = `Your rider is now ${next}.`;
+  }
+
+  // ---------- the Swap song pass ----------
+  // One per ride, while the current song hasn't earned a floor. The new song
+  // takes the same slot with a fresh 30 seconds and a fresh year attempt.
+  function canSwap() {
+    const round = state.round;
+    return Boolean(state.inRide && round && !round.over && round.floors === 0 && !state.swapUsed && !state.swapping);
+  }
+
+  function updateSwapButton() {
+    const button = $('swapBtn');
+    button.disabled = !canSwap();
+    button.textContent = state.swapUsed ? 'Swap used' : 'Swap song (1 pass)';
+    button.title = state.swapUsed
+      ? 'You’ve used this ride’s swap.'
+      : 'Don’t know this one? Swap it for another song, once per ride, before it earns any floors.';
+  }
+
+  // Songs a swap could bring in for this slot, best first.
+  function swapCandidates(slot) {
+    const list = state.mode === 'daily'
+      // Everyone who swaps this slot today gets the same song.
+      ? Daily.swapOrder(state.dayKey, state.pool, slot, CONFIG.rounds)
+      : state.swapPool.slice(0, 8);
+    return list.filter((song) => !state.rideSongs.has(song.id));
+  }
+
+  // Look up the likely swaps ahead of time, so a swap starts straight away.
+  function prefetchSwaps() {
+    const songs = state.mode === 'daily'
+      ? state.rounds.map((r, slot) => swapCandidates(slot)[0]).filter(Boolean)
+      : swapCandidates(0).slice(0, 3);
+    ITunes.prefetch(songs).catch(() => {});
+  }
+
+  async function findSwap(slot) {
+    for (const song of swapCandidates(slot)) {
+      const preview = await ITunes.findPreview(song).catch(() => null);
+      if (preview) return { song, preview };
+    }
+    return null;
+  }
+
+  async function onSwap() {
+    if (!canSwap()) return;
+    holdKeyboard(); // the guess box is about to be disabled: keep the keyboard up meanwhile
+    const round = state.round;
+    const rideId = state.rideId;
+    const wasPlaying = state.playing;
+    const timeLeft = state.timeLeft;
+    state.swapping = true;
+    state.playing = false;
+    clearInterval(state.timer);
+    stopMusic();
+    elevator.react('scratch');   // the rider scratches their head as the song changes
+    $('guessInput').disabled = true;
+    $('tapToPlay').hidden = true;
+    updateSwapButton();
+    setFeedback('Swapping in another song…', 'info');
+
+    const alt = await findSwap(state.index);
+    if (rideId !== state.rideId || state.round !== round) return; // they left the ride meanwhile
+    state.swapping = false;
+    if (!alt) {
+      // Nothing to swap to: the pass isn't used, and this song carries on.
+      setFeedback('Couldn’t load another song, so this one stays. Keep guessing!', 'bad');
+      updateSwapButton();
+      if (wasPlaying) {
+        startMusic().catch(() => {});
+        beginTimer(timeLeft);
+      } else {
+        playMusic();
+      }
+      return;
+    }
+    state.swapUsed = true;
+    state.rideSongs.add(alt.song.id);
+    state.rounds[state.index] = { ...alt, swapped: true };
+    Sfx.ding(state.tier);
+    startRound(state.index);
+  }
+
+  function endRound(reason) {
+    if (!state.playing) return;
+    state.playing = false;
+    state.round.over = true;
+    updateSwapButton();
+    $('closeDoorsBtn').disabled = true;   // the song is over: no second press
+    clearInterval(state.timer);
+    $('guessInput').disabled = true;
+    $('tapToPlay').hidden = true;
+    const round = state.round;
+    settleAnswers(true);   // an answer waiting for its beat lands now, before the ride
+
+    if (reason === 'perfect') {
+      setFeedback(`PERFECT! All ${round.floors} floors found.`, 'good');
+      Sfx.fanfare();
+      elevator.react('celebrate');   // a little dance (a pose of its own: see AVATAR_REACTIONS)
+    } else if (reason === 'cleared') {
+      setFeedback('Board cleared! Doors closing…', 'good');
+    } else if (reason === 'time') {
+      setFeedback('Time’s up! Doors closing…', 'info');
+    } else {
+      setFeedback('Doors closing…', 'info');
+    }
+
+    const { found: foundCount, total } = factCount(round);
+    state.log.push({
+      title: round.song.title, artist: artistLine(round.song),
+      floors: round.floors, found: foundCount, total, swapped: Boolean(round.swapped),
+    });
+    if (state.mode === 'daily') saveDaily('playing');
+    if (!muffledEnding()) {          // without Web Audio: faded out now, as before
+      fadeOutMusic();
+      elevator.setMusic(false);
+    }
+    elevator.setHurry(false);
+    // The doors close: straight away for Close Doors; otherwise after a moment
+    // to read the message. Once they're shut, up we go with everything banked.
+    const rideId = state.rideId;
+    const ended = performance.now();
+    const shut = () => {
+      if (rideId !== state.rideId) return;
+      muffleMusic();                 // the music is outside now
+      elevator.setPhones(false);     // the rider lowers their headphones
+      elevator.setCloseUp(false);    // and the view steps back out for the climb
+      elevator.closeDoors(() => {
+        if (rideId !== state.rideId) return;
+        rideUp(() => {
+          if (rideId !== state.rideId) return;
+          if (round.floors <= 0) { showSummary(); return; }
+          const wait = Math.max(400, 1600 - (performance.now() - ended)); // at least as long as before
+          setTimeout(() => { if (rideId === state.rideId) showSummary(); }, wait);
+        });
+      });
+    };
+    if (reason === 'skip') shut();
+    else setTimeout(shut, CONFIG.readPause);
+  }
+
+  // How many of the song's facts you found. Every accepted connection counts
+  // as a fact (only two pay), and all the album tracks count as one.
+  function factCount(round) {
+    const hasTracks = round.slots.some((s) => s.cat === 'track');
+    const total = round.slots.filter((s) => s.cat !== 'track').length + (hasTracks ? 1 : 0);
+    const found = [...round.revealed].filter((id) => !/^track-/.test(id)).length
+      + (round.yearCredit > 0 ? 1 : 0) + (round.trackCredit > 0 ? 1 : 0);
+    return { found, total };
+  }
+
+  // ---------- the board of facts ----------
+  function renderBoard(container, round, revealAll) {
+    container.textContent = '';
+    for (const cat of CATEGORY_ORDER) {
+      const slots = round.slots.filter((s) => s.cat === cat);
+      if (!slots.length) continue;
+      const row = el('div', 'row');
+      const tiles = el('div', 'tiles');
+      if (cat === 'link') {
+        // Connections: every accepted answer, as tiles like the other facts (found ones lit, the rest dimmed).
+        const credited = Math.min(round.linksPaid, CONFIG.paidConnections);
+        row.append(el('div', 'row-label', `Connections credited: ${credited}/${CONFIG.paidConnections}`), tiles);
+        const shown = revealAll ? slots : slots.filter((s) => round.revealed.has(s.id));
+        for (const slot of shown) tiles.appendChild(renderTile(slot, round, revealAll));
+        container.appendChild(row);
+        continue;
+      }
+      row.append(el('div', 'row-label', CATEGORY_NAMES[cat]), tiles);
+      for (const slot of boardSlots(cat, slots, round, revealAll)) tiles.appendChild(renderTile(slot, round, revealAll));
+      container.appendChild(row);
+    }
+  }
+
+  // Album tracks can have many answers: the board shows the ones you found,
+  // or (when it's all revealed) the best one you missed.
+  function boardSlots(cat, slots, round, revealAll) {
+    if (cat !== 'track') return slots;
+    const found = slots.filter((s) => round.revealed.has(s.id));
+    const best = Math.max(...slots.map((s) => s.floors));
+    if (round.trackCredit >= best || !revealAll) return found.length ? found : [slots.find((s) => s.floors === best)];
+    const example = slots.find((s) => s.floors === best && !round.revealed.has(s.id));
+    return [...found, { ...example, display: `${example.display} (${example.tier === 'hit' ? 'a hit' : 'a lesser-known album track'})` }];
+  }
+
+  function renderTile(slot, round, revealAll) {
+    const tile = el('div', 'tile');
+    if (round.fresh.has(slot.id) && !revealAll) tile.classList.add('pop');
+
+    if (slot.cat === 'year') {
+      const credit = round.yearCredit;
+      if (revealAll) {
+        // The recap says what was guessed and why it earned what it did.
+        const line = dateLine(round) || `No date guess · Released in ${round.song.year}`;
+        tile.classList.add(credit === FLOORS.yearExact ? 'found' : credit > 0 ? 'close' : 'missed');
+        if (credit) tile.classList.add(`th-${credit === FLOORS.yearExact ? ANSWER_THEME.yearExact : ANSWER_THEME.yearClose}`);
+        tile.append(el('span', 'ans', line), el('span', 'pts', credit ? `+${credit}F` : `${FLOORS.yearExact}F`));
+        return tile;
+      }
+      if (credit === FLOORS.yearExact) {
+        tile.classList.add('found', `th-${ANSWER_THEME.yearExact}`);
+        tile.append(el('span', 'ans', slot.display), el('span', 'pts', `+${credit}F`));
+      } else if (credit > 0) {
+        tile.classList.add('close', `th-${ANSWER_THEME.yearClose}`);
+        tile.append(el('span', 'ans', revealAll ? slot.display : `${decadeLabel(round.song.year)}`), el('span', 'pts', `+${credit}F`));
+      } else if (revealAll) {
+        tile.classList.add('missed');
+        tile.append(el('span', 'ans', slot.display), el('span', 'pts', `${FLOORS.yearExact}F`));
+      } else {
+        tile.append(el('span', 'q', '????'), el('span', 'pts', `${FLOORS.yearExact}F`));
+      }
+      return tile;
+    }
+
+    const found = round.revealed.has(slot.id);
+    const roles = slot.roles ? ` (${slot.roles.join(', ')})` : '';
+    if (found) {
+      const paid = round.paid[slot.id] !== undefined ? round.paid[slot.id] : slot.floors;
+      tile.classList.add('found');
+      if (themeOf(slot)) tile.classList.add(`th-${themeOf(slot)}`);
+      const as = foundAs(slot, round.shown && round.shown[slot.id]);
+      const shown = slot.cat === 'album' ? `${as.what} (${as.name.toLowerCase()})` : as.what;
+      const tier = slot.cat === 'track' ? ` (${slot.tier === 'hit' ? 'hit' : 'lesser-known album track'})` : '';
+      tile.append(el('span', 'ans', shown + tier + (revealAll ? roles : '')), el('span', 'pts', `+${paid}F`));
+    } else if (revealAll) {
+      tile.classList.add('missed');
+      const answer = slot.cat === 'album'
+        ? [slot.album && `${slot.album} (album)`, ...(slot.labels || []).slice(0, 2).map((l) => `${l} (record label)`)].filter(Boolean).join(' or ')
+        : slot.display + roles;
+      tile.append(el('span', 'ans', answer), el('span', 'pts', `${slot.floors}F`));
+    } else {
+      tile.append(el('span', 'q', '???'), el('span', 'pts', `${slot.floors}F`));
+    }
+    return tile;
+  }
+
+  // ---------- between rounds ----------
+  // One fact you didn't find, picked to be interesting: who wrote it beats
+  // which album it's on, which beats the genre…
+  function missedFact(round) {
+    const missed = (cat) => round.slots.filter((s) => s.cat === cat && !round.revealed.has(s.id));
+    const link = missed('link')[0];
+    if (link) {
+      const kinds = link.roles.join(' and ');
+      return `You missed: ${link.display} (${kinds}).`;
+    }
+    const album = missed('album')[0];
+    if (album) return album.isLabel ? `You missed: it came out on ${album.display.replace(' (record label)', '')}.` : `You missed: it’s from the album ${album.display}.`;
+    const country = missed('country')[0];
+    if (country) return `You missed: the artist is from ${country.display}.`;
+    if (round.yearCredit < FLOORS.yearExact) return `You missed: it came out in ${round.song.year}.`;
+    const genre = missed('genre')[0];
+    if (genre) return `You missed: it’s ${genre.display.toLowerCase()}.`;
+    const title = missed('title')[0];
+    if (title) return `You missed: the song is “${title.display}”.`;
+    const artist = missed('artist')[0];
+    if (artist) return `You missed: it’s by ${artist.display}.`;
+    return 'You found every fact. Nice!';
+  }
+
+  const decadeLabel = (year) => `${Math.floor(year / 10) * 10}s`;
+
+  function showSummary() {
+    const round = state.round;
+    const art = $('sumArt');
+    art.hidden = !round.preview.artwork;
+    art.src = round.preview.artwork || '';
+    art.alt = `${round.song.album || round.song.title} cover art`;
+    $('sumTitle').textContent = round.song.title;
+    $('sumArtist').textContent = artistLine(round.song);
+    const facts = factCount(round);
+    $('sumFloors').textContent = `+${round.floors} floors · you found ${facts.found} of its ${facts.total} facts · now on floor ${floorLabel(state.floor)}`;
+    $('sumMissed').textContent = missedFact(round);
+    renderBoard($('sumBoard'), round, true);
+    $('sumAnswers').open = false;   // collapsed again for every song
+    const link = $('sumLink');
+    link.hidden = !round.preview.link;
+    link.href = round.preview.link || '#';
+    const last = state.index + 1 >= state.rounds.length;
+    $('nextBtn').textContent = last ? 'See where you landed ▶' : 'Next song ▶';
+    showScreen('summary');
+    $('nextBtn').focus();
+  }
+
+  function onNext() {
+    if (state.index + 1 < state.rounds.length) { holdKeyboard(); startRound(state.index + 1); }
+    else showFinal();
+  }
+
+  // ---------- end of the ride ----------
+  function showFinal() {
+    state.inRide = false;
+    const result = { mode: state.mode, day: state.dayNumber, floor: state.floor, rounds: state.log };
+    if (state.mode === 'daily') {
+      saveDaily('done');
+      bumpStreak(state.dayKey);
+      result.average = Daily.averageFloor(state.dayKey);
+      showCompare(result); // daily rides compare you with everyone first
+      return;
+    }
+    renderFinal(result);
+    Sfx.fanfare();
+  }
+
+  // ---------- you vs. today's average (daily rides) ----------
+  function compareHeadline(result) {
+    const diff = result.floor - result.average;
+    const floors = (n) => `${n} floor${n === 1 ? '' : 's'}`;
+    if (diff > 0) return { text: `▲ ${floors(diff)} above today's average!`, tone: 'good' };
+    if (diff < 0) return { text: `▼ ${floors(-diff)} below today's average`, tone: 'bad' };
+    return { text: 'Right on today’s average!', tone: 'good' };
+  }
+
+  function showCompare(result) {
+    state.result = result;
+    showScreen('compare');
+    const title = $('compareTitle');
+    title.textContent = 'Today’s average vs. you';
+    title.className = 'compare-title';
+    $('compareSub').textContent = 'Both elevators start on the ground floor…';
+    $('compareNext').textContent = 'Skip ▶';
+    $('compareNext').focus();
+    compare.play(result.average, result.floor, {
+      // the blips' tune resolves on each arrival: the lower car's, then the leader's
+      onPass: (floor) => Sfx.blip(floor, { target: floor <= Math.min(result.average, result.floor) ? Math.min(result.average, result.floor) : Math.max(result.average, result.floor) }),
+      onArrive: (who, floor) => {
+        if (who === 'avg') {
+          $('compareSub').textContent = `Today’s average rider stopped at floor ${floor}.`;
+          Sfx.ding(2);
+        } else {
+          $('compareSub').textContent = `You stopped at floor ${floorLabel(floor)}.`;
+          Sfx.ding(tierForFloor(floor));
+        }
+      },
+      onDone: () => {
+        const headline = compareHeadline(result);
+        title.textContent = headline.text;
+        title.className = `compare-title ${headline.tone}`;
+        $('compareSub').textContent = `Average: floor ${result.average} · You: floor ${result.floor}`;
+        $('compareNext').textContent = 'See your results ▶';
+        if (result.floor > result.average) Sfx.fanfare();
+      },
+    });
+  }
+
+  function leaveCompare() {
+    compare.stop();
+    renderFinal(state.result);
+  }
+
+  // Save today's daily ride in this browser, so it can only be played once.
+  function saveDaily(status) {
+    store.set(`daily.${state.dayKey}`, {
+      status, day: state.dayNumber, floor: state.floor, rounds: state.log,
+    });
+  }
+
+  // Coming back to a finished daily: replay the climb and show the result.
+  function showDailyResult(key, saved) {
+    if (saved.status !== 'done') { // they left halfway through: that was their try
+      saved.status = 'done';
+      store.set(`daily.${key}`, saved);
+      bumpStreak(key);
+    }
+    Sfx.init();
+    resetRide();
+    $('indicator').classList.add('moving');
+    elevator.goTo(saved.floor, true);
+    renderFinal({ mode: 'daily', day: saved.day, floor: saved.floor, rounds: saved.rounds });
+  }
+
+  // A streak counts the days in a row you've ridden the daily.
+  function bumpStreak(key) {
+    const streak = store.get('streak', { last: null, count: 0 });
+    if (streak.last === key) return;
+    streak.count = streak.last === Daily.shiftKey(key, -1) ? streak.count + 1 : 1;
+    streak.last = key;
+    store.set('streak', streak);
+  }
+
+  function currentStreak() {
+    const streak = store.get('streak', { last: null, count: 0 });
+    const today = Daily.dateKey();
+    const alive = streak.last === today || streak.last === Daily.shiftKey(today, -1);
+    return alive ? streak.count : 0;
+  }
+
+  function renderFinal(result) {
+    state.result = result;
+    const daily = result.mode === 'daily';
+    const tier = tierForFloor(result.floor);
+    $('finalMode').textContent = daily ? `Daily ride #${result.day}` : 'Unlimited ride';
+    $('finalFloor').textContent = result.floor > 0 ? `Floor ${result.floor}` : 'The ground floor';
+    $('finalTier').textContent = TIERS[tier].name;
+    $('finalBlurb').textContent = TIERS[tier].blurb;
+
+    const list = $('finalRounds');
+    list.textContent = '';
+    for (const entry of result.rounds) {
+      const item = el('li');
+      item.append(
+        el('span', 'fr-song', `${entry.swapped ? '🔄 ' : ''}${entry.title} · ${entry.artist}`),
+        el('span', 'fr-pts', `+${entry.floors}F · found ${entry.found} of ${entry.total} facts`));
+      list.appendChild(item);
+    }
+    if (!result.rounds.length) list.appendChild(el('li', 'muted', 'You left before finishing a song.'));
+
+    if (daily && result.average === undefined) result.average = Daily.averageFloor(Daily.dateKey());
+    $('compareAgainBtn').hidden = !daily;
+    if (daily) {
+      const days = currentStreak();
+      // The streak's flame grows and changes colour with its length (js/streak-fire.js).
+      const fire = el('canvas', 'streak-fire');
+      fire.setAttribute('aria-hidden', 'true');
+      $('finalBest').replaceChildren(fire, el('span', '', `${days}-day streak · ${compareHeadline(result).text.replace(/^[▲▼] /, '')}`));
+      StreakFire.draw(fire, days);
+      $('finalNext').textContent = `Next daily ride in ${Daily.timeUntilNext()}`;
+      $('againBtn').textContent = 'Unlimited ride ▶';
+    } else {
+      const best = store.get('best', 0);
+      if (result.floor > best) {
+        store.set('best', result.floor);
+        $('finalBest').textContent = best > 0 ? `New personal best! (old best: floor ${best})` : 'New personal best!';
+      } else {
+        $('finalBest').textContent = `Your best unlimited ride: floor ${best}`;
+      }
+      $('finalNext').textContent = '';
+      $('againBtn').textContent = 'Ride again ▶';
+    }
+    $('shareText').hidden = true;
+    showScreen('final');
+  }
+
+  function shareText() {
+    const result = state.result;
+    const tier = tierForFloor(result.floor);
+    const label = result.mode === 'daily' ? `Daily #${result.day}` : 'Unlimited';
+    let climbs = result.rounds.map((entry) => `⬆${entry.floors}`).join(' ');
+    if (result.mode === 'daily' && result.average !== undefined) {
+      const diff = result.floor - result.average;
+      climbs += `\n${diff >= 0 ? '+' : ''}${diff} vs today's average`;
+    }
+    const url = location.protocol.startsWith('http') ? `\n${location.origin}${location.pathname}` : '';
+    return `UPBEAT ${label} 🛗 Floor ${floorLabel(result.floor)} · ${TIERS[tier].name}\n${climbs}${url}`;
+  }
+
+  // ---------- title screen ----------
+  function updateTitle() {
+    const key = Daily.dateKey();
+    const day = Daily.dayNumber(key);
+    const saved = store.get(`daily.${key}`, null);
+    // Once today's ride is done, the big button opens the saved result instead.
+    $('dailyLabel').textContent = saved ? 'View today’s result' : `Play Daily Ride #${day}`;
+    $('dailyArrow').toggleAttribute('hidden', Boolean(saved)); // (an SVG has no .hidden property)
+    $('titleError').textContent = '';
+
+    const last = lastDailyRide();
+    const tier = last ? tierForFloor(last.floor) : 0;
+    const next = TIERS[tier + 1];
+    let line = last
+      ? `This is the ${lobbyName(tier)}, earned on Daily #${last.day} (floor ${last.floor}).`
+      : 'This is the Condemned Lobby. Ride the Daily Ride to start fixing this place up.';
+    if (last && next) line += ` Reach floor ${next.from} on a Daily Ride to upgrade to ${next.name}.`;
+    if (last && !next) line += ' It doesn’t get any better than this.';
+    $('lobbyLine').textContent = line;
+  }
+
+  function goHome() {
+    showScreen('title');
+  }
+
+  // ---------- the lobby (title screen) ----------
+  // Your most recent daily ride decides how fancy the lobby is.
+  function lastDailyRide() {
+    let latest = null;
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && key.startsWith('upbeat.daily.') && (!latest || key > latest)) latest = key;
+      }
+    } catch (e) { return null; }
+    return latest ? store.get(latest.slice('upbeat.'.length), null) : null;
+  }
+
+  function lobbyName(tier) {
+    return tier === 0 ? TIERS[0].name : `${TIERS[tier].name} lobby`;
+  }
+
+  function enterLobby() {
+    const last = lastDailyRide();
+    const tier = last ? tierForFloor(last.floor) : 0;
+    document.body.classList.add('in-lobby');
+    document.body.dataset.tier = String(tier);
+    $('tierName').textContent = lobbyName(tier);
+    $('logoLink').setAttribute('aria-label', 'UPBEAT: open or close the elevator doors');
+    // The lobby elevator shows the floor your last daily ride reached ("G" if you haven't ridden one).
+    lobby.setDisplay(last ? String(last.floor) : 'G');
+    lobby.setTier(tier);
+    moveSoundControls(true);
+    updateTitle();     // fill in the buttons first, so the stage has its final size
+    alignLogoArrow();  // the sign's letters are much bigger than the header logo's
+    layoutLobby();
+    lobby.start();
+    lobby.arrive(); // ding! the doors open to greet you, and stay open
+  }
+
+  function leaveLobby() {
+    if (!document.body.classList.contains('in-lobby')) return;
+    closePanels({ focus: false });
+    document.body.classList.remove('in-lobby', 'lobby-hover');
+    moveSoundControls(false);
+    $('logoLink').setAttribute('aria-label', 'Upbeat: back to the lobby');
+    lobby.stop();
+    Sfx.hush('lobby'); // stop the piano (or the phone…) mid-tune
+    applyTier(state.tier);
+    alignLogoArrow();  // back to the small header logo
+    sizeScene();       // the building wasn't measurable while the lobby hid it
+  }
+
+  // Size the lobby picture to the page and stand the elevator on the stage:
+  // the empty space between the sign and the menu (see .lobby-stage in the CSS).
+  function layoutLobby() {
+    if (!document.body.classList.contains('in-lobby')) return;
+    const wrap = $('lobbyBg');
+    wrap.style.height = '0px';
+    const width = document.documentElement.clientWidth;
+    const height = Math.max(window.innerHeight, document.querySelector('.app').offsetHeight);
+    wrap.style.height = `${height}px`;
+    const stage = $('lobbyStage').getBoundingClientRect();
+    const fit = chooseLobbyFit(stage.height, width);
+    // The carpet gets quieter from the top of the Play button to the bottom of the buttons under it.
+    const play = $('dailyBtn').getBoundingClientRect();
+    const rowBottom = document.querySelector('.menu-row').getBoundingClientRect().bottom;
+    lobby.layout(width, height, fit.scale, {
+      cx: stage.left + window.scrollX + stage.width / 2,
+      floorY: stage.top + window.scrollY + stage.height, // the floor starts where the stage ends
+      doorH: fit.doorH,
+      sign: fit.sign,
+      quiet: { from: play.top + window.scrollY, to: rowBottom + window.scrollY },
+    });
+  }
+
+  // In the lobby the music and sound-effects volume sliders live behind the
+  // Settings button; during a ride they're back in the footer.
+  function moveSoundControls(toSettings) {
+    const into = $(toSettings ? 'settingsAudio' : 'footerAudio');
+    if ($('musicCtl').parentNode !== into) into.append($('musicCtl'), $('sfxCtl'));
+  }
+
+  // ---------- clicking things in the lobby ----------
+  // The lobby picture sits behind the page, so clicks land on the page.
+  // Clicks on empty parts of the page are passed on to the lobby (the call
+  // button, the piano…); clicks on buttons, links and the panel are not.
+  function lobbyPoint(event) {
+    if (!document.body.classList.contains('in-lobby')) return null;
+    if (event.target.closest('button, a, input, select, textarea, label, .panel, .topbar, .footer, .modal')) return null;
+    const canvas = $('lobbyCanvas');
+    const box = canvas.getBoundingClientRect();
+    const scale = box.width / canvas.width;
+    return { x: (event.clientX - box.left) / scale, y: (event.clientY - box.top) / scale };
+  }
+
+  function onLobbyClick(event) {
+    const point = lobbyPoint(event);
+    if (point) lobby.poke(point.x, point.y);
+  }
+
+  // Show a pointing hand over things you can click.
+  function onLobbyHover(event) {
+    const point = lobbyPoint(event);
+    document.body.classList.toggle('lobby-hover', Boolean(point && lobby.hotspotAt(point.x, point.y)));
+  }
+
+  // ---------- How to Play ----------
+  // The floor table and the zone list come straight from the game's own numbers
+  // (config.js), so they can't drift from the rules.
+  function buildHowPanel() {
+    const rows = [
+      ['Artist', `${FLOORS.artist}F`],
+      ['Song title', `${FLOORS.title}F`],
+      ['Genre (“pop” counts for dance-pop)', `${FLOORS.genre}F`],
+      ['Artist’s country', `${FLOORS.country}F`],
+      ['Album, or record label', `${FLOORS.album}F`],
+      ['Release year: a year in the right decade', `${FLOORS.decade}F`],
+      ['Release year: the exact year', `${FLOORS.yearExact}F`],
+      [`Connections (your first ${CONFIG.paidConnections})`, `${FLOORS.connection}F each`],
+      [`Bonus: another song from the album (a hit ${FLOORS.trackHit}F, a lesser-known album track ${FLOORS.trackDeep}F)`, `${FLOORS.trackDeep}F`],
+      ['A perfect song, without and with the bonus', `${PERFECT_FLOORS}F / ${PERFECT_FLOORS + BONUS_FLOORS}F`],
+    ];
+    const list = $('howFloors');
+    list.textContent = '';
+    for (const [name, value] of rows) {
+      const row = el('div');
+      row.append(el('dt', '', name), el('dd', '', value));
+      list.appendChild(row);
+    }
+    const zones = TIERS.filter((tier) => tier.from > 0).map((tier) => `${tier.name} ${tier.from}`);
+    $('howZones').textContent = `Your floors add up over the ride. The zones start at floor: ${zones.join(', ')}.`;
+  }
+
+  // The two lobby panels, How to Play and Settings, open and close the same
+  // way: nothing behind them can be tabbed to, Tab stays inside, Esc or a click
+  // outside closes them, and focus goes back to the button that opened them.
+  const PANELS = {
+    how: { modal: 'howModal', first: 'howGotIt', opener: 'howBtn' },
+    settings: { modal: 'settingsModal', first: 'settingsClose', opener: 'settingsBtn' },
+  };
+
+  function openPanel(name) {
+    const panel = PANELS[name];
+    if (openPanelName()) return;
+    panelOpener = document.activeElement;
+    if (name === 'how') {
+      $('howMore').open = false;   // Floor rewards starts collapsed every time
+      $('howBody').scrollTop = 0;
+    }
+    $(panel.modal).hidden = false;
+    document.querySelector('.app').inert = true; // nothing behind the panel can be tabbed to
+    $(panel.first).focus();
+  }
+
+  function openPanelName() {
+    return Object.keys(PANELS).find((name) => !$(PANELS[name].modal).hidden) || null;
+  }
+
+  // Close whichever panel is open. Focus goes back to its button, unless a ride is starting.
+  function closePanels({ focus = true } = {}) {
+    const name = openPanelName();
+    if (!name) return;
+    $(PANELS[name].modal).hidden = true;
+    document.querySelector('.app').inert = false;
+    if (focus) (panelOpener && document.contains(panelOpener) ? panelOpener : $(PANELS[name].opener)).focus();
+    panelOpener = null;
+  }
+
+  // Keep Tab inside the open panel.
+  function trapPanelFocus(event) {
+    const name = openPanelName();
+    if (event.key !== 'Tab' || !name) return;
+    const order = [...$(PANELS[name].modal).querySelectorAll('button, input, summary, [tabindex="0"]')].filter((node) => !node.disabled && node.offsetParent !== null);
+    if (!order.length) return;
+    const at = order.indexOf(document.activeElement);
+    const next = event.shiftKey ? (at <= 0 ? order.length - 1 : at - 1) : (at < 0 || at === order.length - 1 ? 0 : at + 1);
+    event.preventDefault();
+    order[next].focus();
+  }
+
+  // ---------- leaving a ride early (UPBEAT logo) ----------
+  function onLogoClick(event) {
+    event.preventDefault();
+    // Already in the lobby? Then the logo works the elevator doors, like the call button.
+    if (!$('screen-title').hidden) { Sfx.init(); lobby.toggleDoors(); return; }
+    const midRide = state.inRide && $('screen-final').hidden && $('screen-title').hidden;
+    if (!midRide) { goHome(); return; }
+    const leavingDaily = state.mode === 'daily' && store.get(`daily.${state.dayKey}`, null);
+    $('leaveText').textContent = leavingDaily
+      ? 'Leave this ride? It’s your daily try: you keep the floors from songs you finished, but you can’t ride today’s daily again.'
+      : 'Leave this ride? Your progress on it won’t be saved.';
+    $('leaveModal').hidden = false;
+    $('leaveStay').focus();
+  }
+
+  function closeLeaveModal() {
+    $('leaveModal').hidden = true;
+  }
+
+  function abandonRide() {
+    closeLeaveModal();
+    state.rideId++; // cancels loading and pending screen changes
+    state.inRide = false;
+    state.playing = false;
+    clearInterval(state.timer);
+    stopMusic();
+    Sfx.hush('sting');
+    elevator.setPhones(false);
+    elevator.setCloseUp(false);
+    elevator.setMusic(false);
+    if (state.mode === 'daily') {
+      const saved = store.get(`daily.${state.dayKey}`, null);
+      if (saved && saved.status !== 'done') {
+        saved.status = 'done';
+        store.set(`daily.${state.dayKey}`, saved);
+        bumpStreak(state.dayKey);
+      }
+    }
+    elevator.reset();
+    setStartButtonsDisabled(false);
+    goHome();
+  }
+
+  async function onShare() {
+    const message = shareText();
+    const button = $('shareBtn');
+    // Phones: the share sheet, with the same text (the link is its last line).
+    // Cancelling it is fine. If it fails another way, copy instead, as on desktop.
+    if (touchScreen.matches && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ text: message });
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(message);
+      button.textContent = 'Copied!';
+      setTimeout(() => { button.textContent = 'Share'; }, 1500);
+    } catch (e) {
+      const box = $('shareText');
+      box.hidden = false;
+      box.value = message;
+      box.select();
+    }
+  }
+
+  // ---------- settings ----------
+  function setupSettings() {
+    upgradeSettings();
+    // Vibration on/off: only on phones that can vibrate (Android; iPhones can't).
+    if (canVibrate) {
+      const button = $('vibeBtn');
+      const show = () => { button.textContent = vibration ? 'On' : 'Off'; button.setAttribute('aria-pressed', String(vibration)); };
+      $('vibeRow').hidden = false;
+      $('settingsBox').classList.add('with-vibe');
+      show();
+      button.addEventListener('click', () => {
+        vibration = !vibration;
+        store.set('vibration', vibration);
+        show();
+        buzz(); // a sample tap when it's switched on
+      });
+    }
+    // Two volume sliders: music and sound effects (0 = off). Both save as you slide.
+    for (const [id, key, fallback, apply] of [
+      ['volume', 'volume', CONFIG.musicVolume, (v) => Mixer.setMusicVolume(v)],
+      ['sfxVolume', 'sfxVolume', CONFIG.effectsVolume, (v) => Mixer.setEffectsVolume(v)],
+    ]) {
+      const slider = $(id);
+      slider.value = store.get(key, fallback);
+      apply(Number(slider.value));
+      slider.addEventListener('input', () => {
+        Sfx.init();
+        apply(Number(slider.value));
+        store.set(key, Number(slider.value));
+      });
+    }
+  }
+
+  // A one-time update to saved sound settings when the mix changed (settings
+  // version 2): players still on the old 80% music default get the new default,
+  // and anyone who had effects switched Off gets the effects slider at 0.
+  // Everything else they chose stays. It runs once: the version is saved.
+  const SETTINGS_VERSION = 2;
+  function upgradeSettings() {
+    if (store.get('settingsVersion', 1) >= SETTINGS_VERSION) return;
+    if (store.get('volume', null) === 0.8) store.set('volume', CONFIG.musicVolume);
+    if (store.get('sfxMuted', false) === true) store.set('sfxVolume', 0);
+    store.set('settingsVersion', SETTINGS_VERSION);
+  }
+
+  // ---------- sizing the building to fill its box ----------
+  // The building is drawn in big chunky "game pixels". Pick a whole-number
+  // scale (so every game pixel is the same size and stays crisp), then make
+  // the canvas as many game pixels as fit in the box.
+  function sizeScene() {
+    if (document.body.classList.contains('kb')) { fitStrip(); return; }
+    const canvas = $('scene');
+    canvas.style.left = '';
+    canvas.style.top = '';
+    const box = $('sceneBox').getBoundingClientRect();
+    if (!box.width || !box.height) return;
+    // Aim for about 150 game pixels of height (a bit under 5 floors), so the
+    // elevator is big. Fewer game pixels = bigger pixels = more zoomed in.
+    const scale = Math.max(2, Math.floor(box.height / 150));
+    const width = Math.max(100, Math.floor(box.width / scale));
+    const height = Math.max(100, Math.floor(box.height / scale));
+    elevator.resize(width, height, scale);   // (the canvas is made `scale` times bigger: the close-up scales up from there)
+    canvas.style.width = `${width * scale}px`;
+    canvas.style.height = `${height * scale}px`;
+  }
+
+  // The comparison fills the same box the building does, with the same whole-number
+  // pixel scale. Its canvas has a 4px border, so the picture inside is a whole
+  // number of pixels too (no blurry in-between sizes).
+  function sizeCompare() {
+    if (!document.body.classList.contains('in-compare')) return;
+    const box = $('sceneBox').getBoundingClientRect();
+    if (!box.width || !box.height) return;
+    const BORDER = 8;
+    // About 150 game pixels tall, like the building, but never so big that fewer
+    // than 120 game pixels fit across (the tower needs the room).
+    const scale = Math.max(1, Math.min(Math.floor(box.height / 150), Math.floor((box.width - BORDER) / 120)));
+    const width = Math.max(100, Math.floor((box.width - BORDER) / scale));
+    const height = Math.max(100, Math.floor((box.height - BORDER) / scale));
+    compare.resize(width, height);
+    const canvas = $('compareCanvas');
+    canvas.style.width = `${width * scale}px`;   // (content-box: the border is added around this)
+    canvas.style.height = `${height * scale}px`;
+  }
+
+  // ---------- phones: the keyboard during a song ----------
+  // iPhone Safari opens the keyboard only when a text box gets focus during a tap.
+  // When a song is started (Start, Next song, Ride again, Swap, Play music) the guess
+  // box is still disabled or on a hidden screen, so the tap focuses a hidden stand-in
+  // box instead; when the music starts, beginTimer() moves focus to the guess box and
+  // the keyboard stays up (it does when focus moves from one text box to another).
+  // Anything typed into the stand-in is thrown away. Desktop (a mouse) skips all this.
+  const touchScreen = matchMedia('(pointer: coarse)');
+  function holdKeyboard() {
+    if (!touchScreen.matches) return;
+    const keeper = $('keyboardKeeper');
+    keeper.value = '';
+    if (document.activeElement !== keeper) keeper.focus({ preventScroll: true });
+  }
+  function dropKeyboard() {
+    const keeper = $('keyboardKeeper');
+    keeper.value = '';
+    if (document.activeElement === keeper) keeper.blur();
+  }
+
+  // Vibration: a short tap on right answers, on phones that can (Android; iPhones can't).
+  const canVibrate = typeof navigator.vibrate === 'function' && touchScreen.matches;
+  let vibration = store.get('vibration', true) !== false;
+  function buzz() {
+    if (!canVibrate || !vibration) return;
+    try { navigator.vibrate(15); } catch (e) { /* not allowed right now: no matter */ }
+  }
+
+  // While the keyboard is up during a song on a phone, the page shrinks to the
+  // visible area above it (visualViewport): a short strip of the building centred
+  // on the car with the timer and banked floors over it, the guess box, the latest
+  // message and the buttons, then the found facts (newest first), which scroll.
+  // On its side, the strip goes on the left. Everything goes back when the keyboard
+  // closes. style.css has the layout (body.kb); this measures and places things.
+  const phoneScreen = matchMedia('(pointer: coarse) and (max-width: 760px), (pointer: coarse) and (max-height: 500px)');
+  const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+  const fullHeights = {};   // the visible height with no keyboard, per screen width (it changes when the phone turns)
+  function fitKeyboard() {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const body = document.body;
+    const app = document.querySelector('.app');
+    const width = Math.round(window.innerWidth);
+    const active = document.activeElement;
+    const typing = active === $('guessInput') || active === $('keyboardKeeper');
+    if (!typing) fullHeights[width] = Math.max(fullHeights[width] || 0, vv.height);
+    const full = Math.max(fullHeights[width] || 0, document.documentElement.clientHeight);
+    const onSong = !$('screen-round').hidden || !$('screen-loading').hidden;
+    const was = body.classList.contains('kb');
+    // It comes on when a text box has focus and the visible area has shrunk. It goes
+    // off only when the visible area grows back, not the moment focus leaves the box:
+    // tapping a button moves focus before its click lands, while the keyboard is
+    // still sliding away, and the layout mustn't jump under the finger.
+    const shrunk = Math.abs(vv.scale - 1) < 0.05 && full - vv.height > 120;
+    const open = phoneScreen.matches && onSong && shrunk && (typing || was);
+    if (!open) {
+      if (was) {
+        body.classList.remove('kb', 'kb-side', 'kb-nostrip');
+        sizeScene();
+      }
+      return;
+    }
+    const side = vv.width > vv.height * 1.3;
+    const strip = side ? clamp(Math.round(vv.width * 0.32), 140, 280) : clamp(Math.round(vv.height - 215), 0, 170);
+    body.classList.add('kb');
+    body.classList.toggle('kb-side', side);
+    body.classList.toggle('kb-nostrip', !side && strip < 84);
+    app.style.setProperty('--vv-top', `${Math.round(vv.offsetTop)}px`);
+    app.style.setProperty('--vv-h', `${Math.round(vv.height)}px`);
+    app.style.setProperty('--strip', `${strip}px`);
+    fitStrip();
+  }
+
+  // The building strip: the canvas at the phone's usual scale (2), bigger than the
+  // strip, placed so the car sits in the middle. The timer and banked floors are
+  // laid over the strip, so they get its position too.
+  function fitStrip() {
+    const body = document.body;
+    if (!body.classList.contains('kb') || body.classList.contains('kb-nostrip')) return;
+    const app = document.querySelector('.app');
+    const box = $('sceneBox').getBoundingClientRect();
+    const frame = app.getBoundingClientRect();
+    const BORDER = 4;
+    const innerW = box.width - BORDER * 2;
+    const innerH = box.height - BORDER * 2;
+    if (innerW <= 0 || innerH <= 0) return;
+    const scale = 2;
+    const width = Math.ceil(innerW / scale);
+    const height = Math.max(110, Math.ceil(innerH / scale) * 2);
+    const canvas = $('scene');
+    const now = elevator.size();
+    if (now.width !== width || now.height !== height || now.pixel !== scale) elevator.resize(width, height, scale);
+    canvas.style.width = `${width * scale}px`;
+    canvas.style.height = `${height * scale}px`;
+    canvas.style.left = `${Math.floor((innerW - width * scale) / 2)}px`;
+    canvas.style.top = `${Math.round(innerH / 2 - elevator.carMiddle() * scale)}px`;
+    for (const [key, value] of [['x', box.left - frame.left], ['y', box.top - frame.top], ['w', box.width], ['h', box.height]]) {
+      app.style.setProperty(`--strip-${key}`, `${Math.round(value)}px`);
+    }
+  }
+
+  function setupPhone() {
+    const vv = window.visualViewport;
+    if (vv) {
+      vv.addEventListener('resize', fitKeyboard);
+      vv.addEventListener('scroll', fitKeyboard);   // iPhone can slide the visible area down
+    }
+    document.addEventListener('focusin', fitKeyboard);
+    document.addEventListener('focusout', () => setTimeout(fitKeyboard, 0)); // (focus may be moving to another box)
+    // Tapping Need an idea?, Swap or Play music shouldn't close the keyboard first.
+    for (const id of ['hintBtn', 'swapBtn', 'tapToPlay']) {
+      $(id).addEventListener('mousedown', (event) => {
+        if (touchScreen.matches && (document.activeElement === $('guessInput') || document.activeElement === $('keyboardKeeper'))) event.preventDefault();
+      });
+    }
+    fitKeyboard();
+  }
+
+  // ---------- the logo's triangle ----------
+  // The triangle replaces the "A" in UPBEAT. To match the letters exactly in
+  // whatever font and size is showing, measure a real "A" and copy its size,
+  // where it sits on the line, and the space around it.
+  function alignLogoArrow() {
+    const arrow = document.querySelector('.logo-arrow');
+    if (!arrow) return;
+    const style = getComputedStyle(arrow.parentElement);
+    const ruler = document.createElement('canvas').getContext('2d');
+    ruler.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    const a = ruler.measureText('A');
+    if (!a.actualBoundingBoxAscent) return; // older browser: keep the CSS sizes
+    const left = a.actualBoundingBoxLeft;                 // usually 0 or negative
+    const inkWidth = a.actualBoundingBoxRight + left;
+    const inkHeight = a.actualBoundingBoxAscent + a.actualBoundingBoxDescent;
+    const spacing = parseFloat(style.letterSpacing) || 0;
+    arrow.style.width = `${inkWidth}px`;
+    arrow.style.height = `${inkHeight}px`;
+    arrow.style.verticalAlign = `${-a.actualBoundingBoxDescent}px`; // bottom of the A's ink
+    arrow.style.marginLeft = `${-left}px`;
+    // One font pixel (1/8 em) tighter than a real "A": the triangle's sloped
+    // sides leave more empty space than a letter does, so the T looked far away.
+    const fontPixel = parseFloat(style.fontSize) / 8;
+    arrow.style.marginRight = `${a.width - inkWidth + left + spacing - fontPixel}px`;
+  }
+
+  // ---------- wire up the buttons ----------
+  function init() {
+    rememberSongs(SONGS); // genres and names in the song list are never "corrected" into other answers
+    // Browsers keep a page silent until you click or press a key.
+    // Unlock sound on the first one, wherever it is, so the lobby can play.
+    document.addEventListener('pointerdown', Sfx.init);
+    document.addEventListener('keydown', Sfx.init);
+    setupSettings();
+    setupPhone();
+    sizeScene();
+    showScreen('title');
+
+    $('dailyBtn').addEventListener('click', startDaily);
+    $('unlimitedBtn').addEventListener('click', () => startGame('unlimited'));
+    $('againBtn').addEventListener('click', () => startGame('unlimited'));
+    $('homeBtn').addEventListener('click', goHome);
+    $('compareNext').addEventListener('click', leaveCompare);
+    $('compareAgainBtn').addEventListener('click', () => showCompare(state.result));
+    $('logoLink').addEventListener('click', onLogoClick);
+    document.addEventListener('click', onLobbyClick);
+    document.addEventListener('mousemove', onLobbyHover);
+    $('leaveGo').addEventListener('click', abandonRide);
+    $('leaveStay').addEventListener('click', closeLeaveModal);
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !$('leaveModal').hidden) closeLeaveModal();
+      if (e.key === 'Escape') closePanels();
+      trapPanelFocus(e);
+    });
+    $('howBtn').addEventListener('click', () => openPanel('how'));
+    $('settingsBtn').addEventListener('click', () => openPanel('settings'));
+    for (const id of ['howGotIt', 'settingsClose']) $(id).addEventListener('click', () => closePanels());
+    for (const { modal } of Object.values(PANELS)) {
+      $(modal).addEventListener('click', (e) => { if (e.target === $(modal)) closePanels(); }); // a click outside the panel
+    }
+    let resizeTimer = null;
+    window.addEventListener('resize', () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => { fitKeyboard(); sizeScene(); sizeCompare(); layoutLobby(); }, 120);
+    });
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => { alignLogoArrow(); sizeScene(); sizeCompare(); layoutLobby(); });
+    }
+    alignLogoArrow();
+    window.addEventListener('resize', alignLogoArrow);
+    // Keep the countdowns fresh (and roll over to the new daily at midnight).
+    setInterval(() => {
+      if (!$('screen-title').hidden) updateTitle();
+      if (!$('screen-final').hidden && state.result && state.result.mode === 'daily') {
+        $('finalNext').textContent = `Next daily ride in ${Daily.timeUntilNext()}`;
+      }
+    }, 20000);
+    $('guessForm').addEventListener('submit', onGuess);
+    $('nextBtn').addEventListener('click', onNext);
+    $('closeDoorsBtn').addEventListener('click', () => endRound('skip'));
+    $('hintBtn').addEventListener('click', onHint);
+    // Your rider: male or female, remembered in this browser.
+    setRider(store.get('rider', 'male'));
+    $('riderBtn').addEventListener('click', onChangeRider);
+    buildHowPanel();
+    // If anything changes the stage's size (a wrapped line, a late font), stand the elevator in its new spot.
+    if (window.ResizeObserver) {
+      let queued = false;
+      new ResizeObserver(() => {
+        if (queued) return;
+        queued = true;
+        requestAnimationFrame(() => { queued = false; layoutLobby(); });
+      }).observe($('lobbyStage'));
+    }
+    $('swapBtn').addEventListener('click', onSwap);
+    $('tapToPlay').addEventListener('click', () => { holdKeyboard(); playMusic(); });
+    $('shareBtn').addEventListener('click', onShare);
+    $('guessInput').addEventListener('animationend', (e) => e.target.classList.remove('shake'));
+    music.addEventListener('error', () => {
+      if (music.src && music.src !== SILENT_WAV) onAudioError();
+    });
+    // The elevator's speakers send out notes while a song is playing.
+    music.addEventListener('playing', () => elevator.setMusic(music.src !== SILENT_WAV && state.inRide));
+    music.addEventListener('pause', () => elevator.setMusic(false));
+    music.addEventListener('play', () => { if (!musicWanted) music.pause(); });   // see startMusic()
+  }
+
+  init();
+})();

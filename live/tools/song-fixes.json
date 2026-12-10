@@ -1,0 +1,23 @@
+{
+  "_about": "Corrections to the generated song list, checked by hand against each song's Wikipedia article. build-bonus.js applies them into js/songs-bonus.js. merge: names that are the same person (one connection, any name counts). credits/links: replace the list. drop: credits that are the performer.",
+  "fight-song": { "credits": [{ "name": "Dave Bassett", "roles": ["writer"] }, { "name": "Jon Levine", "roles": ["producer"] }] },
+  "the-middle": { "links": [{ "kind": "game", "name": "Guitar Hero World Tour" }] },
+  "coming-home": { "merge": [["Jay-Z", "Shawn Carter"]] },
+  "get-busy": { "merge": [["Steven \"Lenky\" Marsden", "Steven Marsden"]] },
+  "sexyback": { "merge": [["Danja", "Nate Hills"]] },
+  "say-it-right": { "merge": [["Danja", "Nate Hills"]] },
+  "summer-love": { "merge": [["Danja", "Nate Hills"], ["Timbaland", "Tim Mosley"]] },
+  "irreplaceable": { "merge": [["Stargate", "Mikkel S. Eriksen"]] },
+  "hey-soul-sister": { "merge": [["Espionage", "Espen Lind"]] },
+  "drive-by": { "merge": [["Espionage", "Espen Lind"]] },
+  "mercy": { "merge": [["Mike Will Made It", "Michael Williams II"]] },
+  "montero-call-me-by-your-name": { "merge": [["Take a Daytrip", "Denzel Baptiste"]] },
+  "industry-baby": { "merge": [["Take a Daytrip", "Denzel Baptiste"]] },
+  "ghost": { "merge": [["Jon Bellion", "Jonathan Bellion"]] },
+  "what-was-i-made-for": { "merge": [["Finneas", "Finneas O'Connell"]] },
+  "lunch": { "merge": [["Finneas", "Finneas O'Connell"]] },
+  "doesnt-really-matter": { "merge": [["Jimmy Jam and Terry Lewis", "James Harris III"]] },
+  "get-low": { "drop": ["Lil Jon"] },
+  "lovers-and-friends": { "drop": ["Lil Jon"] },
+  "cuff-it": { "genres": ["R&B"], "genreSource": "Grammy Award for Best R&B Song (2023)" }
+}
