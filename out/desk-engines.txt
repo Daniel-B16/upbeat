@@ -1,0 +1,9 @@
+✓ [firefox] lobby 0: the bell rings, "Welcome to the Condemned Lobby.Mind the …" on screen, clear of the buttons, read out
+✓ [firefox] lobby 2: the bell rings, "Do guess freely. A miss costsnothing at …" on screen, clear of the buttons, read out
+✓ [firefox] lobby 5: the bell rings, "TIP: SONGWRITERS AND PRODUCERS= 12 FLOOR…" on screen, clear of the buttons, read out
+[firefox] 3 checks passed
+✓ [webkit] lobby 0: the bell rings, "Don't know a song? Swap it.One pass a ri…" on screen, clear of the buttons, read out
+✓ [webkit] lobby 2: the bell rings, "One year guess per song, I'm afraid.Hous…" on screen, clear of the buttons, read out
+✓ [webkit] lobby 5: the bell rings, "BOOP. THAT WAS A JOKE.LAUGH TRACK: LOADI…" on screen, clear of the buttons, read out
+[webkit] 3 checks passed
+[webkit-iPhone13] FAIL: a bubble
