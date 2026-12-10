@@ -95,12 +95,14 @@ const Sfx = (() => {
 
   // A note number (60 = middle C) to a frequency in Hz.
   const hz = (note) => 440 * Math.pow(2, (note - 69) / 12);
+  // The Spirit Realm's arrival chord, strummed low to high (see ding()).
+  const HARP_STRUM = [48, 55, 62, 64, 67, 72];
 
   // ---------- the lobby: the elevator arriving and each zone's surprise ----------
   // The front desk's service bell, in each zone's flavour: [pitch, ring time, voice]
   const DESK_BELL = [
     [1480, 0.35, 'rusty'], [1760, 0.7, 'brass'], [1568, 1.1, 'grand'], [2093, 0.8, 'clean'],
-    [1976, 1.3, 'bright'], [2349, 0.6, 'synth'], [1661, 1.6, 'glass'],
+    [1976, 1.3, 'bright'], [2349, 0.6, 'synth'], [1568, 1.9, 'crystal'],
   ];
   // Each receptionist's voice: a few soft blips per line as the words appear.
   // [wave, low pitch, high pitch, length, level]
@@ -111,14 +113,27 @@ const Sfx = (() => {
     ['sine', 520, 620, 0.045, 0.03],       // Sky Tower: crisp
     ['triangle', 210, 260, 0.08, 0.03],    // the butler: low and measured
     ['square', 900, 1500, 0.04, 0.012],    // the robot: beeps
-    ['sine', 640, 820, 0.12, 0.022],       // the ghost: airy
+    ['sine', 560, 720, 0.16, 0.014],       // the ghost: airy and soft (a breathy "hoo", see voice())
   ];
 
   const lobby = {
     // The desk bell: a struck bell with a shimmer (rusty: dull and short;
-    // Orbital: a synth ping). The plunger's click first.
+    // Orbital: a synth ping; Spirit Realm: a crystal chime). The plunger's click first.
     bell(data, tier = 1) {
       const [f, ring, kind] = DESK_BELL[tier] || DESK_BELL[1];
+      if (kind === 'crystal') {
+        // A crystal bell: a light tap of glass on glass, then a pure high note
+        // with a glass's out-of-tune overtones, two sines a hair apart so it
+        // shimmers as it rings away, and a softer chime a fifth above.
+        noise(0, 0.008, 0.012, { freq: 7000, filter: 'highpass' });
+        tone(f, 0.004, ring, 'sine', 0.03);
+        tone(f * 1.0017, 0.006, ring, 'sine', 0.018);
+        tone(f * 2.32, 0.004, ring * 0.45, 'sine', 0.008);
+        tone(f * 4.15, 0.004, ring * 0.18, 'sine', 0.004);
+        tone(f * 1.5, 0.15, ring * 0.75, 'sine', 0.013);
+        tone(f * 1.5 * 2.32, 0.15, ring * 0.3, 'sine', 0.003);
+        return;
+      }
       noise(0, 0.015, 0.03, { freq: 3000, filter: 'highpass' });
       if (kind === 'synth') {
         tone(f, 0.005, ring, 'square', 0.014, { soften: 3000 });
@@ -141,7 +156,13 @@ const Sfx = (() => {
       const [type, lo, hi, len, vol] = DESK_VOICE[tier] || DESK_VOICE[1];
       const f = lo + Math.random() * (hi - lo);
       if (tier === 0) noise(0, 0.03, 0.02, { freq: 900, q: 6 });   // the clack of a jaw
-      tone(f, 0, len, type, vol, { soften: type === 'square' ? 1800 : undefined, to: tier === 6 ? f * 1.06 : undefined });
+      if (tier === 6) {
+        // the ghost: a soft "hoo" that swells in and drifts up, in a whisper of breath
+        tone(f, 0, len, 'sine', vol, { attack: len * 0.45, to: f * 1.05 });
+        noise(0, len * 0.9, vol * 0.3, { freq: f * 3, q: 1.4, attack: len * 0.45 });
+        return;
+      }
+      tone(f, 0, len, type, vol, { soften: type === 'square' ? 1800 : undefined });
     },
     // The doors slide open: a soft mechanical whoosh and a low motor hum.
     doorOpen() {
@@ -348,13 +369,91 @@ const Sfx = (() => {
     }
   }
 
+  // ---------- the Spirit Realm's ringing chord ----------
+  // During a song up there, each right answer adds its note to a soft chord that
+  // keeps ringing quietly under the music, and fades away with the music when
+  // the song ends (game.js calls padFade then). Its notes are the right-answer
+  // bell's pentatonic ones (C D E G A), each always in the same place in an open
+  // stack of fifths, C4 G4 D5 A5 E6, so even all five never crowd into a
+  // cluster: at most five notes, no two closer than a fifth. Each note is two
+  // sines a hair apart (a slow shimmer, nothing buzzy), blooming in after its
+  // bell, the higher ones softer.
+  const PAD = {
+    notes: [60, 74, 88, 67, 81],        // by scale step (C, D, E, G, A): its place in the stack
+    levels: [1, 0.72, 0.5, 0.86, 0.6],   // (softer the higher they sit)
+    level: 0.007,                        // a note's level: all five together sit about 20 dB under the music
+    swell: 1.4,                          // seconds for a note to bloom in
+  };
+  let pad = null;   // the chord ringing now: { bus, level, voices: Map(scale step -> its two oscillators) }
+  function padNote(step, at = 0) {
+    if (off()) return;
+    const k = ((step % 5) + 5) % 5;
+    const now = ctx.currentTime;
+    if (!pad) {
+      const bus = ctx.createGain();
+      bus.gain.setValueAtTime(1, now);
+      bus.connect(Mixer.effectsInput());
+      pad = { bus, level: 1, voices: new Map() };
+    }
+    if (pad.voices.has(k)) return;   // that note is already ringing
+    const f = hz(PAD.notes[k]);
+    const t0 = now + at;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.exponentialRampToValueAtTime(PAD.level * PAD.levels[k], t0 + PAD.swell);
+    gain.connect(pad.bus);
+    const oscs = [f, f * 1.0012].map((freq) => {
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t0);
+      osc.connect(gain);
+      osc.start(t0);
+      return osc;
+    });
+    pad.voices.set(k, oscs);
+  }
+  // Glide the chord's level to `to` over `seconds` (0 to fade it away, which also stops it).
+  function padTo(to, seconds) {
+    if (!pad || !ctx) return;
+    const { bus, voices, level } = pad;
+    const p = bus.gain;
+    const now = ctx.currentTime;
+    if (p.cancelScheduledValues) p.cancelScheduledValues(now);
+    seconds = Math.max(0.02, seconds);
+    if (to <= 0 && p.setValueCurveAtTime) {
+      // eased like the music's own fade (Mixer.fadeTo): even steps to the ear
+      const steps = Math.max(8, Math.round(seconds * 30));
+      const curve = new Float32Array(steps + 1);
+      for (let i = 0; i <= steps; i++) { const x = 1 - i / steps; curve[i] = level * x * x; }
+      p.setValueCurveAtTime(curve, now + 0.005, seconds);
+    } else {
+      p.setValueAtTime(level, now);
+      p.linearRampToValueAtTime(Math.max(0, to), now + seconds);
+    }
+    if (to > 0) { pad.level = to; return; }
+    for (const oscs of voices.values()) for (const osc of oscs) osc.stop(now + seconds + 0.1);
+    pad = null;
+  }
+
   return {
     init,
     // Effects are off when their volume slider is at 0 (see Mixer.setEffectsVolume).
     isMuted() { return Mixer.effectsVolume() <= 0; },
 
-    // The elevator "ding". It sounds richer in the fancier parts of the building.
+    // The elevator "ding". It sounds richer in the fancier parts of the building;
+    // in the Spirit Realm it's a soft chord strummed on a harp instead.
     ding(tier = 0) {
+      if (tier >= 6) {
+        // an open C chord with an added D (C G D E G C, low to high), strummed
+        // upward, each string a plucked triangle with a faint octave above it
+        HARP_STRUM.forEach((note, i) => {
+          const at = i * 0.045;
+          tone(hz(note), at, 1.9 - i * 0.12, 'triangle', 0.03 - i * 0.002);
+          tone(hz(note + 12), at, 0.5, 'sine', 0.006);
+        });
+        tone(hz(84), 0.3, 1.6, 'sine', 0.007, { attack: 0.2 });   // and a breath of air on top
+        return;
+      }
       if (tier === 0) {
         tone(1175, 0, 0.18, 'square', 0.045, { soften: 3000 });
         tone(988, 0.1, 0.35, 'square', 0.035, { soften: 3000 }); // a slightly sour old bell
@@ -364,7 +463,6 @@ const Sfx = (() => {
       tone(1047, 0.12, 0.5, 'square', 0.05, { soften: 3500 });
       if (tier >= 3) tone(1568, 0.12, 0.5, 'triangle', 0.04);
       if (tier >= 5) tone(2093, 0.24, 0.6, 'triangle', 0.03);
-      if (tier >= 6) { tone(2637, 0.36, 0.9, 'sine', 0.03); tone(3136, 0.5, 1.1, 'sine', 0.02); } // a heavenly shimmer
     },
 
     // Elevator doors sliding open (true) or shut (false).
@@ -436,7 +534,17 @@ const Sfx = (() => {
         bell(pentatonic(n), t, (size === 'big' ? 0.026 : 0.036) * level * (tier === 5 ? 1.8 : tier >= 6 ? 1.3 : 1), tier);
       });
       if (size === 'big') tone(pentatonic(s) * 2, at + 0.02, 0.5, 'sine', 0.01 * level, { attack: 0.01 }); // a little sparkle on top
+      if (tier >= 6) padNote(s, at);   // and in the Spirit Realm, its note joins the ringing chord
     },
+
+    // The Spirit Realm's ringing chord (see padNote): it fades away with the
+    // music at the end of a song (`seconds`, the music's own fade), dips with
+    // the music as the doors shut (-6 dB, like Mixer.muffle), and stops when a
+    // ride is left or a new song starts.
+    padFade(seconds) { padTo(0, seconds); },
+    padMuffle(seconds = 0.45) { padTo(0.5, seconds); },
+    padStop() { padTo(0, 0.25); },
+    padNotes() { return pad ? [...pad.voices.keys()] : []; },   // which scale steps are ringing (for tests)
 
     // Entering a new zone on the climb: a short, quiet sting made from that
     // zone's lobby surprise. A new one cuts off the last (a climb can cross two).

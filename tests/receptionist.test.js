@@ -119,7 +119,7 @@ test('the butler\'s tray is where lobby.js stands the bottle', () => {
   assert.ok(silver.some((r) => r.x === tray.x && r.y === tray.y && r.w >= 7));
 });
 
-test('a desk bell on every desk: 5 wide, rusty in the Condemned Lobby, sleek in the Orbital Deck, brass elsewhere; rung, the plunger goes down and it sparks', () => {
+test('a desk bell on every desk: 5 wide, rusty in the Condemned Lobby, sleek in the Orbital Deck, crystal in the Spirit Realm, brass elsewhere; rung, the plunger goes down and it sparks', () => {
   assert.equal(DESK_BELLS.length, 7);
   for (let tier = 0; tier < 7; tier++) {
     const rest = []; const rung = [];
@@ -132,6 +132,10 @@ test('a desk bell on every desk: 5 wide, rusty in the Condemned Lobby, sleek in 
   }
   assert.ok(DESK_BELLS[0].rust, 'rusty');
   assert.ok(DESK_BELLS[5].glow, 'sleek');
+  assert.ok(DESK_BELLS[6].crystal, 'crystal');
+  // the crystal bell shows on the Spirit Realm's pale wall: no dark parts, and sparks that aren't pale
+  const lum = (hex) => { const n = parseInt(hex.slice(1), 16); return (0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255; };
+  assert.ok(lum(DESK_BELLS[6].base) > 0.35 && lum(DESK_BELLS[6].spark) < 0.75, JSON.stringify(DESK_BELLS[6]));
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);
