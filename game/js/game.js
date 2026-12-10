@@ -1566,6 +1566,32 @@
     if (point) lobby.poke(point.x, point.y);
   }
 
+  // Taps. Mobile Safari only turns a tap into a click on things that look
+  // clickable, and the lobby's open floor doesn't, so the call button, the desk
+  // bell and the surprises would never hear a tap. A quick tap on one of them is
+  // handled here instead, and the click that follows (in browsers that send one)
+  // is cancelled so it isn't handled twice. Taps anywhere else are left alone.
+  let lobbyTouch = null;
+  function onLobbyTouchStart(event) {
+    const t = event.touches.length === 1 ? event.touches[0] : null;
+    lobbyTouch = t ? { x: t.clientX, y: t.clientY, at: event.timeStamp } : null;
+  }
+  function onLobbyTouchEnd(event) {
+    const start = lobbyTouch;
+    lobbyTouch = null;
+    const t = event.changedTouches[0];
+    if (!start || !t || event.touches.length) return;
+    if (Math.hypot(t.clientX - start.x, t.clientY - start.y) > 10 || event.timeStamp - start.at > 700) return; // a swipe or a long press
+    const tap = { target: event.target, clientX: t.clientX, clientY: t.clientY };
+    if (!tap.target.closest) return;
+    if (tap.target.closest('#deskBubble')) { event.preventDefault(); hideDeskBubble(); return; }
+    const point = lobbyPoint(tap);
+    if (!point || !lobby.hotspotAt(point.x, point.y)) return;
+    event.preventDefault();
+    Sfx.init();   // (a tap's touchend may unlock sound, where its touchstart can't)
+    lobby.poke(point.x, point.y);
+  }
+
   // Show a pointing hand over things you can click.
   function onLobbyHover(event) {
     const point = lobbyPoint(event);
@@ -1964,6 +1990,8 @@
     $('logoLink').addEventListener('click', onLogoClick);
     document.addEventListener('click', onLobbyClick);
     document.addEventListener('mousemove', onLobbyHover);
+    document.addEventListener('touchstart', onLobbyTouchStart, { passive: true });
+    document.addEventListener('touchend', onLobbyTouchEnd, { passive: false });
     $('leaveGo').addEventListener('click', abandonRide);
     $('leaveStay').addEventListener('click', closeLeaveModal);
     document.addEventListener('keydown', (e) => {

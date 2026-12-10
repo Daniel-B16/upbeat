@@ -45,6 +45,7 @@ const ok = (m) => { n++; console.log(`✓ [${tag}] ${m}`); };
     await p.evaluate(() => { window.__ev = []; for (const k of ['pointerdown', 'touchstart', 'touchend', 'mousedown', 'click']) window.addEventListener(k, (e) => window.__ev.push(k + ':' + (e.target.id || e.target.tagName) + '@' + Math.round(e.clientX ?? (e.changedTouches && e.changedTouches[0].clientX)) + ',' + Math.round(e.clientY ?? (e.changedTouches && e.changedTouches[0].clientY))), true); });
     if (DEVICE) await p.touchscreen.tap(at.bell.x, at.bell.y); else await p.mouse.click(at.bell.x, at.bell.y);
     await p.waitForTimeout(2400);
+    const rings = await p.evaluate(() => window.__ev.filter((e) => e.startsWith('click')).length);
     const b = await p.evaluate(() => {
       const el = document.getElementById('deskBubble');
       if (el.hidden) return null;
@@ -65,7 +66,7 @@ const ok = (m) => { n++; console.log(`✓ [${tag}] ${m}`); };
     fs.mkdirSync(OUT, { recursive: true });
     await p.screenshot({ path: `${OUT}/desk-${tag}-${tier}.png` });
     assert.deepEqual(errors, []);
-    ok(`lobby ${tier}: the bell rings, "${b.text.slice(0, 40)}…" on screen, clear of the buttons, read out`);
+    ok(`lobby ${tier}: (${rings} click events after the tap) the bell rings, "${b.text.slice(0, 40)}…" on screen, clear of the buttons, read out`);
     await ctx.close();
   }
   // the call button beside the elevator (the doors close when tapped), in this game
@@ -83,6 +84,11 @@ const ok = (m) => { n++; console.log(`✓ [${tag}] ${m}`); };
     await p.evaluate(() => { window.__ev = []; for (const k of ['pointerdown', 'touchstart', 'click']) window.addEventListener(k, (e) => window.__ev.push(k + ':' + (e.target.id || e.target.tagName)), true); });
     if (DEVICE) await p.touchscreen.tap(at.x, at.y); else await p.mouse.click(at.x, at.y);
     await p.waitForTimeout(600);
+    await p.waitForTimeout(700);
+    // a tap on a real button (settings) is still the button's
+    const sb = await p.evaluate(() => { const r = document.getElementById('settingsBtn').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+    if (DEVICE) await p.touchscreen.tap(sb.x, sb.y); else await p.mouse.click(sb.x, sb.y);
+    await p.waitForTimeout(400);
     const heard = await p.evaluate(() => window.__heard.concat(['events: ' + window.__ev.join(' ')]));
     console.log(`[${tag}] ${ROOT.split('/').pop()}: tapping the call button → ${heard.join(', ') || 'nothing'}`);
     await ctx.close();
