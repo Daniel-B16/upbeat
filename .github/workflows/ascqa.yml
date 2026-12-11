@@ -23,7 +23,7 @@ jobs:
           pactl set-default-sink dummy || true
       - run: |
           rm -rf out && mkdir -p out
-          (ONLY=wall node qa/asc-ci.js game webkit 2>&1; ONLY=wall node qa/asc-ci.js game webkit "iPhone 13" 2>&1) | tee out/asc-engines-wall.txt || true
+          (ONLY=wall node qa/asc-ci.js game webkit 2>&1; ONLY=wall node qa/asc-ci.js game webkit "iPhone 13" 2>&1; ONLY=wall node qa/asc-ci.js game firefox 2>&1) | tee out/asc-engines-wall2.txt || true
       - run: |
           git config user.name "upbeat-collector"
           git config user.email "noreply@github.com"

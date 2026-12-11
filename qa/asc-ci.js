@@ -124,8 +124,9 @@ async function wall({ tier, count, phone = false, shot = true, click = true }) {
     const hit = await p.evaluate((pt) => { const e = document.elementFromPoint(pt.x, pt.y); return e ? `${e.tagName}#${e.id}.${e.className}` + (e.closest('button, a, input, select, textarea, label, .panel, .topbar, .footer, .modal') ? ' (ignored: ' + e.closest('button, a, input, select, textarea, label, .panel, .topbar, .footer, .modal').className + ')' : '') : null; }, pt);
     await p.evaluate(() => { window.__clicks = []; document.addEventListener('click', (e) => window.__clicks.push([e.clientX, e.clientY, e.target.tagName + '#' + e.target.id]), true); });
     await tapAt(p, pt.x, pt.y);
-    await p.waitForTimeout(2200);
+    await p.waitForFunction(() => /would be proud\./i.test(document.getElementById('deskBubbleText').textContent), null, { timeout: 8000 }).catch(() => {});   // (typed out: slower in some engines here)
     said = await p.evaluate(() => document.getElementById('deskBubbleText').textContent);
+    console.log(`  [${tag}] the bubble says: ${JSON.stringify(said)}`);
     if (!said) console.log(`  [${tag}] diagnostics: point ${JSON.stringify(pt)} hits ${hit}; clicks ${JSON.stringify(await p.evaluate(() => window.__clicks))}; lobby says ${await p.evaluate((sp) => window.__lobby.hotspotAt(sp.x + sp.w / 2, sp.y + sp.h / 2), places[0])}; errors ${JSON.stringify(p.errors)}`);
     assert.match(said, /gold for 'blinding lights'\.\s*the weeknd would be proud\./i);
     if (shot) await p.screenshot({ path: `${OUT}/gold-${tag}-${name}-click.png` });
@@ -142,7 +143,7 @@ async function wall({ tier, count, phone = false, shot = true, click = true }) {
   fs.mkdirSync(OUT, { recursive: true });
   const STRIP = [-0.12, 0.06, 0.2, 0.32, 0.5, 1.2, 2.2, 2.95, 3.12, 3.6, 4.1];
   const only = process.env.ONLY ? new RegExp(process.env.ONLY) : null;
-  const run = async (name, fn) => { if (only && !only.test(name)) return; try { await fn(); } catch (e) { console.log(`✗ [${tag}] ${name}: ${e.message.split('\n')[0]}`); } };
+  const run = async (name, fn) => { if (only && !only.test(name)) return; try { await fn(); } catch (e) { console.log(`✗ [${tag}] ${name}: ${e.message.split('\n').slice(0, 6).join(' ')}`); } };
   if (ENGINE === 'chromium' && !DEVICE) {
     await run('low', () => perfect({ floor: 3, shots: STRIP, label: 'low-desktop' }));
     await run('spirit', () => perfect({ floor: 160, shots: STRIP, label: 'spirit-desktop' }));
