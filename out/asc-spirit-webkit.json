@@ -1,0 +1,78 @@
+{
+ "ev": [
+  [
+   "ascension",
+   0
+  ],
+  [
+   "ascensionStop",
+   0
+  ],
+  [
+   "ascend",
+   0
+  ],
+  [
+   "echo",
+   0.13,
+   true,
+   false
+  ],
+  [
+   "letter",
+   0.15,
+   "P"
+  ],
+  [
+   "letter",
+   0.38,
+   "E"
+  ],
+  [
+   "letter",
+   0.61,
+   "R"
+  ],
+  [
+   "letter",
+   0.86,
+   "F"
+  ],
+  [
+   "letter",
+   1.1,
+   "E"
+  ],
+  [
+   "letter",
+   1.33,
+   "C"
+  ],
+  [
+   "letter",
+   1.55,
+   "T"
+  ],
+  [
+   "echo",
+   3.3,
+   false,
+   false
+  ],
+  [
+   "closeDoors",
+   3.3
+  ],
+  [
+   "ding",
+   8.17
+  ]
+ ],
+ "shots": [
+  {
+   "at": 1.2,
+   "t": 1.18,
+   "file": "asc-spirit-webkit-00.png"
+  }
+ ]
+}

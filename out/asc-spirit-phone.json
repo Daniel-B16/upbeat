@@ -1,0 +1,128 @@
+{
+ "ev": [
+  [
+   "ascension",
+   0
+  ],
+  [
+   "ascensionStop",
+   0
+  ],
+  [
+   "ascend",
+   0
+  ],
+  [
+   "echo",
+   0.1,
+   true,
+   false
+  ],
+  [
+   "letter",
+   0.14,
+   "P"
+  ],
+  [
+   "letter",
+   0.38,
+   "E"
+  ],
+  [
+   "letter",
+   0.61,
+   "R"
+  ],
+  [
+   "letter",
+   0.84,
+   "F"
+  ],
+  [
+   "letter",
+   1.08,
+   "E"
+  ],
+  [
+   "letter",
+   1.31,
+   "C"
+  ],
+  [
+   "letter",
+   1.55,
+   "T"
+  ],
+  [
+   "echo",
+   3.29,
+   false,
+   false
+  ],
+  [
+   "closeDoors",
+   3.29
+  ],
+  [
+   "ding",
+   7.97
+  ]
+ ],
+ "shots": [
+  {
+   "at": -0.12,
+   "t": 0,
+   "file": "asc-spirit-phone-00.png"
+  },
+  {
+   "at": 0.06,
+   "t": 0.08,
+   "file": "asc-spirit-phone-01.png"
+  },
+  {
+   "at": 0.2,
+   "t": 0.18,
+   "file": "asc-spirit-phone-02.png"
+  },
+  {
+   "at": 0.32,
+   "t": 0.31,
+   "file": "asc-spirit-phone-03.png"
+  },
+  {
+   "at": 0.5,
+   "t": 0.48,
+   "file": "asc-spirit-phone-04.png"
+  },
+  {
+   "at": 1.2,
+   "t": 1.18,
+   "file": "asc-spirit-phone-05.png"
+  },
+  {
+   "at": 2.2,
+   "t": 2.19,
+   "file": "asc-spirit-phone-06.png"
+  },
+  {
+   "at": 2.95,
+   "t": 2.93,
+   "file": "asc-spirit-phone-07.png"
+  },
+  {
+   "at": 3.12,
+   "t": 3.1,
+   "file": "asc-spirit-phone-08.png"
+  },
+  {
+   "at": 3.6,
+   "t": 3.58,
+   "file": "asc-spirit-phone-09.png"
+  },
+  {
+   "at": 4.1,
+   "t": 4.08,
+   "file": "asc-spirit-phone-10.png"
+  }
+ ]
+}

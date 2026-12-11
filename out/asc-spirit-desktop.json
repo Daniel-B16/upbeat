@@ -1,0 +1,128 @@
+{
+ "ev": [
+  [
+   "ascension",
+   0
+  ],
+  [
+   "ascensionStop",
+   0
+  ],
+  [
+   "ascend",
+   0
+  ],
+  [
+   "echo",
+   0.1,
+   true,
+   false
+  ],
+  [
+   "letter",
+   0.15,
+   "P"
+  ],
+  [
+   "letter",
+   0.38,
+   "E"
+  ],
+  [
+   "letter",
+   0.61,
+   "R"
+  ],
+  [
+   "letter",
+   0.85,
+   "F"
+  ],
+  [
+   "letter",
+   1.08,
+   "E"
+  ],
+  [
+   "letter",
+   1.32,
+   "C"
+  ],
+  [
+   "letter",
+   1.55,
+   "T"
+  ],
+  [
+   "echo",
+   3.3,
+   false,
+   false
+  ],
+  [
+   "closeDoors",
+   3.3
+  ],
+  [
+   "ding",
+   7.97
+  ]
+ ],
+ "shots": [
+  {
+   "at": -0.12,
+   "t": 0.01,
+   "file": "asc-spirit-desktop-00.png"
+  },
+  {
+   "at": 0.06,
+   "t": 0.08,
+   "file": "asc-spirit-desktop-01.png"
+  },
+  {
+   "at": 0.2,
+   "t": 0.19,
+   "file": "asc-spirit-desktop-02.png"
+  },
+  {
+   "at": 0.32,
+   "t": 0.31,
+   "file": "asc-spirit-desktop-03.png"
+  },
+  {
+   "at": 0.5,
+   "t": 0.49,
+   "file": "asc-spirit-desktop-04.png"
+  },
+  {
+   "at": 1.2,
+   "t": 1.19,
+   "file": "asc-spirit-desktop-05.png"
+  },
+  {
+   "at": 2.2,
+   "t": 2.19,
+   "file": "asc-spirit-desktop-06.png"
+  },
+  {
+   "at": 2.95,
+   "t": 2.94,
+   "file": "asc-spirit-desktop-07.png"
+  },
+  {
+   "at": 3.12,
+   "t": 3.11,
+   "file": "asc-spirit-desktop-08.png"
+  },
+  {
+   "at": 3.6,
+   "t": 3.59,
+   "file": "asc-spirit-desktop-09.png"
+  },
+  {
+   "at": 4.1,
+   "t": 4.09,
+   "file": "asc-spirit-desktop-10.png"
+  }
+ ]
+}

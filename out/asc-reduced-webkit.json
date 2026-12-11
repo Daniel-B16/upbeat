@@ -1,0 +1,78 @@
+{
+ "ev": [
+  [
+   "echo",
+   0,
+   true,
+   false
+  ],
+  [
+   "ascension",
+   0
+  ],
+  [
+   "ascensionStop",
+   0
+  ],
+  [
+   "ascend",
+   0
+  ],
+  [
+   "letter",
+   0.01,
+   "P"
+  ],
+  [
+   "letter",
+   0.01,
+   "E"
+  ],
+  [
+   "letter",
+   0.01,
+   "R"
+  ],
+  [
+   "letter",
+   0.01,
+   "F"
+  ],
+  [
+   "letter",
+   0.01,
+   "E"
+  ],
+  [
+   "letter",
+   0.01,
+   "C"
+  ],
+  [
+   "letter",
+   0.01,
+   "T"
+  ],
+  [
+   "echo",
+   3.3,
+   false,
+   false
+  ],
+  [
+   "closeDoors",
+   3.3
+  ],
+  [
+   "ding",
+   3.71
+  ]
+ ],
+ "shots": [
+  {
+   "at": 1.2,
+   "t": 1.19,
+   "file": "asc-reduced-webkit-00.png"
+  }
+ ]
+}
