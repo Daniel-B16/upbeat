@@ -1,0 +1,4 @@
+✗ [webkit] wall: The input did not match the regular expression /gold for 'blinding lights'\.\s*the weeknd would be proud\./i. Input:
+[webkit] 0 checks passed
+✓ [webkit-iPhone13] lobby 0, 15 records: 11 on the wall; clicked: "Gold for 'Blinding Lights'.The Weeknd would be proud."; no errors
+[webkit-iPhone13] 1 checks passed
