@@ -168,7 +168,25 @@ function chooseLobbyFit(room, width) {
   return { scale: 2, doorH: Math.max(20, Math.floor(room / 2) - LOBBY_ABOVE_DOORS.display - 2), sign: false };
 }
 
-function createLobby(canvas, { onSound, onTalk } = {}) {
+// The gold records (see gold.js): the newest GOLD.shown hang on the wall, each
+// GOLD.size pixels square, GOLD.pitch apart, at most GOLD.perRow in a row; a
+// "+N" plaque counts the rest.
+const GOLD = { size: 9, pitch: 12, shown: 10, perRow: 3 };
+// Their frames, in each lobby's style: the frame, its corners (and the nail it
+// hangs from), the backing behind the record, and the plaque's lettering.
+const GOLD_FRAMES = [
+  { frame: '#5e4630', edge: '#3e2e20', back: '#2a221b', text: '#d9b26a' },   // Condemned: rough old wood (hung a bit crooked)
+  { frame: '#3a3a3a', edge: '#6a6a6a', back: '#e8e6dc', text: '#2a2a2a' },   // Walk-Up Offices: a plain black certificate frame
+  { frame: '#d6a83c', edge: '#8a6020', back: '#6a1420', text: '#ffe08a' },   // Grand Hotel: gilt, on red velvet
+  { frame: '#aeb9c2', edge: '#e2eaf0', back: '#1c2a36', text: '#e2eaf0' },   // Sky Tower: brushed steel, on dark glass
+  { frame: '#111111', edge: '#f0c040', back: '#1a0f24', text: '#f0c040' },   // Penthouse Suites: black lacquer with gold
+  { frame: '#00f0ff', edge: '#ff3ad0', back: '#0a0a1c', text: '#00f0ff' },   // Orbital Deck: neon
+  { frame: '#fff8ec', edge: '#d9a23c', back: '#cdb8ff', text: '#6e5bb8' },   // Spirit Realm: pearl and gold, on lilac
+];
+const GOLD_LABEL = { daily: '#d23c3c', unlimited: '#3c6ad2' };   // the label in the middle: a Daily's red, an Unlimited's blue
+const PLUS_GLYPH = ['000', '010', '111', '010', '000'];
+
+function createLobby(canvas, { onSound, onTalk, onGold } = {}) {
   const screen = canvas.getContext('2d');
   let ctx = screen;   // where rect() draws: the canvas, or one of the kept pictures below
   let W = 0;
@@ -193,6 +211,9 @@ function createLobby(canvas, { onSound, onTalk } = {}) {
   let talkUntil = -10;           // they're speaking (their mouth moves) until then
   let idle = null;               // an idle move in progress: { name, start, length }
   let nextIdle = 4;              // when the next one is due
+  let gold = [];                 // the gold records, newest first (see setGold)
+  let goldShown = 0;             // how many of them hang on the wall right now
+  let goldGlint = { which: null, at: -10 };   // the one last clicked glints
   let pageTurnAt = -10;          // the Spirit Realm's guest book: when a page last started turning
   let nextPageTurn = 6;          // and when the next one is due
   const blinkPhase = Math.random() * 4;
@@ -225,8 +246,8 @@ function createLobby(canvas, { onSound, onTalk } = {}) {
   let spots = [];
   let pressedAt = -100; // when the call button was last pressed, to light it up
   let atDesk = false;   // spots on the front desk (its bell, its phone…) come first: they sit in front of the wall's
-  function spot(name, x, y, w, h, margin = 2) {
-    spots.push({ name, x: x - margin, y: y - margin, w: w + margin * 2, h: h + margin * 2, front: atDesk });
+  function spot(name, x, y, w, h, margin = 2, front = atDesk) {
+    spots.push({ name, x: x - margin, y: y - margin, w: w + margin * 2, h: h + margin * 2, front });
   }
 
   function startFeature() {
@@ -986,11 +1007,12 @@ function createLobby(canvas, { onSound, onTalk } = {}) {
   }
 
   // The sign above the elevator names the lobby, e.g. GRAND HOTEL / LOBBY.
+  const signLines = () => [TIERS[tier].name.toUpperCase().replace(/ LOBBY$/, ''), 'LOBBY'];
+  const signSize = () => Math.max(...signLines().map(signWidth)) + 8;   // the sign's width
   function lobbySign(cx, doorTop) {
     const L = LOBBY_LOOK[tier];
-    const name = TIERS[tier].name.toUpperCase().replace(/ LOBBY$/, '');
-    const lines = [name, 'LOBBY'];
-    const width = Math.max(...lines.map(signWidth)) + 8;
+    const lines = signLines();
+    const width = signSize();
     const top = doorTop - 33;
     if (tier === 6) { // a pearl plaque in a gold frame, with a soft lilac shadow under it
       rect(cx - width / 2 - 1, top - 1, width + 2, 19, SPIRIT.goldDeep);
@@ -1363,6 +1385,124 @@ function createLobby(canvas, { onSound, onTalk } = {}) {
     atDesk = false;
   }
 
+  // ---------- the gold records ----------
+  // Every perfect song hangs on the wall as a little gold record, framed in
+  // this lobby's style (GOLD_FRAMES): the newest nearest the elevator, up to
+  // GOLD.shown, and a "+N" plaque when there are more (or when this screen has
+  // room for fewer). They hang in the open wall between the page's words above
+  // (spotAt.top) and the furniture below, on a grid either side of the
+  // elevator, never over its sign, frame or display, your rider, the piano /
+  // harp / crates beside it, the desk and its receptionist, or a column.
+  function goldSpots(cx, floorY, doorW, doorH, bay) {
+    const { size, pitch } = GOLD;
+    const top = Math.max(4, Math.ceil(spotAt.top) + 3);
+    const bottom = floorY - 30;                          // (the tallest furniture stays below this)
+    if (bottom - top < size) return [];
+    const doorTop = floorY - doorH;
+    const keep = [
+      { x0: cx - doorW / 2 - 10, x1: cx + doorW / 2 + 12, y0: doorTop - 16, y1: floorY },   // the elevator: its frame, display and button
+      { x0: Math.min(cx - doorW / 2 - 18 - riderRoom(doorH), 11) - 15, x1: cx - doorW / 2, y0: floorY - Math.max(Math.round(doorH * 0.72), 36) - 5, y1: floorY },  // your rider and what's beside them
+      { x0: cx + doorW / 2 + 10, x1: cx + doorW / 2 + 50, y0: floorY - 30, y1: floorY },   // the desk and its receptionist
+    ];
+    if (spotAt.sign) keep.push({ x0: cx - signSize() / 2 - 3, x1: cx + signSize() / 2 + 3, y0: doorTop - 36, y1: doorTop - 12 });   // its sign
+    const columns = [];
+    const ceilH = 6;
+    for (let k = -Math.ceil(W / bay) - 1; k <= Math.ceil(W / bay) + 1; k++) {
+      const px = cx + (k + 0.5) * bay;
+      if (tier !== 3 && Math.abs(px - cx) > doorW / 2 + 14) columns.push(px);   // (the Sky Tower's are glass, not columns)
+      // the pictures, windows and portholes up the wall (the tall windows of the Sky Tower and
+      // the Penthouse fill the wall: the records hang in front of the glass)
+      const bx = cx + k * bay;
+      if (k === 0) continue;
+      if (tier <= 2) keep.push({ x0: bx - 11, x1: bx + 11, y0: ceilH + 5, y1: ceilH + 21 });
+      else if (tier === 5) { const cy = ceilH + Math.min(20, (floorY - ceilH) / 2); keep.push({ x0: bx - 13, x1: bx + 13, y0: cy - 13, y1: cy + 13 }); }
+      else if (tier === 6) { const h = clamp(Math.round((floorY - ceilH) * 0.3), 26, 40); keep.push({ x0: bx - 14, x1: bx + 14, y0: ceilH + 8, y1: ceilH + 9 + h + 3 }); }
+    }
+    const free = (x, y) => x >= 1 && x + size <= W - 1
+      && !keep.some((b) => x < b.x1 + 1 && x + size > b.x0 - 1 && y < b.y1 && y + size > b.y0 - 1)
+      && !columns.some((px) => x < px + 4 && x + size > px - 4);
+    // Tidy blocks either side of the elevator: rows from about the height of
+    // the doors' top up the wall (not lower: the receptionist's bubble goes
+    // there), each at most GOLD.perRow across, out from the elevator; the
+    // newest on the left, then the right, and so on.
+    const eyeY = clamp(floorY - doorH + 4 - Math.round(size / 2), top, bottom - size);
+    const rows = [];
+    for (let y = eyeY; y >= top; y -= pitch) rows.push(y);
+    // (on one grid, so the columns line up: a row beside the sign starts further out)
+    const leftEdge = cx - doorW / 2 - 12 - size;
+    const rightEdge = cx + doorW / 2 + 14;
+    const side = (dir) => {
+      const list = [];
+      for (const y of rows) {
+        let across = 0;
+        for (let i = 0; across < GOLD.perRow; i++) {
+          const x = Math.round(dir < 0 ? leftEdge - i * pitch : rightEdge + i * pitch);
+          if (x + size < 0 || x > W) break;
+          if (free(x, y)) { list.push({ x, y }); across++; } else if (across) break;   // (side by side: none across a column)
+        }
+      }
+      return list;
+    };
+    const L = side(-1);
+    const Rt = side(1);
+    const cells = [];
+    for (let i = 0; i < Math.max(L.length, Rt.length); i++) {
+      if (L[i]) cells.push(L[i]);
+      if (Rt[i]) cells.push(Rt[i]);
+    }
+    return cells;
+  }
+  function goldRecords(cx, floorY, doorW, doorH, bay) {
+    const cells = goldSpots(cx, floorY, doorW, doorH, bay);
+    const fits = Math.min(cells.length, GOLD.shown + 1);
+    // all of them if they fit; otherwise as many as fit, with the plaque in the last spot
+    const shown = gold.length <= fits && gold.length <= GOLD.shown ? gold.length : Math.max(0, Math.min(GOLD.shown, fits - 1));
+    const F = GOLD_FRAMES[tier];
+    goldShown = shown;
+    for (let i = 0; i < shown; i++) {
+      const c = cells[i];
+      const y = c.y + (tier === 0 && i % 2 ? 1 : 0);   // (the Condemned Lobby's hang a bit crooked)
+      goldRecord(c.x, y, F, gold[i], goldGlint.which === i ? time - goldGlint.at : -1);
+      spot(`gold${i}`, c.x, y, GOLD.size, GOLD.size, 1, true);   // (in front of a window behind it)
+    }
+    if (gold.length > shown && cells[shown]) goldPlaque(cells[shown], F, gold.length - shown);
+  }
+  function goldRecord(x, y, F, entry, glint) {
+    const S = GOLD.size;
+    rect(x + 4, y - 1, 1, 1, F.edge);                     // the nail it hangs from
+    rect(x, y, S, S, F.frame);
+    rect(x + 1, y + 1, S - 2, S - 2, F.back);
+    for (const [dx, dy] of [[0, 0], [S - 1, 0], [0, S - 1], [S - 1, S - 1]]) rect(x + dx, y + dy, 1, 1, F.edge);
+    // the record: gold, a groove round it, its label (a Daily's red, an Unlimited's blue)
+    disc(x + 4, y + 4, 3, SPIRIT.record);
+    for (const [dx, dy] of [[2, 4], [6, 4], [4, 2], [4, 6]]) rect(x + dx, y + dy, 1, 1, SPIRIT.groove);
+    rect(x + 4, y + 4, 1, 1, GOLD_LABEL[entry.mode] || GOLD_LABEL.unlimited);
+    rect(x + 3, y + 2, 1, 1, SPIRIT.glint);
+    if (glint >= 0 && glint < 0.7) { // clicked: a sparkle (with reduced motion it just shines brighter)
+      const k = 1 - glint / 0.7;
+      ctx.globalAlpha = k;
+      if (reduced()) rect(x + 1, y + 1, S - 2, S - 2, '#fff6d8');
+      else {
+        const r = 1 + Math.round(glint * 4);
+        rect(x + 6, y + 2 - r, 1, 2 * r + 1, '#ffffff');
+        rect(x + 6 - r, y + 2, 2 * r + 1, 1, '#ffffff');
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+  function goldPlaque(c, F, count) {
+    const label = `+${Math.min(count, 999)}`;
+    const w = label.length * 4 + 3;
+    const x = c.x + Math.round((GOLD.size - w) / 2);
+    rect(x, c.y + 1, w, 7, F.frame);
+    rect(x + 1, c.y + 2, w - 2, 5, F.back);
+    [...label].forEach((ch, i) => {
+      const glyph = ch === '+' ? PLUS_GLYPH : GLYPHS[ch];
+      glyph.forEach((row, r) => [...row].forEach((bit, k) => { if (bit === '1') rect(x + 2 + i * 4 + k, c.y + 2 + r, 1, 1, F.text); }));
+    });
+    spot('goldMore', x, c.y + 1, w, 7, 1, true);
+  }
+
   // ---------- your rider ----------
   // Where they are and what they're doing, from how long they've been getting out.
   function riderPlace(cx, floorY, doorW, doorH) {
@@ -1455,6 +1595,7 @@ function createLobby(canvas, { onSound, onTalk } = {}) {
     if (tier === 1) for (let x = 0; x < W; x += 12) rect(x, 0, 1, ceilH, '#c8c2b0');
     if (tier === 0) rect(0, 3, W, 2, '#3a3530'); // an exposed pipe
     for (let k = -reach; k <= reach; k++) if (k !== 0) light(cx + k * bay, ceilH);
+    if (gold.length) goldRecords(cx, floorY, doorW, doorH, bay);
 
     if (tier !== 6) still('floor', [tier, W, H, floorY, cx, doorW].join(), floorY, H, () => floor(L, floorY, cx, doorW)); // (6 drifts)
     else floor(L, floorY, cx, doorW);
@@ -1506,7 +1647,7 @@ function createLobby(canvas, { onSound, onTalk } = {}) {
   // surprises get ~25 so they glide instead of jumping. Between drawings the
   // loop sleeps (createFrameLoop in elevator.js) instead of waking every frame.
   const busy = () => feature || openAt !== Infinity || doorPos !== doorGoal || (riderT >= 0 && !riderDone)
-    || idle || time < talkUntil || time - ringAt < 1 || time - pageTurnAt < PAGE_TURN;
+    || idle || time < talkUntil || time - ringAt < 1 || time - pageTurnAt < PAGE_TURN || time - goldGlint.at < 0.7;
   function frame(now) {
     if (!running) return 0;
     if (now - lastFrame > (busy() ? 38 : 80)) {
@@ -1536,10 +1677,15 @@ function createLobby(canvas, { onSound, onTalk } = {}) {
       canvas.style.height = `${H * scale}px`;
       // where.quiet (optional): the CSS-pixel rows where the buttons start and where they end
       const quiet = where.quiet ? { from: where.quiet.from / scale, to: where.quiet.to / scale } : null;
-      spotAt = { cx: where.cx / scale, floorY: where.floorY / scale, doorH: where.doorH, sign: where.sign !== false, quiet };
+      // where.top (optional): the CSS-pixel row where the page's words above the elevator end (the gold records hang below it)
+      spotAt = { cx: where.cx / scale, floorY: where.floorY / scale, doorH: where.doorH, sign: where.sign !== false, quiet, top: where.top === undefined ? 0 : where.top / scale };
       draw();
     },
     setTier(t) { tier = t; if (W && H) draw(); },
+    // The gold records to hang, newest first (see gold.js): [{ title, artist, mode, … }].
+    setGold(list) { gold = Array.isArray(list) ? list.slice() : []; goldGlint = { which: null, at: -10 }; if (W && H) draw(); },
+    // Where they hang right now, for checks: [{ x, y, w, h, name }] in game pixels.
+    goldPlaces() { return spots.filter((sp) => sp.name.startsWith('gold')).map(({ x, y, w, h, name }) => ({ x, y, w, h, name })); },
     // Which rider steps out: 'male' or 'female' (see AVATAR_LOOKS).
     setRider(kind) { riderKind = kind; if (W && H) draw(); },
     // Is your rider leaning on the wall yet? (for tests)
@@ -1568,6 +1714,11 @@ function createLobby(canvas, { onSound, onTalk } = {}) {
         startFeature();
       } else if (what === 'bell' || what === 'desk') {
         this.ring(what);
+      } else if (what && what.startsWith('gold')) {   // a gold record (or the plaque): the receptionist says which
+        const which = what === 'goldMore' ? 'more' : Number(what.slice(4));
+        goldGlint = { which, at: time };
+        sound('goldTap');
+        if (onGold) onGold(which, which === 'more' ? gold.length - goldShown : gold[which]);
       }
       if (what && W && H) draw();
       loop.wake(); // (a surprise may have started: it runs at the faster pace)

@@ -249,6 +249,26 @@ function pickTalk(tier, ctx, recent = [], random = Math.random) {
   return { say: fillTalk(line.say, ctx), key, recent: kept };
 }
 
+/*
+ * A gold record on the lobby wall, clicked (see gold.js): whichever
+ * receptionist is at the desk says which song it was, e.g.
+ * "Gold for 'Blinding Lights'. The Weeknd would be proud." Long titles and
+ * names are shortened to keep each bubble line within 40 characters, and
+ * featured artists are left off. The robot says it in capitals.
+ */
+function goldTalk(entry, tier = 0) {
+  const cut = (s, n) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
+  const title = cut(String(entry.title || '').trim(), 28);
+  const artist = cut(String(entry.artist || '').split(/\s+(?:feat\.?|ft\.?|featuring|with)\s+/i)[0].trim(), 23);
+  const say = [`Gold for '${title}'.`, artist ? `${artist} would be proud.` : 'Someone would be proud.'];
+  return tier === 5 ? say.map((line) => line.toUpperCase()) : say;
+}
+// And the little "+N" plaque beside them: how many more there are.
+function goldMoreTalk(count, tier = 0) {
+  const say = [`${count} more gold record${count === 1 ? '' : 's'}`, 'in the back. You\'ve been busy.'];
+  return tier === 5 ? say.map((line) => line.toUpperCase()) : say;
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { TALK, talkFits, fillTalk, talkKey, pickTalk };
+  module.exports = { TALK, talkFits, fillTalk, talkKey, pickTalk, goldTalk, goldMoreTalk };
 }

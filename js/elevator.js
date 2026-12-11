@@ -236,6 +236,9 @@ function createElevator(canvas, hooks = {}) {
   const floorCache = new Map();   // floor number -> its still layers and live parts (see drawFloor)
   const pictures = new Map();     // small pictures painted once (the Spirit Realm's sky, record, decor): see picture()
   const musicCache = new Map();   // the same with the parts that only move to the music (see live())
+  const glimpseCache = new Map(); // the floors as the Ascension's glimpse of the Spirit Realm (see ascend())
+  const glimpseMusic = new Map();
+  const bandMasks = new Map();    // the dither patterns for the glimpse's edges
   // These depend on the canvas size, so layout() sets them (and resize() changes them).
   let W;        // canvas width in game pixels
   let H;        // canvas height in game pixels
@@ -254,6 +257,9 @@ function createElevator(canvas, hooks = {}) {
     ROOMS = [[0, SHAFT_X], [ROOM_R, W]];
     floorCache.clear(); // the floors are laid out again
     musicCache.clear();
+    glimpseCache.clear();
+    glimpseMusic.clear();
+    bandMasks.clear();
     pictures.clear();
   }
   layout(canvas.width, canvas.height);
@@ -298,6 +304,36 @@ function createElevator(canvas, hooks = {}) {
   let residentsAt = null;        // the floor they're on (null: nobody about)
   let exclaimAt = -10;           // a big answer: a "!" over their heads for EXCLAIM seconds
   const EXCLAIM = 0.5;
+
+  // The Ascension: a perfect song (every fact found). See ascend(). Seconds,
+  // on its own clock (real time: it runs on through the freeze).
+  const ASCEND = {
+    freeze: 0.15,                 // everything holds still for a moment
+    flashPeak: 0.45, flashUp: 0.06, flashDown: 0.6,   // a soft white flash: at its brightest, then gone (never a strobe)
+    wipeIn: 0.45,                 // the glimpse of the Spirit Realm spreads out from the car…
+    wipeOut: 0.5,                 // …and lifts away upward at the end
+    length: 3.3,                  // the whole thing, freeze and all (the doors close then)
+    fade: 0.4,                    // reduced motion: the glimpse fades in and out instead
+    skip: 0.12,                   // a skip: everything fades out this fast
+    band: 12,                     // the glimpse's dithered edge, in game pixels
+    beamUp: 0.4,                  // the beam takes this long to reach the top
+    rise: 2.2,                    // firefly notes rise from the car for this long
+    trail: 1.6, trailFade: 0.4,   // the light trail under the car for the climb's first seconds
+    gold: 0.6,                    // in the Spirit Realm: the gold glow over everything, at its brightest
+    spin: 6,                      // …the record sun spinning this many times faster
+    fireflies: 18,                // …and this many more fireflies
+  };
+  let asc = null;                 // { t: seconds in, spirit: in the realm already?, lit: past the freeze?, skipAt }
+  let glimpsing = false;          // drawing the glimpse (everything in view as the Spirit Realm)
+  let glimpseBuf = null;          // the glimpse, drawn in full, then copied in where it shows
+  let bandBuf = null;             // a dithered edge of it
+  let ascNotes = [];              // firefly notes rising up the beam: { x, y, vy, age, life, phase, glyph, color }
+  let halo = false;               // the rider's halo (from the flash until the car sets off)
+  let trailArmed = false;         // the next climb gets a light trail
+  let trailAt = null;             // when that climb set off
+  let trailSparks = [];           // sparkles falling away behind the car: { x, y, vy, age, color }
+  let trailClock = 0;
+  let sunExtra = 0;               // the record sun's extra turn (it spins faster in the Ascension)
 
   // ---------- moving to the music ----------
   // vibe: what the building moves to this frame. With Web Audio it comes from
@@ -846,7 +882,7 @@ function createElevator(canvas, hooks = {}) {
       return;
     }
 
-    const tier = tierForFloor(n);
+    const tier = glimpsing ? 6 : tierForFloor(n);   // (the Ascension's glimpse: every floor as the Spirit Realm)
     const P = PALETTES[tier];
     const rnd = seededRandom(n * 9973 + 17);
 
@@ -875,7 +911,7 @@ function createElevator(canvas, hooks = {}) {
       let pick = Math.floor(rnd() * options.length);
       if (pick === previous) pick = (pick + 1) % options.length;
       previous = pick;
-      let piece = n === 0 && x === streetDoor ? lobbyDoor : options[pick]; // the way in from the street
+      let piece = n === 0 && x === streetDoor && !glimpsing ? lobbyDoor : options[pick]; // the way in from the street
       if (spirit && n === spiritFloor() && x === SHAFT_X - 8 - SLOT_W + 4) piece = spiritGhost;   // the Spirit Realm's one ghost
       piece(x, floorY, P, rnd, n);
       placed.push({ x, piece });
@@ -917,7 +953,7 @@ function createElevator(canvas, hooks = {}) {
     }, [SHAFT_X - plateW - 3, top + 2, plateW + 2, 11], true);
 
     // The residents: drawn last, on top, and only while the car stands at this floor for a song
-    for (const spot of residentSpots(tier, n, floorY, placed)) {
+    for (const spot of glimpsing ? [] : residentSpots(tier, n, floorY, placed)) {
       live(() => { if (residentsAt === n && shown >= target) drawResidentAt(spot, tier); }, [spot.x - 1, floorY - RESIDENT_REACH, spot.w + 2, RESIDENT_REACH]);
     }
   }
@@ -1132,7 +1168,7 @@ function createElevator(canvas, hooks = {}) {
     const r = Math.max(11, Math.min(15, Math.round(W * 0.08)));   // (it fits between two cloud floors)
     const cx = ROOM_R + r + 6;
     const cy = BASE_Y - r + 2;   // risen just above the car's floor, its foot behind clouds
-    const turn = reduceMotion ? 0.1 : (time / 10) % 1;
+    const turn = reduceMotion ? 0.1 : (time / 10 + sunExtra) % 1;   // (faster in the Ascension: see sunExtra)
     const step = Math.floor(turn * 16) % 16;
     picture(`record${r}:${step}`, r * 2 + 3, r * 2 + 3, (p) => drawSpiritRecord(p, r + 1, r + 1, r, step / 16), cx - r - 1, cy - r - 1);
     picture(`sunClouds${r}`, r * 3 + 8, Math.round(r * 0.9) + 6, (p) => {
@@ -1449,7 +1485,7 @@ function createElevator(canvas, hooks = {}) {
     const top = bottom - FLOOR_H;
     if (bottom < 0 || top > H) return;
     if (!canCache) { paintFloor(n, bottom); return; }
-    const cache = lightsReact() ? musicCache : floorCache;
+    const cache = glimpsing ? (lightsReact() ? glimpseMusic : glimpseCache) : lightsReact() ? musicCache : floorCache;
     let layers = cache.get(n);
     if (layers) cache.delete(n);   // (re-added below: the Map keeps the most recent last)
     else layers = recordFloor(n, cache === musicCache);
@@ -1559,7 +1595,7 @@ function createElevator(canvas, hooks = {}) {
     // A reaction plays over the dancing (the newest one), then they go back to it.
     const r = reaction && time - reaction.at < AVATAR_REACTIONS[reaction.name] ? reaction : null;
     if (reaction && !r) reaction = null;
-    drawAvatar(rect, {
+    const look = {
       kind: rider, x: x + 15, foot: doorY + doorH - 2, h: 11, t: time,
       pose: r ? r.name : dancing ? 'vibe' : 'stand',
       k: r ? (time - r.at) / AVATAR_REACTIONS[r.name] : 0,
@@ -1569,8 +1605,33 @@ function createElevator(canvas, hooks = {}) {
       beat: vibe.real ? vibe.beat : (time * 2) % 1,
       bar: vibe.real ? vibe.bar : Math.floor(time * 2),
       intensity: vibe.real ? vibe.on * (0.2 + 0.8 * vibe.level) : 0.5,
-    });
+    };
+    drawAvatar(rect, look);
     ctx.restore();
+    if (halo && doors > 0.35) riderHalo(look);   // (gone as the doors close over them)
+  }
+
+  // The Ascension: a little golden halo over the rider's head, just above it on
+  // the doorway's top edge (the cabin is barely taller than they are), its ends
+  // dipping down either side of their head. It follows their head as they
+  // dance; a glint runs along it.
+  function riderHalo(look) {
+    let top = Infinity;
+    let x0 = 0;
+    let x1 = 0;
+    drawAvatar((x, y, w, h) => {   // (drawn nowhere: just to find the top of their head)
+      if (w <= 0 || h <= 0) return;
+      if (y < top) { top = y; x0 = x; x1 = x + w; } else if (y === top) { x0 = Math.min(x0, x); x1 = Math.max(x1, x + w); }
+    }, look);
+    if (top === Infinity) return;
+    const left = Math.round((x0 + x1) / 2 - 3.5);
+    const y = top - 1;
+    rect(left, y, 7, 1, SPIRIT.goldDeep);
+    rect(left + 1, y, 5, 1, SPIRIT.gold);
+    rect(left - 1, y + 1, 1, 1, SPIRIT.goldDeep);
+    rect(left + 7, y + 1, 1, 1, SPIRIT.goldDeep);
+    if (!reduceMotion) rect(left + 1 + (Math.floor(time * 8) % 5), y, 1, 1, '#ffffff');
+    else rect(left + 3, y, 1, 1, '#fff6d8');
   }
 
   function drawCar(tier, jitter) {
@@ -1669,7 +1730,7 @@ function createElevator(canvas, hooks = {}) {
 
   // The notes floating out of the speakers, drawn on top of everything.
   function drawNotes() {
-    const up = tierForFloor(Math.floor(shown + 1e-6)) === 6;
+    const up = glimpsing || tierForFloor(Math.floor(shown + 1e-6)) === 6;
     for (const n of notes) {
       ctx.globalAlpha = Math.min(1, Math.max(0, 1.4 - n.age / 1.6));
       const glyph = NOTE_GLYPHS[n.glyph];
@@ -1827,6 +1888,7 @@ function createElevator(canvas, hooks = {}) {
   function draw() {
     useScaled(zoomScale !== pixel);
     drawScene();
+    drawAscension();
     present();
   }
   function drawScene() {
@@ -1870,6 +1932,311 @@ function createElevator(canvas, hooks = {}) {
     drawNotes();
   }
 
+  // ---------- the Ascension: a perfect song ----------
+  // For about three seconds between the last answer and the doors closing:
+  //   a moment's freeze (everything holds still), then a soft white flash;
+  //   a glimpse of the Spirit Realm: the view repaints itself in its look (sky
+  //   bands, light rays, the record sun, the staffs, firefly notes, the car in
+  //   pearl and gold), spreading out from the car behind a stepped dither and
+  //   lifting away upward at the end. Already in the Spirit Realm, it grows
+  //   brighter instead: a gold glow, the record sun spinning faster, more fireflies;
+  //   the rider's halo and a little dance; a beam of light up the shaft from the
+  //   car, with firefly notes rising up it;
+  //   and then, on the climb, a light trail under the car for its first seconds.
+  // Reduced motion: no freeze, flash, wipe, beam, rising notes or trail: the
+  // Spirit Realm's colours fade in and out, and the halo shows.
+  const BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+  const ascTime = () => (asc.skipAt === null ? asc.t : Math.min(asc.t, asc.skipAt));
+  // How much of it shows (0–1): in, held, out (and a skip's quick fade on top)
+  function ascEnvelope() {
+    if (!asc) return 0;
+    const t = ascTime();
+    const start = reduceMotion ? 0 : ASCEND.freeze;
+    const fadeIn = reduceMotion ? ASCEND.fade : ASCEND.wipeIn;
+    const fadeOut = reduceMotion ? ASCEND.fade : ASCEND.wipeOut;
+    let e = Math.max(0, Math.min(1, (t - start) / fadeIn, (ASCEND.length - t) / fadeOut));
+    if (asc.skipAt !== null) e *= skipFade();
+    return e;
+  }
+  const skipFade = () => (asc.skipAt === null ? 1 : Math.max(0, 1 - (asc.t - asc.skipAt) / ASCEND.skip));
+  // The rows that can be seen right now (zoomed in, only the middle of the picture)
+  function visibleRows() {
+    if (zoomScale === pixel) return [0, H];
+    const ay = BASE_Y - CAR_H / 2;
+    const top = ay - (ay * pixel) / zoomScale;
+    return [top, top + (H * pixel) / zoomScale];
+  }
+  // A dithered edge, `band` rows deep, in 2-pixel cells: 'below' fades out
+  // downward (the glimpse is above it), 'above' fades out upward.
+  function bandMask(kind) {
+    const key = `${kind}${W}`;
+    if (bandMasks.has(key)) return bandMasks.get(key);
+    const D = ASCEND.band;
+    const mask = makeCanvas(W, D);
+    const m = mask.getContext('2d');
+    m.fillStyle = '#000000';
+    const rows = D / 2;
+    for (let cy = 0; cy < rows; cy++) {
+      const density = kind === 'below' ? 1 - (cy + 0.5) / rows : (cy + 0.5) / rows;
+      for (let cx = 0; cx * 2 < W; cx++) if ((BAYER[cy % 4][cx % 4] + 0.5) / 16 < density) m.fillRect(cx * 2, cy * 2, 2, 2);
+    }
+    bandMasks.set(key, mask);
+    return mask;
+  }
+  // Draw the whole view as the Spirit Realm into glimpseBuf.
+  function drawGlimpse() {
+    if (!glimpseBuf) glimpseBuf = makeCanvas(W, H);
+    if (!glimpseBuf) return false;
+    if (glimpseBuf.width !== W || glimpseBuf.height !== H) { glimpseBuf.width = W; glimpseBuf.height = H; }
+    const g = glimpseBuf.getContext('2d');
+    const saved = screen;
+    screen = g;
+    ctx = g;
+    glimpsing = true;
+    try {
+      rect(0, 0, W, H, SPIRIT.pearl);
+      drawSpiritSky(H + 8);
+      const first = Math.floor(shown - (H - BASE_Y) / FLOOR_H) - 1;
+      const last = Math.ceil(shown + BASE_Y / FLOOR_H) + 1;
+      for (let n = Math.max(0, first); n <= last; n++) drawFloor(n, Math.round(BASE_Y + 3 + (shown - n) * FLOOR_H));   // (below ground: just sky)
+      drawCar(6, 0);
+      drawNotes();
+    } finally {
+      glimpsing = false;
+      screen = saved;
+      ctx = saved;
+    }
+    return true;
+  }
+  // Copy rows y0…y1 of the glimpse onto the picture
+  function glimpseRows(y0, y1) {
+    const a = Math.max(0, Math.floor(y0));
+    const b = Math.min(H, Math.ceil(y1));
+    if (b > a) screen.drawImage(glimpseBuf, 0, a, W, b - a, 0, a, W, b - a);
+  }
+  // …and its dithered edge, starting at row y
+  function glimpseEdge(y, kind) {
+    const D = ASCEND.band;
+    const from = Math.max(0, y);
+    const to = Math.min(H, y + D);
+    if (to <= from) return;
+    if (!bandBuf) bandBuf = makeCanvas(W, D);
+    if (bandBuf.width !== W || bandBuf.height !== D) { bandBuf.width = W; bandBuf.height = D; }
+    const b = bandBuf.getContext('2d');
+    b.globalCompositeOperation = 'source-over';
+    b.clearRect(0, 0, W, D);
+    b.drawImage(glimpseBuf, 0, from, W, to - from, 0, from - y, W, to - from);   // (only rows on the picture: see present())
+    b.globalCompositeOperation = 'destination-in';
+    b.drawImage(bandMask(kind), 0, 0);
+    b.globalCompositeOperation = 'source-over';
+    screen.drawImage(bandBuf, 0, from - y, W, to - from, 0, from, W, to - from);
+  }
+  // Where the glimpse shows: { from, to } rows (edges dithered), or null
+  function glimpseSpan() {
+    const t = ascTime();
+    const [vTop, vBottom] = visibleRows();
+    const D = ASCEND.band;
+    const mid = BASE_Y - CAR_H / 2;
+    const step = (v) => Math.round(v / 2) * 2;    // stepped, 2 pixels at a time
+    const inT = (t - ASCEND.freeze) / ASCEND.wipeIn;
+    const outT = (t - (ASCEND.length - ASCEND.wipeOut)) / ASCEND.wipeOut;
+    if (inT <= 0 || outT >= 1) return null;
+    if (outT > 0) {   // lifting away: its bottom edge rises up past the top
+      const bottom = vBottom + D - outT * (vBottom - vTop + 2 * D);
+      return { from: -Infinity, to: step(bottom) };
+    }
+    const k = 1 - (1 - Math.min(1, inT)) ** 2;    // spreading out from the car, fast then settling
+    return { from: step(mid - k * (mid - vTop + D)), to: step(mid + k * (vBottom - mid + D)) };
+  }
+
+  function drawAscension() {
+    const trailing = trailAt !== null || trailSparks.length;
+    if (!asc && !ascNotes.length && !trailing) return;
+    if (asc && asc.lit) {
+      const env = ascEnvelope();
+      if (asc.spirit) {   // already up here: brighter, golder
+        if (env > 0) {
+          ctx.globalCompositeOperation = 'soft-light';   // golder (keeping its contrast)…
+          ctx.globalAlpha = ASCEND.gold * env;
+          rect(0, 0, W, H, '#ffc94a');
+          ctx.globalCompositeOperation = 'screen';       // …and brighter
+          ctx.globalAlpha = 0.2 * ASCEND.gold * env;
+          rect(0, 0, W, H, '#fff2cc');
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.globalAlpha = 1;
+          extraFireflies(env);
+        }
+      } else if (env > 0 && drawGlimpse()) {
+        if (reduceMotion) {   // a quick fade instead of the wipe
+          screen.globalAlpha = env;
+          glimpseRows(0, H);
+          screen.globalAlpha = 1;
+        } else {
+          const span = glimpseSpan();
+          if (span) {
+            screen.globalAlpha = skipFade();
+            glimpseRows(span.from, span.to);
+            if (span.from > -Infinity) glimpseEdge(span.from - ASCEND.band, 'above');
+            glimpseEdge(span.to, 'below');
+            screen.globalAlpha = 1;
+          }
+        }
+      }
+    }
+    if (trailing) drawTrail();
+    if (asc && asc.lit && !reduceMotion) drawBeam();
+    drawAscNotes();
+    if (asc && asc.lit && !reduceMotion) {   // the flash, last, over everything
+      const since = asc.t - ASCEND.freeze;
+      const a = since < ASCEND.flashUp ? ASCEND.flashPeak * (since / ASCEND.flashUp)
+        : ASCEND.flashPeak * Math.max(0, 1 - (since - ASCEND.flashUp) / ASCEND.flashDown) ** 1.6;
+      if (a * skipFade() > 0.003) {
+        ctx.globalAlpha = Math.min(1, a * skipFade());
+        rect(0, 0, W, H, '#ffffff');
+        ctx.globalAlpha = 1;
+      }
+    }
+  }
+  // The beam: a column of light shooting up the shaft from the car's roof,
+  // with brighter bands running up it.
+  function drawBeam() {
+    const env = ascEnvelope();
+    if (env <= 0) return;
+    const since = ascTime() - ASCEND.freeze;
+    const roof = BASE_Y - CAR_H - 1;
+    const [vTop] = visibleRows();
+    const reach = Math.min(1, Math.max(0, since / ASCEND.beamUp));
+    const top = Math.round(roof - (1 - (1 - reach) ** 2) * (roof - vTop + 8));
+    if (top >= roof) return;
+    const mid = CAR_X + CAR_W / 2;
+    const span = roof - top;
+    ctx.globalAlpha = 0.3 * env;
+    rect(mid - 8, top, 16, span, SPIRIT.gold);   // the glow
+    ctx.globalAlpha = 0.45 * env;
+    rect(mid - 4, top, 8, span, SPIRIT.gold);
+    ctx.globalAlpha = 0.6 * env;
+    rect(mid - 5, top, 1, span, SPIRIT.goldDeep);   // its edges (so it shows on the pale sky too)
+    rect(mid + 4, top, 1, span, SPIRIT.goldDeep);
+    ctx.globalAlpha = 0.75 * env;
+    rect(mid - 2, top, 4, span, '#fffdf4');         // its bright heart
+    ctx.globalAlpha = 0.9 * env;
+    for (let y = roof - ((time * 60) % 9); y > top; y -= 9) rect(mid - 3, Math.round(y), 6, 2, '#ffffff');   // running up it
+    ctx.globalAlpha = 1;
+  }
+  function addAscNote() {
+    const mid = CAR_X + CAR_W / 2;
+    ascNotes.push({
+      x: mid - 7 + Math.random() * 12,
+      y: BASE_Y - CAR_H - 4,
+      vy: -(34 + Math.random() * 26),
+      age: 0,
+      life: 1.5 + Math.random() * 0.5,
+      phase: Math.random() * 6.28,
+      glyph: [0, 0, 1, 2][Math.floor(Math.random() * 4)],
+      color: SPIRIT_ACCENTS[ascNotes.length % 3],
+    });
+  }
+  function drawAscNotes() {
+    const skip = asc ? skipFade() : 1;
+    for (const n of ascNotes) {
+      const a = skip * Math.min(1, n.age / 0.15, (n.life - n.age) / 0.4);
+      if (a <= 0) continue;
+      const x = Math.round(n.x + 3 * Math.sin(n.age * 5 + n.phase));
+      const y = Math.round(n.y);
+      ctx.globalAlpha = 0.45 * a;
+      rect(x - 1, y - 1, 5, 6, SPIRIT.gold);   // its glow
+      ctx.globalAlpha = a;
+      NOTE_GLYPHS[n.glyph].forEach((row, r) => [...row].forEach((ch, c) => { if (ch === 'c') rect(x + c, y + r, 1, 1, n.color); }));
+    }
+    ctx.globalAlpha = 1;
+  }
+  // Up in the Spirit Realm: more firefly notes about the sky, glowing gold
+  function extraFireflies(env) {
+    const [vTop, vBottom] = visibleRows();
+    const rnd = seededRandom(4242);
+    for (let i = 0; i < ASCEND.fireflies; i++) {
+      const fx = Math.round(rnd() * (W - 6));
+      const fy = Math.round(vTop + 4 + rnd() * Math.max(1, vBottom - vTop - 14));
+      const phase = rnd() * 6.28;
+      if (fx > CAR_X - 8 && fx < CAR_X + CAR_W + 4 && fy > BASE_Y - CAR_H - 14 && fy < BASE_Y + 4) continue;   // (not over the car)
+      const x = fx + (reduceMotion ? 0 : Math.round(5 * Math.sin(time * 0.9 + phase)));
+      const y = fy + (reduceMotion ? 0 : Math.round(3 * Math.sin(time * 1.3 + phase * 1.7)));
+      ctx.globalAlpha = env * (0.35 + 0.2 * Math.sin(time * 3 + phase));
+      rect(x - 1, y - 1, 5, 6, SPIRIT.gold);
+      ctx.globalAlpha = env;
+      NOTE_GLYPHS[0].forEach((row, r) => [...row].forEach((ch, k) => { if (ch === 'c') rect(x + k, y + r, 1, 1, SPIRIT_ACCENTS[i % 3]); }));
+    }
+    ctx.globalAlpha = 1;
+  }
+  // The climb's light trail: a glow under the car, longer the faster it goes,
+  // and sparkles falling away behind it.
+  function drawTrail() {
+    const tt = trailAt === null ? Infinity : time - trailAt;
+    const a = tt < ASCEND.trail ? Math.min(1, tt / 0.15) : Math.max(0, 1 - (tt - ASCEND.trail) / ASCEND.trailFade);
+    const up = tierForFloor(Math.floor(shown + 1e-6)) === 6;   // (on the pale sky, gold instead of pearl)
+    if (a > 0 && shown < target) {
+      const speed = Math.min(topSpeed, 2.5 + (target - shown) * 1.2);
+      const length = Math.round(Math.min(H - BASE_Y + 8, 12 + speed * 2.4));
+      const mid = CAR_X + CAR_W / 2;
+      const steps = [0.55, 0.38, 0.22, 0.1];
+      steps.forEach((s, i) => {
+        const y0 = BASE_Y + Math.round((i * length) / steps.length);
+        const h = Math.round(((i + 1) * length) / steps.length) - Math.round((i * length) / steps.length);
+        ctx.globalAlpha = s * a;
+        rect(mid - 9 + i, y0, 18 - i * 2, h, up ? SPIRIT.goldDeep : SPIRIT.gold);
+        ctx.globalAlpha = Math.min(1, s * 1.5 * a);
+        rect(mid - 2, y0, 4, h, up ? SPIRIT.gold : SPIRIT.pearl);
+      });
+    }
+    for (const sp of trailSparks) {
+      ctx.globalAlpha = Math.max(0, 1 - sp.age / 0.55);
+      rect(Math.round(sp.x), Math.round(sp.y), 1, 1, up && sp.color === SPIRIT.pearl ? SPIRIT.goldDeep : sp.color);
+    }
+    ctx.globalAlpha = 1;
+  }
+  // Everything that moves on the Ascension's clock (after update(dt))
+  function updateAscension(dt) {
+    if (asc) {
+      const env = ascEnvelope();
+      if (asc.spirit && !reduceMotion) sunExtra += (dt * (ASCEND.spin - 1) * env) / 10;
+      const since = asc.t - ASCEND.freeze;
+      if (!reduceMotion && asc.skipAt === null && since >= 0 && since < ASCEND.rise) {
+        asc.noteClock -= dt;
+        while (asc.noteClock <= 0) { asc.noteClock += 0.09; addAscNote(); }
+      }
+      if (asc.t >= (asc.skipAt === null ? ASCEND.length : asc.skipAt + ASCEND.skip)) {
+        if (asc.skipAt !== null) ascNotes = [];   // (faded out with everything else)
+        asc = null;
+      }
+    }
+    for (const n of ascNotes) { n.age += dt; n.y += n.vy * dt; }
+    if (ascNotes.length) ascNotes = ascNotes.filter((n) => n.age < n.life);
+    // the climb: the halo goes (the doors are shut), and the trail starts
+    if (shown < target) {
+      halo = false;
+      if (trailArmed) { trailArmed = false; trailAt = time; trailClock = 0; }
+    }
+    if (trailAt !== null) {
+      const tt = time - trailAt;
+      if (tt < ASCEND.trail && shown < target) {
+        trailClock -= dt;
+        while (trailClock <= 0) {
+          trailClock += 0.025;
+          trailSparks.push({ x: CAR_X + 4 + Math.random() * (CAR_W - 8), y: BASE_Y + 1, vy: 50 + Math.random() * 70, age: 0, color: [SPIRIT.pearl, SPIRIT.gold, SPIRIT.goldDeep][Math.floor(Math.random() * 3)] });
+        }
+      }
+      if (tt > ASCEND.trail + ASCEND.trailFade || shown >= target) trailAt = null;
+    }
+    for (const sp of trailSparks) { sp.age += dt; sp.y += sp.vy * dt; sp.x += (Math.random() - 0.5) * 0.6; }
+    if (trailSparks.length) trailSparks = trailSparks.filter((sp) => sp.age < 0.55);
+  }
+  // Past the freeze: the flash, the halo and the dance
+  function ascendLight() {
+    asc.lit = true;
+    halo = true;
+    reaction = { name: 'celebrate', at: time };
+  }
+
   // ---------- the loop ----------
   // About 30 frames a second while everything stands still (lights flicker,
   // notes float, the rider dances: all by the clock, so they move at the same
@@ -1879,14 +2246,23 @@ function createElevator(canvas, hooks = {}) {
   const STILL_FPS = 30;
   let lastDraw = -Infinity;
   const motion = () => shown < target || doorMotion !== 0 || (!held && doors < 1) || (held && doors > 0)
-    || zoomScale !== (closeUp ? Math.round(pixel * CLOSE_UP) : pixel) || (phones > 0 && phones < 1);
+    || zoomScale !== (closeUp ? Math.round(pixel * CLOSE_UP) : pixel) || (phones > 0 && phones < 1)
+    || asc !== null || ascNotes.length > 0 || trailAt !== null || trailSparks.length > 0;
   function frame(now) {
     if (!motion() && now - lastDraw < 1000 / STILL_FPS - 2) return 1000 / STILL_FPS - (now - lastDraw);
     const dt = Math.min(0.05, (now - lastFrame) / 1000);
     lastFrame = now;
     lastDraw = now;
+    if (asc) {
+      asc.t += dt;
+      if (!asc.lit) {
+        if (asc.t < ASCEND.freeze && asc.skipAt === null) return 0;   // the Ascension's freeze: everything holds still
+        ascendLight();
+      }
+    }
     listen(now, dt);
     update(dt);
+    updateAscension(dt);
     draw();
     return motion() ? 0 : 1000 / STILL_FPS;
   }
@@ -1907,6 +2283,8 @@ function createElevator(canvas, hooks = {}) {
       held = false; shutWaiting = []; doorMotion = 0;
       residentsCalled = false; residentsAt = null; exclaimAt = -10;
       spiritDone = false; spiritAt = -10; covers = []; stringShimmer = 0;
+      asc = null; ascNotes = []; halo = false; trailArmed = false; trailAt = null; trailSparks = []; sunExtra = 0;
+      glimpseCache.clear(); glimpseMusic.clear();
     },
     // Call fn once the car has stopped and its doors are open again.
     onceSettled(fn) { settled.push(fn); },
@@ -1965,6 +2343,35 @@ function createElevator(canvas, hooks = {}) {
       if (doors >= 1) for (let i = 0; i < count; i++) addNote(color, true);
       loop.wake();
     },
+    // The Ascension: a perfect song (see the section above). It plays for
+    // ASCEND.length seconds; the game closes the doors then. Returns that length.
+    ascend() {
+      const spirit = tierForFloor(Math.floor(shown + 1e-6)) === 6;
+      asc = { t: 0, spirit, lit: false, skipAt: null, noteClock: 0 };
+      ascNotes = [];
+      trailArmed = !reduceMotion;
+      lastFrame = performance.now();   // (its clock starts now)
+      if (!spirit) drawGlimpse();   // (its floors are drawn once now, while everything holds still)
+      if (reduceMotion) ascendLight();   // no freeze
+      loop.wake();
+      return ASCEND.length;
+    },
+    // Cut it short (a tap, click or key): it all fades out at once; the halo
+    // stays, and the climb still gets its trail.
+    ascendSkip() {
+      if (!asc || asc.skipAt !== null) return;
+      if (!asc.lit) ascendLight();
+      asc.skipAt = asc.t;
+      loop.wake();
+    },
+    ascending: () => asc !== null,
+    ASCEND,
+    // For the tests: where the Ascension is
+    ascendState: () => ({
+      on: asc !== null, t: asc ? asc.t : null, lit: Boolean(asc && asc.lit), spirit: asc ? asc.spirit : null,
+      skipped: Boolean(asc && asc.skipAt !== null), envelope: ascEnvelope(), span: asc && !reduceMotion && !asc.spirit ? glimpseSpan() : null,
+      halo, trail: trailArmed || trailAt !== null, notes: ascNotes.length, sparks: trailSparks.length, sunExtra, reaction: reaction ? reaction.name : null,
+    }),
     // A big answer: the camera kicks down `px` game pixels and settles in
     // 0.15 s. Kicks close together don't add up to a shake; none with reduced motion.
     kick(px = 1) {
@@ -2024,7 +2431,7 @@ function createElevator(canvas, hooks = {}) {
     },
     isPaused: () => pausedByGame,
     // Forget the floors' still pictures (call it if a zone's look changes).
-    redrawScenery() { floorCache.clear(); musicCache.clear(); },
+    redrawScenery() { floorCache.clear(); musicCache.clear(); glimpseCache.clear(); glimpseMusic.clear(); },
     checkLiveBoxes,
     // For the tests: the Spirit Realm's arrival and covers
     spiritState: () => ({ done: spiritDone, at: spiritAt, quick: spiritQuick, time, covers: covers.map((c) => Boolean(c.picture)), notes: notes.map((n) => noteColor(n, tierForFloor(Math.floor(shown + 1e-6)) === 6)) }),
