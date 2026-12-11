@@ -121,9 +121,12 @@ async function wall({ tier, count, phone = false, shot = true, click = true }) {
   let said = '';
   if (click) {
     const pt = await p.evaluate((sp) => { const c = document.getElementById('lobbyCanvas'); const r = c.getBoundingClientRect(); const k = r.width / c.width; return { x: r.left + (sp.x + sp.w / 2) * k, y: r.top + (sp.y + sp.h / 2) * k }; }, places[0]);
+    const hit = await p.evaluate((pt) => { const e = document.elementFromPoint(pt.x, pt.y); return e ? `${e.tagName}#${e.id}.${e.className}` + (e.closest('button, a, input, select, textarea, label, .panel, .topbar, .footer, .modal') ? ' (ignored: ' + e.closest('button, a, input, select, textarea, label, .panel, .topbar, .footer, .modal').className + ')' : '') : null; }, pt);
+    await p.evaluate(() => { window.__clicks = []; document.addEventListener('click', (e) => window.__clicks.push([e.clientX, e.clientY, e.target.tagName + '#' + e.target.id]), true); });
     await tapAt(p, pt.x, pt.y);
     await p.waitForTimeout(2200);
     said = await p.evaluate(() => document.getElementById('deskBubbleText').textContent);
+    if (!said) console.log(`  [${tag}] diagnostics: point ${JSON.stringify(pt)} hits ${hit}; clicks ${JSON.stringify(await p.evaluate(() => window.__clicks))}; lobby says ${await p.evaluate((sp) => window.__lobby.hotspotAt(sp.x + sp.w / 2, sp.y + sp.h / 2), places[0])}; errors ${JSON.stringify(p.errors)}`);
     assert.match(said, /gold for 'blinding lights'\.\s*the weeknd would be proud\./i);
     if (shot) await p.screenshot({ path: `${OUT}/gold-${tag}-${name}-click.png` });
   }
