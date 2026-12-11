@@ -104,6 +104,7 @@
   const lobby = createLobby($('lobbyCanvas'), {
     onSound: (name, tier, data) => Sfx.lobby(name, tier, data),
     onTalk: () => deskTalk(),   // the desk bell rang: the receptionist answers
+    onGold: (which, what) => goldSays(which, what),   // a gold record on the wall, clicked
   });
   window.__lobby = lobby;
   const compare = createCompare($('compareCanvas'));
@@ -224,7 +225,7 @@
   // the camera. If the beat is a quarter of a second away or less, all of it
   // lands on that beat; otherwise right away. Misses and repeats stay quiet.
   let answerStep = 0;       // the song's answers so far: each chime starts a step higher
-  let pendingAnswers = [];  // visuals waiting for their beat: { timer, run }
+  let pendingAnswers = [];  // visuals waiting for their beat: { timer, run, due (performance.now() time) }
   const answerSize = (a) => (a.big ? 'big' : a.floors >= 5 ? 'medium' : 'small');
 
   function celebrate(answers) {
@@ -236,7 +237,7 @@
     answers.forEach((a, i) => {
       const stagger = i * 0.12;   // two facts from one guess: one after the other
       Sfx.chime(answerSize(a), answerStep++, state.tier, wait + stagger);
-      const item = { timer: 0, run: () => answerVisuals(a) };
+      const item = { timer: 0, run: () => answerVisuals(a), due: performance.now() + (wait + heard + stagger) * 1000 };
       item.timer = setTimeout(() => {
         pendingAnswers = pendingAnswers.filter((x) => x !== item);
         item.run();
@@ -580,6 +581,7 @@
   // ---------- a round ----------
   function startRound(index) {
     state.index = index;
+    stopAscension();
     Sfx.padStop();   // each song's ringing chord starts from nothing
     const { song, preview, swapped } = state.rounds[index];
     state.round = {
@@ -930,12 +932,13 @@
     $('guessInput').disabled = true;
     $('tapToPlay').hidden = true;
     const round = state.round;
-    settleAnswers(true);   // an answer waiting for its beat lands now, before the ride
+    const perfect = reason === 'perfect';
+    if (!perfect) settleAnswers(true);   // an answer waiting for its beat lands now, before the ride
+    // (a perfect song's last answer lands on its beat as usual: the Ascension follows it)
 
-    if (reason === 'perfect') {
+    if (perfect) {
       setFeedback(`PERFECT! All ${round.floors} floors found.`, 'good');
-      Sfx.fanfare();
-      elevator.react('celebrate');   // a little dance (a pose of its own: see AVATAR_REACTIONS)
+      Gold.add({ id: round.song.id, title: round.song.title, artist: artistLine(round.song), mode: state.mode });   // a gold record for the lobby wall
     } else if (reason === 'cleared') {
       setFeedback('Board cleared! Doors closing…', 'good');
     } else if (reason === 'time') {
@@ -959,9 +962,10 @@
     // The doors close: straight away for Close Doors; otherwise after a moment
     // to read the message. Once they're shut, up we go with everything banked.
     const rideId = state.rideId;
-    const ended = performance.now();
+    let ended = performance.now();
     const shut = () => {
       if (rideId !== state.rideId) return;
+      if (perfect) ended = performance.now() - CONFIG.readPause;   // (the Ascension doesn't shorten what comes after)
       muffleMusic();                 // the music is outside now
       elevator.setPhones(false);     // the rider lowers their headphones
       elevator.setCloseUp(false);    // and the view steps back out for the climb
@@ -976,7 +980,145 @@
       });
     };
     if (reason === 'skip') shut();
+    else if (perfect) startAscension(shut);   // about three seconds, then the doors
     else setTimeout(shut, CONFIG.readPause);
+  }
+
+  // ---------- the Ascension: a perfect song ----------
+  // Every fact found: a rare moment before the doors close. The last answer's
+  // chime lands as usual, then: everything holds still for a split second; a
+  // soft flash; for about three seconds a glimpse of the Spirit Realm (or, up
+  // there already, the realm made brighter), the rider's halo and a little
+  // dance, a beam of light up the shaft (elevator.ascend()); the music floats
+  // up into a big echo (Mixer.echo), a harp and a soft choir play
+  // (Sfx.ascension), and PERFECT drops in letter by letter, on the beat
+  // (evenly spaced without one). Then the doors close as usual, the echo mixed
+  // back out and its tail muffled with the music, and the climb sets off with a
+  // light trail. A tap, click or key press skips straight to the doors (the
+  // echo cut off). Reduced motion: no freeze, flash, wipe or beam; the realm's
+  // colours fade in and out, the word appears all at once.
+  const ASCENSION_WORD = 'PERFECT';
+  let ascension = null;   // { timers, word, onInput, shut }
+
+  // How many ms until the last answer still waiting for its beat shows
+  function answersLandIn() {
+    const now = performance.now();
+    return pendingAnswers.reduce((most, item) => Math.max(most, item.due - now), 0);
+  }
+  // The letters' spacing: on the beat (halved until the word fits in about 2.2 s), or evenly
+  function letterStep(period) {
+    if (!period) return 0.28;
+    let step = period;
+    while (step * (ASCENSION_WORD.length - 1) > 2.2) step /= 2;
+    return step;
+  }
+
+  function startAscension(shut) {
+    stopAscension();
+    const A = elevator.ASCEND;
+    const freeze = reduceMotion ? 0 : A.freeze;
+    const B = Beat.state;
+    const period = B.locked && B.bpm ? 60 / B.bpm : null;
+    const heard = Math.min(B.latency || 0, 0.5);
+    // the flash: once the last answer has landed (and a moment to see it)…
+    let flash = answersLandIn() / 1000 + 0.12 + freeze;
+    // …on the next beat as it's heard, when the beat is locked (unless that's a long way off)
+    const toBeat = period ? Beat.secondsToNextBeat() : null;
+    if (toBeat !== null) {
+      let at = toBeat + heard;
+      while (at < flash) at += period;
+      if (at - flash <= Math.min(0.6, period)) flash = at;
+    }
+    const start = flash - freeze;
+    const step = letterStep(period);
+    const timers = [];
+    const after = (seconds, fn) => timers.push(setTimeout(fn, Math.max(0, seconds * 1000)));
+    const word = el('div', 'perfect-word');
+    word.setAttribute('aria-hidden', 'true');
+    const letters = [...ASCENSION_WORD].map((ch) => word.appendChild(el('span', 'perfect-letter', ch)));
+    const onInput = (e) => {
+      if (e.type === 'keydown' && (e.repeat || ['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(e.key))) return;
+      finishAscension(true);
+    };
+    ascension = { timers, word, onInput, shut };
+    // (listening from after this event: the key that found the last fact isn't a skip)
+    after(0, () => {
+      document.addEventListener('pointerdown', onInput, true);
+      document.addEventListener('keydown', onInput, true);
+    });
+    after(start, () => {
+      Sfx.ascension({ at: Math.max(0, freeze - heard) });   // (heard with the flash)
+      elevator.ascend();
+      document.body.classList.add('ascending');
+      freezePage(freeze);
+    });
+    after(flash - heard, () => Mixer.echo(true, { beat: period }));
+    after(flash, () => {
+      $('sceneFx').appendChild(word);
+      placeWord(word);
+      if (reduceMotion) letters.forEach((l) => l.classList.add('in'));
+    });
+    if (!reduceMotion) letters.forEach((l, i) => after(flash + i * step, () => l.classList.add('in')));
+    after(start + A.length, () => finishAscension(false));
+  }
+
+  // Over: the doors close. skipped: cut short by a tap, click or key.
+  function finishAscension(skipped) {
+    const a = ascension;
+    if (!a) return;
+    stopAscension({ skipped, keepWord: true });
+    if (skipped) {
+      settleAnswers(true);         // (an answer still waiting for its beat lands now)
+      Mixer.echo(false, { cut: true });
+    } else {
+      Mixer.echo(false);           // mixed back out: its tail rings on, muffled, as the doors close
+    }
+    hideWord(a.word, skipped ? 0.12 : 0.4);
+    a.shut();
+  }
+  // Stop it where it is (also when a ride is left or the next song starts).
+  function stopAscension({ skipped = true, keepWord = false } = {}) {
+    const a = ascension;
+    if (!a) return;
+    ascension = null;
+    a.timers.forEach(clearTimeout);
+    document.removeEventListener('pointerdown', a.onInput, true);
+    document.removeEventListener('keydown', a.onInput, true);
+    document.body.classList.remove('ascending');
+    if (skipped) {
+      elevator.ascendSkip();
+      Sfx.ascensionStop();
+    }
+    if (!keepWord) { a.word.remove(); Mixer.echo(false, { cut: true }); }
+  }
+  // "PERFECT", over the scene: above the car, in the part of the building that shows
+  function placeWord(word) {
+    const box = $('sceneBox').getBoundingClientRect();
+    const canvas = $('scene').getBoundingClientRect();
+    if (!canvas.width || !box.width) return;
+    const p = elevator.carOnCanvas('top');
+    const top = Math.max(box.top, canvas.top);
+    const carTop = canvas.top + p.y * canvas.height;
+    const size = Math.round(Math.min(34, Math.max(14, Math.min(canvas.width, box.width) / 11)));
+    word.style.fontSize = `${size}px`;
+    const y = Math.max(top + 6, top + (carTop - top) * 0.42 - size / 2);
+    const half = (size * ASCENSION_WORD.length * 1.1) / 2;
+    const x = Math.min(Math.max(canvas.left + p.x * canvas.width, box.left + half + 4), box.right - half - 4);
+    word.style.top = `${Math.round(y - box.top)}px`;
+    word.style.left = `${Math.round(x - box.left)}px`;
+  }
+  function hideWord(word, seconds) {
+    if (!word.isConnected) return;
+    word.style.transitionDuration = `${seconds}s`;
+    word.classList.add('out');
+    setTimeout(() => word.remove(), seconds * 1000 + 50);
+  }
+  // The freeze: the page's own animations (the "+N" on its way) hold still too
+  function freezePage(seconds) {
+    if (!seconds || !document.getAnimations) return;
+    const held = document.getAnimations().filter((anim) => anim.playState === 'running');
+    held.forEach((anim) => anim.pause());
+    setTimeout(() => held.forEach((anim) => { if (anim.playState === 'paused') anim.play(); }), seconds * 1000);
   }
 
   // How many of the song's facts you found. Every accepted connection counts
@@ -1343,6 +1485,7 @@
     // The lobby elevator shows the floor your last daily ride reached ("G" if you haven't ridden one).
     lobby.setDisplay(last ? String(last.floor) : 'G');
     lobby.setTier(tier);
+    lobby.setGold(Gold.list());   // every perfect song, on the wall
     moveSoundControls(true);
     updateTitle();     // fill in the buttons first, so the stage has its final size
     alignLogoArrow();  // the sign's letters are much bigger than the header logo's
@@ -1387,6 +1530,7 @@
       doorH: fit.doorH,
       sign: fit.sign,
       quiet: { from: play.top + window.scrollY, to: rowBottom + window.scrollY },
+      top: stage.top + window.scrollY,   // (the gold records hang below the words above the elevator)
     });
   }
 
@@ -1441,6 +1585,12 @@
     const pick = pickTalk(tier, talkContext(tier), deskRecall(key, []));
     deskRemember(key, pick.recent);
     showDeskBubble(tier, pick.say);
+  }
+
+  // A gold record clicked (or the "+N" plaque beside them): which song it was.
+  function goldSays(which, what) {
+    const tier = Number(document.body.dataset.tier || 0);
+    showDeskBubble(tier, which === 'more' ? goldMoreTalk(what, tier) : goldTalk(what, tier));
   }
 
   // Speaking up unprompted, once each: renovated since your last visit,
@@ -1705,6 +1855,7 @@
     state.inRide = false;
     state.playing = false;
     clearInterval(state.timer);
+    stopAscension();
     stopMusic();
     Sfx.padStop();
     Sfx.hush('sting');

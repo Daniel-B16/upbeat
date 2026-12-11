@@ -3,11 +3,12 @@
  *
  * Music and sound effects share one Web Audio context:
  *
- *   <audio> preview ─► analyser ─► level ─► fade ─► muffle ─► music volume ─┐
- *                     (measures)  (evens out  (in/out) (lowpass   (slider)  ├─► master ─► limiter ─► speakers
- *                                                       + gain)              │
- *   sound effects ───────────────────────────────────────► effects volume ──┘
- *                                                            (slider)
+ *   <audio> preview ─► analyser ─► level ─► fade ─┬─► dry ────► muffle ─► music volume ─┐
+ *                     (measures)  (evens out  (in/out) │             ▲   (lowpass   (slider)  ├─► master ─► limiter ─► speakers
+ *                                                      └─► echo ─────┘    + gain)              │
+ *                                                       (off unless a perfect song)            │
+ *   sound effects ──────────────────────────────────────────────────────► effects volume ──┘
+ *                                                                             (slider)
  *
  * - The analyser sits before everything else, so it hears the preview as it
  *   was mastered. It measures each song's loudness in its first moments so the
@@ -20,6 +21,15 @@
  *   outside the elevator, through its shut doors (used at the end of a song).
  *   Mixer.fadeTo(level, seconds, then) fades the music to any level over any
  *   time: the ride at the end of a song fades it out over the climb.
+ * - The echo is a send, silent normally. Mixer.echo(true) opens it for a
+ *   perfect song's Ascension: the music gets a big echo tail, repeats bouncing
+ *   left and right on the beat (three-quarters of one when the beat is locked),
+ *   each a little thinner than the last as a highpass in the loop rises, as if
+ *   the music were floating up and away; the music itself dips a few dB under
+ *   it (the "dry" gain, otherwise 1). Mixer.echo(false) mixes it back out
+ *   and lets the tail ring away; { cut: true } stops it dead (a skip). The
+ *   echo goes back in before the muffle, so its tail is muffled and faded with
+ *   the music as the doors close.
  * - The limiter is a gentle DynamicsCompressor: it only leans on peaks, so
  *   music and effects together can't stack up into something harsh.
  * - Without Web Audio (or if the preview can't be routed), the <audio>
@@ -46,6 +56,14 @@ const MIX = {
   rideEndLevel: 0,      // where the music ends up when the car arrives (0: silence, then it stops)
   rideMinFade: 1,       // seconds: a short climb still fades over at least this long
   emptyFade: 1,         // seconds: with nothing banked, the fade after the doors shut
+  // The Ascension's echo (see echo()): how loud the send and the repeats are,
+  // how much each repeat feeds the next, the repeats' spacing without a beat
+  // (seconds) or with one (in beats), the loop's highpass (rising from…to over
+  // `rise` seconds, so each repeat is thinner) and lowpass (soft repeats), how
+  // wide the repeats bounce (−1…1), how far the music itself dips under them
+  // (dB), and the fades in and out (seconds).
+  echo: { send: 1, wet: 1, feedback: 0.6, time: 0.375, beats: 0.75, minTime: 0.18, maxTime: 0.9,
+    highpassFrom: 120, highpassTo: 700, rise: 3, lowpass: 7000, spread: 0.7, duckDb: -5, fadeIn: 0.08, fadeOut: 0.8, cut: 0.025 },
   // The limiter: gentle, just catching peaks.
   limiter: { threshold: -10, knee: 12, ratio: 4, attack: 0.004, release: 0.25 },
 };
@@ -60,6 +78,11 @@ const Mixer = (() => {
   let levelGain = null;
   let muffleFilter = null;
   let muffleGain = null;
+  let echoNodes = null;   // the echo send (see buildEcho), once the music is routed
+  let dryGain = null;     // the music itself, past the echo's send (it dips a little while the echo plays)
+  let echoOn = false;
+  let echoUsed = false;   // on since it was last cut (its tail may still be ringing)
+  let echoTimer = null;
   let muffled = 0;        // 0 open … 1 fully muffled (where the last muffle() is heading)
   let analyser = null;
   let musicEl = null;     // the <audio> element, once routed (or tried)
@@ -128,7 +151,9 @@ const Mixer = (() => {
       musicBus = ctx.createGain();
       musicBus.gain.value = musicVolume;
       ctx.createMediaElementSource(el).connect(analyser);
-      analyser.connect(levelGain).connect(fadeGain).connect(muffleFilter).connect(muffleGain).connect(musicBus).connect(master);
+      dryGain = ctx.createGain();
+      analyser.connect(levelGain).connect(fadeGain).connect(dryGain).connect(muffleFilter).connect(muffleGain).connect(musicBus).connect(master);
+      try { echoNodes = buildEcho(); } catch (err) { echoNodes = null; }   // (no echo is no loss)
       el.volume = 1;
       routed = true;
     } catch (err) {
@@ -137,6 +162,94 @@ const Mixer = (() => {
       applyFallback();
     }
     return routed;
+  }
+
+  // ---------- the Ascension's echo ----------
+  // A ping-pong delay: the send feeds a left delay, which feeds a right one,
+  // which feeds the left again, each repeat a little quieter (feedback) and
+  // thinner (the highpass), out through the return into the muffle.
+  function buildEcho() {
+    const E = MIX.echo;
+    const send = ctx.createGain();
+    send.gain.value = 0;
+    const back = ctx.createGain();       // the return
+    back.gain.value = E.wet;
+    const sides = [-E.spread, E.spread].map((pan) => {
+      const delay = ctx.createDelay(1.5);
+      delay.delayTime.value = E.time;
+      const highpass = ctx.createBiquadFilter();
+      highpass.type = 'highpass';
+      highpass.frequency.value = E.highpassFrom;
+      highpass.Q.value = 0.5;
+      const lowpass = ctx.createBiquadFilter();
+      lowpass.type = 'lowpass';
+      lowpass.frequency.value = E.lowpass;
+      lowpass.Q.value = 0.5;
+      const feedback = ctx.createGain();
+      feedback.gain.value = E.feedback;
+      delay.connect(highpass).connect(lowpass);
+      const panner = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+      if (panner) { panner.pan.value = pan; lowpass.connect(panner).connect(back); } else lowpass.connect(back);
+      lowpass.connect(feedback);
+      return { delay, highpass, feedback };
+    });
+    fadeGain.connect(send);
+    send.connect(sides[0].delay);
+    sides[0].feedback.connect(sides[1].delay);   // left → right
+    sides[1].feedback.connect(sides[0].delay);   // right → left
+    back.connect(muffleFilter);
+    return { send, back, sides };
+  }
+
+  // The echo on (a perfect song's Ascension) or off. Options:
+  //   beat – seconds per beat when the beat is locked (repeats land on it), else null
+  //   cut  – with on = false: stop the echo dead, tail and all (a skip)
+  // Without Web Audio it does nothing.
+  function echo(on, { beat = null, cut = false } = {}) {
+    if (!routed || !echoNodes) { echoOn = false; return false; }
+    const E = MIX.echo;
+    const { send, back, sides } = echoNodes;
+    const now = ctx.currentTime;
+    clearTimeout(echoTimer);
+    if (on) {
+      const time = clamp(beat ? beat * E.beats : E.time, E.minTime, E.maxTime);
+      for (const side of sides) {
+        side.delay.delayTime.cancelScheduledValues(now);
+        side.delay.delayTime.setValueAtTime(time, now);
+        side.feedback.gain.cancelScheduledValues(now);
+        side.feedback.gain.setValueAtTime(E.feedback, now);
+        const hp = side.highpass.frequency;
+        hp.cancelScheduledValues(now);
+        hp.setValueAtTime(E.highpassFrom, now);
+        hp.exponentialRampToValueAtTime(E.highpassTo, now + E.rise);   // thinner and thinner: floating up
+      }
+      back.gain.cancelScheduledValues(now);
+      back.gain.setValueAtTime(E.wet, now);
+      glide(send.gain, E.send, E.fadeIn);
+      glide(dryGain.gain, dbToGain(E.duckDb), E.fadeIn * 3);
+      echoOn = true;
+      echoUsed = true;
+      return true;
+    }
+    echoOn = false;
+    if (!cut) {   // mixed back out: no more goes in, and the tail rings away (muffled with the music)
+      glide(send.gain, 0, E.fadeOut);
+      glide(dryGain.gain, 1, E.fadeOut);
+      return true;
+    }
+    glide(dryGain.gain, 1, E.cut);
+    echoUsed = false;
+    // stopped dead: the send, the return and the loop all to silence at once, then
+    // set back up (quietly) for next time once whatever was in the loop has gone
+    for (const param of [send.gain, back.gain, ...sides.map((s) => s.feedback.gain)]) glide(param, 0, E.cut);
+    echoTimer = setTimeout(() => {
+      if (echoOn) return;
+      const t = ctx.currentTime;
+      for (const side of sides) { side.feedback.gain.cancelScheduledValues(t); side.feedback.gain.setValueAtTime(E.feedback, t); }
+      back.gain.cancelScheduledValues(t);
+      back.gain.setValueAtTime(E.wet, t);
+    }, (sides[0].delay.delayTime.value * 2 + 0.15) * 1000);
+    return true;
   }
 
   // Hold an AudioParam where it is right now, so a new ramp starts from there.
@@ -191,6 +304,7 @@ const Mixer = (() => {
     levelGain.gain.cancelScheduledValues(now);
     levelGain.gain.setValueAtTime(1, now);            // every song starts un-nudged
     muffle(0, 0);                                     // …and clear (not muffled)
+    if (echoUsed) echo(false, { cut: true });          // …and no echo tail left over
     fadeGain.gain.cancelScheduledValues(now);
     fadeGain.gain.setValueAtTime(0, now);
     fadeGain.gain.linearRampToValueAtTime(1, now + MIX.fadeIn);
@@ -278,6 +392,8 @@ const Mixer = (() => {
   return {
     unlock,
     muffle,
+    echo,
+    echoing: () => echoOn,
     fadeTo,
     muffled: () => muffled,
     attachMusic,
@@ -303,7 +419,8 @@ const Mixer = (() => {
     // The current song's loudness measurement: { db, nudgeDb }, or null until measured.
     measurement: () => measured,
     // For checks: the gains in the music chain right now.
-    levels: () => (routed ? { level: levelGain.gain.value, fade: fadeGain.gain.value, music: musicBus.gain.value, effects: effectsBus.gain.value, lowpass: muffleFilter.frequency.value, muffle: muffleGain.gain.value }
+    levels: () => (routed ? { level: levelGain.gain.value, fade: fadeGain.gain.value, music: musicBus.gain.value, effects: effectsBus.gain.value, lowpass: muffleFilter.frequency.value, muffle: muffleGain.gain.value, dry: dryGain.gain.value,
+      echo: echoNodes ? { send: echoNodes.send.gain.value, wet: echoNodes.back.gain.value, time: echoNodes.sides[0].delay.delayTime.value, feedback: echoNodes.sides[0].feedback.gain.value } : null }
       : { fade: fallbackFade, music: musicVolume, effects: effectsVolume, element: musicEl ? musicEl.volume : null }),
     nudgeFor,
     MIX,

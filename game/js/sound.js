@@ -19,6 +19,8 @@ const Sfx = (() => {
   // can be stopped at once: leaving the lobby cuts off the piano mid-tune.
   const groups = {};
   let currentGroup = null;
+  let output = null;          // where new sounds go: the effects channel, or (the Ascension's) a gain of their own
+  let ascensionBus = null;    // the Ascension's own gain, so a skip can fade it out instead of clicking off
 
   // Browsers only allow sound after the player clicks something,
   // so the game calls init() on the first click or key press.
@@ -59,7 +61,7 @@ const Sfx = (() => {
       lp.Q.value = 0.5;
       out = osc.connect(lp);
     }
-    out.connect(gain).connect(Mixer.effectsInput());
+    out.connect(gain).connect(output || Mixer.effectsInput());
     osc.start(t0);
     osc.stop(t0 + duration + 0.05);
     remember(osc);
@@ -87,7 +89,7 @@ const Sfx = (() => {
     gain.gain.setValueAtTime(0.0001, t0);
     gain.gain.exponentialRampToValueAtTime(volume, t0 + attack);
     gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
-    src.connect(shape).connect(gain).connect(Mixer.effectsInput());
+    src.connect(shape).connect(gain).connect(output || Mixer.effectsInput());
     src.start(t0, Math.random() * 0.5);
     src.stop(t0 + duration + 0.05);
     remember(src);
@@ -95,6 +97,9 @@ const Sfx = (() => {
 
   // A note number (60 = middle C) to a frequency in Hz.
   const hz = (note) => 440 * Math.pow(2, (note - 69) / 12);
+  // The Ascension's sound (see ascension()): the choir's chord [note, level],
+  // how long it holds and swells in, and the harp's notes and their spacing.
+  const ASCENSION = { choir: [[48, 0.8], [60, 1], [64, 0.85], [67, 0.9], [72, 0.75], [76, 0.6]], hold: 2.8, swell: 0.6, harp: 13, gap: 0.055 };
   // The Spirit Realm's arrival chord, strummed low to high (see ding()).
   const HARP_STRUM = [48, 55, 62, 64, 67, 72];
 
@@ -117,6 +122,12 @@ const Sfx = (() => {
   ];
 
   const lobby = {
+    // A gold record on the wall, clicked: a little "tink" of gold.
+    goldTap() {
+      tone(hz(96), 0, 0.3, 'sine', 0.016);
+      tone(hz(103), 0.05, 0.35, 'sine', 0.01);
+      tone(hz(108), 0.1, 0.25, 'triangle', 0.004, { soften: 5000 });
+    },
     // The desk bell: a struck bell with a shimmer (rusty: dull and short;
     // Orbital: a synth ping; Spirit Realm: a crystal chime). The plunger's click first.
     bell(data, tier = 1) {
@@ -555,6 +566,59 @@ const Sfx = (() => {
       currentGroup = 'sting';
       stings[tier](options);
       currentGroup = null;
+    },
+
+    // The Ascension (a perfect song, see game.js): a breath of air rising, a
+    // harp sweeping up two and a half octaves and a soft choir chord (an
+    // "aah": each voice two sines a hair apart, so they shimmer, with a quiet
+    // reed an octave up) swelling under it, then a high glint at the top.
+    // About 2.8 s, starting `at` seconds from now. It has a gain of its own, so
+    // ascensionStop() (a skip) can fade it out quickly instead of clicking off.
+    ascension({ at = 0 } = {}) {
+      this.ascensionStop(0);
+      if (off()) return;
+      const bus = ctx.createGain();
+      bus.gain.value = 1;
+      bus.connect(Mixer.effectsInput());
+      ascensionBus = bus;
+      currentGroup = 'ascension';
+      output = bus;
+      try {
+        noise(at, 1.3, 0.008, { freq: 700, to: 7000, q: 0.6, attack: 0.5 });   // air, rising
+        for (const [note, level] of ASCENSION.choir) {
+          const f = hz(note);
+          tone(f, at, ASCENSION.hold, 'sine', 0.0095 * level, { attack: ASCENSION.swell });
+          tone(f * 1.0035, at + 0.03, ASCENSION.hold, 'sine', 0.0085 * level, { attack: ASCENSION.swell });
+          tone(f * 2, at + 0.06, ASCENSION.hold * 0.85, 'triangle', 0.0024 * level, { attack: ASCENSION.swell, soften: 1600 });
+        }
+        const scale = [0, 2, 4, 7, 9];
+        for (let i = 0; i < ASCENSION.harp; i++) {
+          const note = 60 + 12 * Math.floor(i / 5) + scale[i % 5];
+          const start = at + 0.08 + i * ASCENSION.gap;
+          tone(hz(note), start, 1.1, 'triangle', 0.019);
+          tone(hz(note + 12), start, 0.45, 'sine', 0.005);
+        }
+        const top = at + 0.08 + ASCENSION.harp * ASCENSION.gap + 0.05;
+        tone(hz(96), top, 1.2, 'sine', 0.012);          // the glint at the top
+        tone(hz(96) * 1.0019, top + 0.01, 1.2, 'sine', 0.008);
+        tone(hz(103), top + 0.12, 0.9, 'sine', 0.006);
+      } finally {
+        output = null;
+        currentGroup = null;
+      }
+    },
+    // Cut the Ascension's sounds short (a skip): faded out over `fade` seconds.
+    ascensionStop(fade = 0.08) {
+      const bus = ascensionBus;
+      ascensionBus = null;
+      if (!bus || !ctx) { this.hush('ascension'); return; }
+      const t = ctx.currentTime;
+      bus.gain.cancelScheduledValues(t);
+      bus.gain.setValueAtTime(bus.gain.value, t);
+      bus.gain.linearRampToValueAtTime(0, t + fade);
+      const done = () => { this.hush('ascension'); bus.disconnect(); };
+      if (fade <= 0) done();
+      else setTimeout(done, (fade + 0.04) * 1000);
     },
 
     fanfare() {
