@@ -1,0 +1,9 @@
+  [webkit] the bubble says: "Gold for 'Blinding Lights'.The Weeknd would be proud."
+✓ [webkit] lobby 6, 15 records: 11 on the wall; clicked: "Gold for 'Blinding Lights'.The Weeknd would be proud."; no errors
+[webkit] 1 checks passed
+  [webkit-iPhone13] the bubble says: "Gold for 'Blinding Lights'.The Weeknd would be proud."
+✓ [webkit-iPhone13] lobby 0, 15 records: 11 on the wall; clicked: "Gold for 'Blinding Lights'.The Weeknd would be proud."; no errors
+[webkit-iPhone13] 1 checks passed
+  [firefox] the bubble says: "Gold for 'Blinding Lights'.The Weeknd would be proud."
+✓ [firefox] lobby 3, 15 records: 11 on the wall; clicked: "Gold for 'Blinding Lights'.The Weeknd would be proud."; no errors
+[firefox] 1 checks passed
