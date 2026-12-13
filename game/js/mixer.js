@@ -272,11 +272,8 @@ const Mixer = (() => {
     clearParam(param);
     param.setValueAtTime(v, now);
   }
-  // Take every change off an AudioParam, a fade under way included, so a new
-  // value can be set now. (Firefox has no cancelAndHoldAtTime, and cancelling
-  // from now there leaves a fade-out that has already begun, then refuses
-  // anything new until it ends: the recap after a song with nothing banked
-  // starts while the song's fade-out is still going.)
+  // Take every change off an AudioParam, so a new value can be set now.
+  // (Not a value curve under way in Firefox: see fadeTo.)
   function clearParam(param) {
     param.cancelScheduledValues(0);
   }
@@ -395,11 +392,14 @@ const Mixer = (() => {
     hold(param);
     const from = param.value;
     const start = ctx.currentTime + 0.005;
-    if (level < from && param.setValueCurveAtTime) {
+    if (level < from) {
       const steps = Math.max(8, Math.round(seconds * 30));
       const curve = new Float32Array(steps + 1);
       for (let i = 0; i <= steps; i++) { const x = 1 - i / steps; curve[i] = level + (from - level) * x * x; }
-      param.setValueCurveAtTime(curve, start, seconds);
+      if (param.cancelAndHoldAtTime && param.setValueCurveAtTime) param.setValueCurveAtTime(curve, start, seconds);
+      // (Firefox can't cut a value curve short once it has begun, and refuses
+      // any new value until it ends: there, the same shape in short straight steps)
+      else for (let i = 1; i <= steps; i++) param.linearRampToValueAtTime(curve[i], start + seconds * (i / steps));
     } else {
       param.linearRampToValueAtTime(level, start + seconds);
     }

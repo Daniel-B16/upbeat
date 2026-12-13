@@ -151,7 +151,7 @@ async function ride({ mode = 'unlimited', songs = 2, covers = ['colourful', 'lig
     const series = [];
     for (let k = 0; k < 6; k++) { series.push(await p.evaluate(() => +Mixer.levels().fade.toFixed(2))); await p.waitForTimeout(280); }
     if (ENGINE === 'firefox') console.log(`  [${tag}] recap ${i + 1} fade every 0.28 s: ${series.join(' ')}${await p.evaluate(() => (window.__recapErr ? ' ERROR ' + window.__recapErr : ''))}`);
-    const r = await p.evaluate(() => { const panel = document.querySelector('.panel'); return { title: document.getElementById('sumTitle').textContent, tint: panel.classList.contains('cover-tint') ? panel.style.getPropertyValue('--cover') : null, sleeve: document.getElementById('sumSleeve').className, music: !document.getElementById('music').paused, fade: +Mixer.levels().fade.toFixed(2) }; });
+    const r = await p.evaluate(() => { const panel = document.querySelector('.panel'); return { title: document.getElementById('sumTitle').textContent, tint: panel.classList.contains('cover-tint') ? panel.style.getPropertyValue('--cover') : null, sleeve: document.getElementById('sumSleeve').className, music: !document.getElementById('music').paused, fade: +Mixer.levels().fade.toFixed(2), err: window.__recapErr || null }; });
     recaps.push(r);
     if (recapShots) await shot(p, `recap-${covers[i]}`);
     await p.click('#nextBtn');
@@ -176,6 +176,7 @@ async function ride({ mode = 'unlimited', songs = 2, covers = ['colourful', 'lig
   const back = await p.evaluate(() => ({ arrival: document.body.classList.contains('in-arrival'), scene: getComputedStyle(document.getElementById('scene')).display }));
   // checks
   recaps.forEach((r, i) => {
+    assert.equal(r.err, null, `the recap music ran (${r.err})`);
     assert.equal(r.music, true, `music under recap ${i + 1}`);
     assert.ok(Math.abs(r.fade - 0.25) < 0.03, `at a quarter (${r.fade})`);
     if (covers[i] === 'fail') assert.match(r.sleeve, /no-cover/); else assert.ok(r.tint, `tinted (${covers[i]})`);
