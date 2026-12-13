@@ -263,8 +263,16 @@ const Mixer = (() => {
     const now = ctx.currentTime;
     const v = param.value;
     if (param.cancelAndHoldAtTime) param.cancelAndHoldAtTime(now);
-    else param.cancelScheduledValues(now);
+    else clearParam(param);
     param.setValueAtTime(v, now);
+  }
+  // Take every change off an AudioParam, a fade under way included, so a new
+  // value can be set now. (Firefox has no cancelAndHoldAtTime, and cancelling
+  // from now there leaves a fade-out that has already begun, then refuses
+  // anything new until it ends: the recap after a song with nothing banked
+  // starts while the song's fade-out is still going.)
+  function clearParam(param) {
+    param.cancelScheduledValues(0);
   }
   // Glide a gain to a value; quick by default, so slider moves don't click.
   function glide(param, value, seconds = 0.03) {
@@ -308,7 +316,7 @@ const Mixer = (() => {
     levelGain.gain.setValueAtTime(1, now);            // every song starts un-nudged
     muffle(0, 0);                                     // …and clear (not muffled)
     if (echoUsed) echo(false, { cut: true });          // …and no echo tail left over
-    fadeGain.gain.cancelScheduledValues(now);
+    clearParam(fadeGain.gain);
     fadeGain.gain.setValueAtTime(0, now);
     fadeGain.gain.linearRampToValueAtTime(1, now + MIX.fadeIn);
     // Measure the preview's own level (before any gain) for a moment, then nudge it.

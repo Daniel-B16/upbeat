@@ -557,7 +557,7 @@
     } catch (err) {
       state.inRide = false;
       elevator.reset();
-      $('indicator').classList.remove('moving', 'down');
+      groundIndicator();
       showScreen('title');
       $('titleError').textContent = 'Couldn’t reach the song service. Check your internet connection and try again.';
     } finally {
@@ -573,6 +573,12 @@
     const from = elevator.descending().floor;
     $('floorNum').textContent = floorLabel(Math.round(from));
     if (from > 0) $('indicator').classList.add('moving', 'down');
+  }
+  // The header's floor display back on G, still (the car is back on the ground floor)
+  function groundIndicator() {
+    $('floorNum').textContent = floorLabel(0);
+    $('indicator').setAttribute('aria-label', 'Floor G');
+    $('indicator').classList.remove('moving', 'down');
   }
 
   function setStartButtonsDisabled(disabled) {
@@ -1426,15 +1432,21 @@
     const round = state.round;
     if (round.audioFailed || !music.src || music.src === SILENT_WAV) return;
     recapMusic = { round };
-    Mixer.muffle(0, MIX.recapIn);
-    const attempt = startMusic();
-    Mixer.fadeTo(MIX.recapLevel, MIX.recapIn);
-    if (attempt) attempt.catch(() => { if (recapMusic && recapMusic.round === round) { recapMusic = null; musicWanted = false; } });
+    try {
+      Mixer.muffle(0, MIX.recapIn);
+      const attempt = startMusic();
+      Mixer.fadeTo(MIX.recapLevel, MIX.recapIn);
+      if (attempt) attempt.catch(() => { if (recapMusic && recapMusic.round === round) { recapMusic = null; musicWanted = false; } });
+    } catch (e) {
+      // (the music under the recap is a nicety: if it can't play, the recap goes on in silence)
+      recapMusic = null;
+      stopMusic();
+    }
   }
   function endRecapMusic(then) {
     if (!recapMusic) { then(); return; }
     recapMusic = null;
-    Mixer.fadeTo(0, MIX.recapOut);
+    try { Mixer.fadeTo(0, MIX.recapOut); } catch (e) { /* stopped below */ }
     setTimeout(() => { if (!state.playing) stopMusic(); then(); }, MIX.recapOut * 1000 + 20);
   }
 
@@ -2158,6 +2170,7 @@
       }
     }
     elevator.reset();
+    groundIndicator();
     setStartButtonsDisabled(false);
     goHome();
   }

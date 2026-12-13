@@ -34,6 +34,7 @@ async function open(opts = {}) {
   p.touch = Boolean(DEVICE || opts.phone);
   await p.route('https://itunes.apple.com/lookup**', async (route) => {
     if (opts.lookupDelay) await new Promise((r) => setTimeout(r, opts.lookupDelay));
+    if (opts.lookupFail === 'status') { await route.fulfill({ status: 503, contentType: 'text/plain', body: '' }); return; }
     if (opts.lookupFail) { await route.abort(); return; }
     const url = new URL(route.request().url());
     const ids = (url.searchParams.get('id') || '').split(',').map(Number);
@@ -88,8 +89,10 @@ async function toFinal(p, mode) {
 
 // The loading arrival: a slow load; frames of the scene (Chromium: the strip)
 async function loading({ delay = 2200, frames = null, fail = false } = {}) {
+  // (fail: true = the connection fails; 'status' = Apple answers with an error)
   const p = await open({ lookupDelay: delay, lookupFail: fail });
   await pin(p, ['blinding-lights'], 'unlimited');
+  if (fail) await p.evaluate(() => { window.__js = []; const t0 = performance.now(); const add = Node.prototype.appendChild; Node.prototype.appendChild = function (el) { if (el && el.tagName === 'SCRIPT' && /itunes/.test(el.src)) { const t = () => Math.round(performance.now() - t0); el.addEventListener('error', () => window.__js.push('error@' + t())); el.addEventListener('load', () => window.__js.push('load@' + t())); window.__js.push('ask@' + t()); } return add.call(this, el); }; });
   await p.evaluate(() => { window.__ev = []; const t0 = performance.now(); const log = (k) => window.__ev.push([k, Math.round(performance.now() - t0)]); const d = Sfx.ding; Sfx.ding = (...a) => { log('ding'); return d.apply(Sfx, a); }; const b = Sfx.blip; Sfx.blip = (f, o) => { log('blip ' + f); return b.call(Sfx, f, o); }; });
   const start = Date.now();
   await p.click('#unlimitedBtn');
@@ -102,11 +105,14 @@ async function loading({ delay = 2200, frames = null, fail = false } = {}) {
   }
   let failInfo = '';
   if (fail) {
-    await p.waitForTimeout(3000);
+    await p.waitForTimeout(250);
     const waiting = await p.evaluate(() => ({ d: __el.descending(), shut: __el.doorsShut(), num: document.getElementById('floorNum').textContent }));
     const t0 = Date.now();
-    await p.waitForFunction(() => !document.getElementById('screen-title').hidden, null, { timeout: 40000 });
-    failInfo = ` (at 3 s: floor ${waiting.d ? waiting.d.floor.toFixed(1) : '-'}, display ${waiting.num}, doors ${waiting.shut ? 'shut' : 'open'}; back at the lobby ${((Date.now() - start) / 1000).toFixed(1)} s after the click; then: car at ${await p.evaluate(() => (__el.descending() ? 'descending' : 'G'))}, display ${await p.textContent('#floorNum')})`;
+    await p.waitForFunction(() => !document.getElementById('screen-title').hidden, null, { timeout: 40000 }).catch(async (e) => {
+      throw new Error(`not back after 43 s; Apple asked/answered: ${(await p.evaluate(() => window.__js)).slice(0, 14).join(' ')}; panel: ${await p.textContent('#loadingDetail')}`);
+    });
+    failInfo += ` [Apple: ${(await p.evaluate(() => window.__js)).slice(0, 8).join(' ')}]`;
+    failInfo = ` (at 0.25 s: floor ${waiting.d ? waiting.d.floor.toFixed(1) : '-'}, display ${waiting.num}, doors ${waiting.shut ? 'shut' : 'open'}; back at the lobby ${((Date.now() - start) / 1000).toFixed(1)} s after the click; then: car at ${await p.evaluate(() => (__el.descending() ? 'descending' : 'G'))}, display ${await p.textContent('#floorNum')})`;
     await p.waitForTimeout(300);
   } else await p.waitForTimeout(delay + 2500);
   const ev = await p.evaluate(() => window.__ev);
@@ -220,6 +226,8 @@ async function appleArtwork() {
   if (ENGINE === 'chromium' && !DEVICE) {
     await run('apple', appleArtwork);
     await run('loading strip', () => loading({ delay: 2200, frames: [0.15, 0.5, 0.9, 1.3, 1.8, 2.3, 2.45, 2.6, 2.75, 2.95, 3.3, 3.9] }));
+    await run('loading fail', () => loading({ fail: true, delay: 0 }));
+    await run('loading fail (an error answer)', () => loading({ fail: 'status', delay: 0 }));
     await run('recap shots', () => ride({ mode: 'unlimited', songs: 3, covers: ['colourful', 'light', 'dark'], recapShots: true }));
     await run('final daily desktop', () => ride({ mode: 'daily', songs: 2, covers: ['green', 'fail'], home: 20, start: 72, finalShot: true }));
     await run('final daily phone', () => ride({ mode: 'daily', songs: 2, covers: ['colourful', 'grey'], home: 20, start: 72, phone: true, finalShot: true }));
@@ -227,10 +235,12 @@ async function appleArtwork() {
   } else if (ENGINE === 'firefox') {
     await run('audio clock', audioClock);
     await run('loading', () => loading({ delay: 1500 }));
-    await run('loading fail', () => loading({ fail: true }));
+    await run('loading fail', () => loading({ fail: true, delay: 0 }));
+    await run('loading fail (an error answer)', () => loading({ fail: 'status', delay: 0 }));
     await run('daily ride', () => ride({ mode: 'daily', songs: 5, covers: ['colourful', 'light', 'dark', 'fail', 'green'], home: 20, start: 3 }));
   } else if (!DEVICE) {   // webkit desktop
     await run('loading', () => loading({ delay: 1500 }));
+    await run('loading fail', () => loading({ fail: true, delay: 0 }));
     await run('unlimited ride', () => ride({ mode: 'unlimited', songs: 5, covers: ['dark', 'colourful', 'fail', 'light', 'green'], start: 160 }));
     await run('reduced', () => ride({ mode: 'daily', songs: 2, covers: ['light', 'dark'], reduced: true, start: 40 }));
   } else {   // iPhone
