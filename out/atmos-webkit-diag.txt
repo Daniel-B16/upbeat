@@ -1,0 +1,32 @@
+  [webkit] bed0: 67 ms, 11.0 s at 22050 + 23.0 s at 22050
+  [webkit] bed1: 2031 ms, 13.0 s at 22050 + 29.0 s at 22050
+  [webkit] bed2: 299 ms, 17.0 s at 22050 + 26.0 s at 22050
+  [webkit] bed3: 135 ms, 19.0 s at 22050 + 31.0 s at 22050
+  [webkit] bed4: 339 ms, 14.0 s at 22050 + 27.0 s at 22050
+  [webkit] bed5: 373 ms, 16.0 s at 22050 + 25.0 s at 22050
+  [webkit] bed6: 323 ms, 16.0 s at 22050 + 21.0 s at 22050
+  [webkit] music0: 1070 ms, 56.8 s at 22050
+  [webkit] music1: 1255 ms, 41.7 s at 22050
+  [webkit] music2: 1012 ms, 45.7 s at 22050
+  [webkit] music3: 1349 ms, 44.7 s at 22050
+  [webkit] music4: 1778 ms, 39.2 s at 22050
+  [webkit] music5: 1163 ms, 34.3 s at 22050
+  [webkit] music6: 1733 ms, 54.9 s at 22050
+✗ [webkit] flow 1: page.evaluate: Target page, context or browser has been closed
+[webkit] 0 checks passed
+  [webkit-iPhone13] bed0: 1831 ms, 11.0 s at 22050 + 23.0 s at 22050
+  [webkit-iPhone13] bed1: 495 ms, 13.0 s at 22050 + 29.0 s at 22050
+  [webkit-iPhone13] bed2: 388 ms, 17.0 s at 22050 + 26.0 s at 22050
+  [webkit-iPhone13] bed3: 166 ms, 19.0 s at 22050 + 31.0 s at 22050
+  [webkit-iPhone13] bed4: 408 ms, 14.0 s at 22050 + 27.0 s at 22050
+  [webkit-iPhone13] bed5: 391 ms, 16.0 s at 22050 + 25.0 s at 22050
+  [webkit-iPhone13] bed6: 344 ms, 16.0 s at 22050 + 21.0 s at 22050
+  [webkit-iPhone13] music0: 1163 ms, 56.8 s at 22050
+  [webkit-iPhone13] music1: 1362 ms, 41.7 s at 22050
+  [webkit-iPhone13] music2: 1108 ms, 45.7 s at 22050
+  [webkit-iPhone13] music3: 1358 ms, 44.7 s at 22050
+  [webkit-iPhone13] music4: 1946 ms, 39.2 s at 22050
+  [webkit-iPhone13] music5: 1312 ms, 34.3 s at 22050
+  [webkit-iPhone13] music6: 1809 ms, 54.9 s at 22050
+✗ [webkit-iPhone13] flow 1: page.evaluate: Target page, context or browser has been closed
+[webkit-iPhone13] 0 checks passed
