@@ -1,32 +1,76 @@
-  [webkit] bed0: 67 ms, 11.0 s at 22050 + 23.0 s at 22050
-  [webkit] bed1: 2031 ms, 13.0 s at 22050 + 29.0 s at 22050
-  [webkit] bed2: 299 ms, 17.0 s at 22050 + 26.0 s at 22050
-  [webkit] bed3: 135 ms, 19.0 s at 22050 + 31.0 s at 22050
-  [webkit] bed4: 339 ms, 14.0 s at 22050 + 27.0 s at 22050
-  [webkit] bed5: 373 ms, 16.0 s at 22050 + 25.0 s at 22050
-  [webkit] bed6: 323 ms, 16.0 s at 22050 + 21.0 s at 22050
-  [webkit] music0: 1070 ms, 56.8 s at 22050
-  [webkit] music1: 1255 ms, 41.7 s at 22050
-  [webkit] music2: 1012 ms, 45.7 s at 22050
-  [webkit] music3: 1349 ms, 44.7 s at 22050
-  [webkit] music4: 1778 ms, 39.2 s at 22050
-  [webkit] music5: 1163 ms, 34.3 s at 22050
-  [webkit] music6: 1733 ms, 54.9 s at 22050
+    [webkit] 0.0 s: unlocked
+    [webkit] 31.3 s: CRASH
 ✗ [webkit] flow 1: page.evaluate: Target page, context or browser has been closed
-[webkit] 0 checks passed
-  [webkit-iPhone13] bed0: 1831 ms, 11.0 s at 22050 + 23.0 s at 22050
-  [webkit-iPhone13] bed1: 495 ms, 13.0 s at 22050 + 29.0 s at 22050
-  [webkit-iPhone13] bed2: 388 ms, 17.0 s at 22050 + 26.0 s at 22050
-  [webkit-iPhone13] bed3: 166 ms, 19.0 s at 22050 + 31.0 s at 22050
-  [webkit-iPhone13] bed4: 408 ms, 14.0 s at 22050 + 27.0 s at 22050
-  [webkit-iPhone13] bed5: 391 ms, 16.0 s at 22050 + 25.0 s at 22050
-  [webkit-iPhone13] bed6: 344 ms, 16.0 s at 22050 + 21.0 s at 22050
-  [webkit-iPhone13] music0: 1163 ms, 56.8 s at 22050
-  [webkit-iPhone13] music1: 1362 ms, 41.7 s at 22050
-  [webkit-iPhone13] music2: 1108 ms, 45.7 s at 22050
-  [webkit-iPhone13] music3: 1358 ms, 44.7 s at 22050
-  [webkit-iPhone13] music4: 1946 ms, 39.2 s at 22050
-  [webkit-iPhone13] music5: 1312 ms, 34.3 s at 22050
-  [webkit-iPhone13] music6: 1809 ms, 54.9 s at 22050
+    [webkit] 0.0 s: unlocked
+    [webkit] 4.4 s: bed and music: bed 5 / music 5
+    [webkit] 4.4 s: rang
+    [webkit] 7.6 s: duck back
+    [webkit] 8.6 s: music off
+    [webkit] 8.7 s: music on
+    [webkit] 9.1 s: effects 0
+    [webkit] 9.1 s: effects back
+    [webkit] 9.3 s: ride started
+    [webkit] 11.6 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit] 11.6 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit] 11.7 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit] 11.7 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit] 11.9 s: song
+    [webkit] 12.0 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit] 13.7 s: final
+✓ [webkit] lobby 5: bed and music, the bell ducks (0.501) and back (1), Settings off and on, effects 0 silent, loading bed 0 only, song and recap silent, final lobby bed 0 / music 0, home again bed 5 / music 5
+    [webkit] 0.0 s: unlocked
+    [webkit] 4.0 s: bed and music: bed 2 / music 2
+    [webkit] 4.0 s: rang
+    [webkit] 7.2 s: duck back
+    [webkit] 7.8 s: music off
+    [webkit] 7.9 s: music on
+    [webkit] 8.3 s: effects 0
+    [webkit] 8.3 s: effects back
+    [webkit] 8.5 s: ride started
+    [webkit] 10.7 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit] 10.8 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit] 10.8 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit] 10.8 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit] 10.9 s: song
+    [webkit] 11.1 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit] 12.7 s: final
+✓ [webkit] lobby 2: bed and music, the bell ducks (0.501) and back (1), Settings off and on, effects 0 silent, loading bed 0 only, song and recap silent, final lobby bed 0 / music 0, home again bed 2 / music 2
+[webkit] 2 checks passed
+    [webkit-iPhone13] 0.0 s: unlocked
+    [webkit-iPhone13] 30.5 s: CRASH
 ✗ [webkit-iPhone13] flow 1: page.evaluate: Target page, context or browser has been closed
-[webkit-iPhone13] 0 checks passed
+    [webkit-iPhone13] 0.0 s: unlocked
+    [webkit-iPhone13] 4.3 s: bed and music: bed 5 / music 5
+    [webkit-iPhone13] 4.3 s: rang
+    [webkit-iPhone13] 7.6 s: duck back
+    [webkit-iPhone13] 8.4 s: music off
+    [webkit-iPhone13] 8.5 s: music on
+    [webkit-iPhone13] 8.9 s: effects 0
+    [webkit-iPhone13] 8.9 s: effects back
+    [webkit-iPhone13] 9.4 s: ride started
+    [webkit-iPhone13] 11.7 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit-iPhone13] 11.7 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit-iPhone13] 11.8 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit-iPhone13] 11.8 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit-iPhone13] 11.9 s: song
+    [webkit-iPhone13] 12.0 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit-iPhone13] 13.7 s: final
+✓ [webkit-iPhone13] lobby 5: bed and music, the bell ducks (0.501) and back (1), Settings off and on, effects 0 silent, loading bed 0 only, song and recap silent, final lobby bed 0 / music 0, home again bed 5 / music 5
+    [webkit-iPhone13] 0.0 s: unlocked
+    [webkit-iPhone13] 4.0 s: bed and music: bed 2 / music 2
+    [webkit-iPhone13] 4.0 s: rang
+    [webkit-iPhone13] 7.3 s: duck back
+    [webkit-iPhone13] 8.0 s: music off
+    [webkit-iPhone13] 8.1 s: music on
+    [webkit-iPhone13] 8.5 s: effects 0
+    [webkit-iPhone13] 8.5 s: effects back
+    [webkit-iPhone13] 8.9 s: ride started
+    [webkit-iPhone13] 11.2 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit-iPhone13] 11.2 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit-iPhone13] 11.3 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit-iPhone13] 11.3 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit-iPhone13] 11.4 s: song
+    [webkit-iPhone13] 11.5 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit-iPhone13] 13.3 s: final
+✓ [webkit-iPhone13] lobby 2: bed and music, the bell ducks (0.501) and back (1), Settings off and on, effects 0 silent, loading bed 0 only, song and recap silent, final lobby bed 0 / music 0, home again bed 2 / music 2
+[webkit-iPhone13] 2 checks passed
