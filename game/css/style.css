@@ -153,6 +153,7 @@ body[data-tier="6"] .logo-arrow { filter: drop-shadow(0 0 10px var(--accent)) dr
 .indicator .num { font-size: 26px; color: var(--led); text-shadow: 0 0 6px var(--led); min-width: 3ch; text-align: center; }
 .indicator .arrow { color: var(--led); font-size: 14px; opacity: 0.25; }
 .indicator.moving .arrow { opacity: 1; animation: blink 0.4s steps(2) infinite; }
+.indicator.down .arrow { display: inline-block; transform: rotate(180deg); }   /* coming down at the start of a ride */
 body[data-tier="0"] .indicator .num { animation: flicker 3s steps(1) infinite; }
 
 /* ---------- layout ---------- */
@@ -355,8 +356,75 @@ body[data-tier="6"] .fly-pts.size-big { text-shadow: 3px 3px 0 #6e5bb8, -1px -1p
 .round-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
 
 /* ---------- summary ---------- */
-.summary-head { display: flex; gap: 14px; align-items: center; margin-bottom: 14px; }
-.sum-art { width: 96px; height: 96px; border: 4px solid var(--ink); image-rendering: pixelated; flex-shrink: 0; }
+.summary-head { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin-bottom: 14px; }
+.sum-text { flex: 1 1 150px; min-width: 0; }
+/* The recap's reveal (game.js revealCover): the cover slides in, then its
+   record slides halfway out from behind it and spins (a sprite of pixel-art
+   frames from cover.js, stepped through: crisp pixels). --disc-px: the record's
+   size in its own pixels (each 3 screen pixels). */
+.sum-sleeve {
+  --sleeve: 128px;
+  --disc-px: 40;
+  --disc: calc(var(--disc-px) * 3px);
+  position: relative;
+  flex: none;
+  width: var(--sleeve);
+  height: var(--sleeve);
+  margin-right: calc(var(--disc) / 2);   /* room for the record, halfway out */
+}
+.sum-art {
+  position: relative;
+  z-index: 1;
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  border: 4px solid var(--ink);
+  box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.45);
+  background: var(--panel-lo);
+}
+.sum-record {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--disc);
+  height: var(--disc);
+  margin: calc(var(--disc) / -2) 0 0 calc(var(--disc) / -2);
+  overflow: hidden;
+  transform: translateX(calc(var(--sleeve) / 2));
+}
+.sum-record canvas {
+  display: block;
+  width: var(--disc);
+  height: calc(var(--disc) * 16);
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  animation: record-spin 3.2s steps(16) infinite;   /* a slow turn: 16 frames */
+}
+.sum-sleeve:not(.reveal) > * { visibility: hidden; }   /* (until the cover is here) */
+.sum-sleeve.reveal .sum-art { animation: sleeve-in 0.36s steps(4) both; }
+.sum-sleeve.reveal .sum-record { animation: record-out 0.48s steps(6) 0.36s both; }
+@keyframes sleeve-in { from { transform: translateX(-28px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes record-out { from { transform: none; } to { transform: translateX(calc(var(--sleeve) / 2)); } }
+@keyframes record-spin { to { transform: translateY(-100%); } }
+/* No cover: the record on its own, where the cover would be */
+.sum-sleeve.no-cover { width: var(--disc); height: var(--disc); margin-right: 0; }
+.sum-sleeve.no-cover .sum-art { display: none; }
+.sum-sleeve.no-cover .sum-record { transform: none; }
+.sum-sleeve.no-cover.reveal .sum-record { animation: sleeve-in 0.36s steps(4) both; }
+@media (max-width: 760px) { .sum-sleeve { --sleeve: 104px; --disc-px: 32; } }
+@media (max-width: 360px) { .sum-sleeve { --sleeve: 88px; --disc-px: 28; } }
+@media (prefers-reduced-motion: reduce) {
+  .sum-record canvas, .sum-sleeve.reveal .sum-art, .sum-sleeve.reveal .sum-record { animation: none; }   /* no slide, no spin */
+}
+/* The recap's panel in the cover's main colour (game.js tintPanel: readable
+   text and buttons are worked out in cover.js) */
+.panel.cover-tint {
+  border-color: var(--cover);
+  box-shadow: 0 0 0 2px var(--ink), inset 4px 4px 0 var(--panel-hi), inset -4px -4px 0 var(--panel-lo), 6px 6px 0 rgba(0, 0, 0, 0.4);
+  transition: border-color 0.4s steps(4), background-color 0.8s, color 0.8s;
+}
+.panel.cover-tint a { color: var(--accent-text); }
 .sum-title { font-size: 14px; color: var(--accent-text, var(--accent)); margin-bottom: 6px; }
 .sum-artist { margin-bottom: 6px; }
 .sum-floors { font-size: 9px; color: var(--good-text, var(--good)); margin: 0; }
@@ -404,6 +472,7 @@ body[data-tier="6"] .fly-pts.size-big { text-shadow: 3px 3px 0 #6e5bb8, -1px -1p
   .layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .scene-box { height: 34vh; min-height: 220px; }
   body.in-compare .scene-box { height: 50vh; min-height: 300px; } /* more room for the comparison (no keyboard here) */
+  body.in-arrival .scene-box { height: 50vh; min-height: 300px; }  /* …and for the lobby at the end of a ride */
   .panel { max-height: none; overflow: visible; }
   .box { padding: 14px; }
   .row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
@@ -483,6 +552,21 @@ body.in-lobby .footer { background: rgba(0, 0, 0, 0.78); padding: 8px 12px; }
   box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.4);
 }
 body.in-compare .compare-canvas { display: block; }
+/* The end of a ride: the lobby you reached (game.js showArrival) in the building's
+   place, sized to a whole number of pixels like the comparison. */
+.arrival-canvas {
+  display: none;
+  box-sizing: content-box;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  border: 4px solid var(--ink);
+  background: #000;
+  box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.4);
+}
+body.in-arrival .arrival-canvas { display: block; }
+body.in-arrival.arrival-hover .arrival-canvas { cursor: pointer; }
+body.in-arrival #scene,
+body.in-arrival .scene-fx { display: none; }
 body.in-compare #scene,
 body.in-compare .scene-fx { display: none; }      /* the building and its banners wait offstage */
 body.in-compare .tier-name { visibility: hidden; } /* (keeps the box where it is) */
@@ -1088,4 +1172,4 @@ body.kb.kb-side .scene-wrap { flex: 0 0 var(--strip, 200px); }
 @media (prefers-reduced-motion: reduce) {
   .desk-bubble { animation: none; }
 }
-body:not(.in-lobby) .desk-bubble { display: none; }
+body:not(.in-lobby):not(.in-arrival) .desk-bubble { display: none; }   /* (the title lobby, or the lobby at the end of a ride) */

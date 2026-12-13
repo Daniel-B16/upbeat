@@ -41,7 +41,9 @@ const ITunes = (() => {
     if (!result || !result.previewUrl) return null;
     return {
       previewUrl: result.previewUrl,
-      artwork: (result.artworkUrl100 || '').replace('100x100bb', '300x300bb'),
+      // the cover: 600×600 for the recap (300×300 if that won't load: see coverFor() in game.js)
+      artwork: (result.artworkUrl100 || '').replace('100x100bb', '600x600bb'),
+      artworkSmall: (result.artworkUrl100 || '').replace('100x100bb', '300x300bb'),
       link: result.trackViewUrl || '',
     };
   }
@@ -98,7 +100,7 @@ const ITunes = (() => {
     await lookupMany(songs);
   }
 
-  // Returns { previewUrl, artwork, link } or null if no preview was found.
+  // Returns { previewUrl, artwork, artworkSmall, link } or null if no preview was found.
   async function findPreview(song) {
     if (!cache.has(song.id)) {
       if (song.itunesId) await lookupMany([song]);

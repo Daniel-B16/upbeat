@@ -286,6 +286,15 @@ function createElevator(canvas, hooks = {}) {
   let settled = [];    // callbacks waiting for the car to stop with its doors open
   let held = false;    // closeDoors() is holding the doors shut while the car stands still
   let shutWaiting = [];// callbacks waiting for the doors to be fully shut
+  // The start of a ride (see callDown()): the car comes down the shaft to the
+  // ground floor, doors shut, while the songs load. It starts DESCENT.from
+  // floors up and heads for DESCENT.wait; once the songs are in (callReady())
+  // it carries on to the ground floor, quicker the further it has to go, so a
+  // quick load means a quick arrival; there it dings and the doors open.
+  // Floors per second: `speed` (at most) on the way to the wait floor, easing in;
+  // after that 1.5 + `fast` per floor still to go.
+  const DESCENT = { from: 8, wait: 3, speed: 5, fast: 4.5 };
+  let descent = null;  // { ready: the songs are in } while the car comes down
   let doorMotion = 0;  // -1 closing, 1 opening, 0 still: the door sound plays once per movement
   let music = false;   // is a song playing? Then the speakers send out notes
   let notes = [];      // music notes floating out of the car: { x, y, vx, vy, age, glyph, color }
@@ -1765,6 +1774,7 @@ function createElevator(canvas, hooks = {}) {
     updateNotes(dt);
 
     const run = (list) => list.forEach((fn) => fn());
+    if (descent) { comeDown(dt, run); return; }
     if (held || shown < target) { // shut: held shut, or about to move
       if (doors > 0) {
         if (doorMotion !== -1 && hooks.onDoors) hooks.onDoors(false);
@@ -1808,6 +1818,40 @@ function createElevator(canvas, hooks = {}) {
       arriveGlow = 0.8;
       if (hooks.onArrive) hooks.onArrive(target);
     }
+  }
+
+  // The loading arrival (see DESCENT): the doors stay shut while the car comes
+  // down; the floors it passes are told to the game (onPassDown); on the ground
+  // floor it arrives (onArrive: the ding) and the doors open.
+  function comeDown(dt, run) {
+    if (doors > 0) {   // (shut first, if they weren't)
+      if (doorMotion !== -1 && hooks.onDoors) hooks.onDoors(false);
+      doorMotion = -1;
+      doors = Math.max(0, doors - dt / DOOR_TIME);
+      if (doors > 0) return;
+      doorMotion = 0;
+    }
+    const goal = descent.ready ? 0 : DESCENT.wait;
+    if (shown > goal) {
+      const left = shown - goal;
+      const speed = reduceMotion ? 200 : descent.ready ? 1.5 + DESCENT.fast * left : Math.min(DESCENT.speed, 1.2 + 2.2 * left);
+      shown = Math.max(goal, shown - speed * dt);
+      stringShimmer = 1;
+      const whole = Math.ceil(shown - 1e-6);
+      while (lastWhole > whole) {
+        lastWhole--;
+        if (lastWhole > 0 && hooks.onPassDown) hooks.onPassDown(lastWhole);
+      }
+    }
+    if (descent.ready && shown <= 0) {   // the ground floor: ding, and the doors open
+      shown = 0;
+      lastWhole = 0;
+      descent = null;
+      held = false;
+      arriveGlow = 0.8;
+      if (hooks.onArrive) hooks.onArrive(0);
+    }
+    if (shutWaiting.length && doors <= 0) { const waiting = shutWaiting; shutWaiting = []; run(waiting); }
   }
 
   // While music plays and the doors are open, each speaker sends out a note
@@ -2247,7 +2291,8 @@ function createElevator(canvas, hooks = {}) {
   let lastDraw = -Infinity;
   const motion = () => shown < target || doorMotion !== 0 || (!held && doors < 1) || (held && doors > 0)
     || zoomScale !== (closeUp ? Math.round(pixel * CLOSE_UP) : pixel) || (phones > 0 && phones < 1)
-    || asc !== null || ascNotes.length > 0 || trailAt !== null || trailSparks.length > 0;
+    || asc !== null || ascNotes.length > 0 || trailAt !== null || trailSparks.length > 0
+    || (descent !== null && (shown > (descent.ready ? 0 : DESCENT.wait) || doors > 0));
   function frame(now) {
     if (!motion() && now - lastDraw < 1000 / STILL_FPS - 2) return 1000 / STILL_FPS - (now - lastDraw);
     const dt = Math.min(0.05, (now - lastFrame) / 1000);
@@ -2287,7 +2332,29 @@ function createElevator(canvas, hooks = {}) {
       spiritDone = false; spiritAt = -10; covers = []; stringShimmer = 0;
       asc = null; ascNotes = []; halo = false; trailArmed = false; trailAt = null; trailSparks = []; sunExtra = 0;
       glimpseCache.clear(); glimpseMusic.clear();
+      descent = null;
     },
+    // The start of a ride, while its songs load: the car is DESCENT.from floors
+    // up with its doors shut, and comes down (see DESCENT and comeDown()). With
+    // reduced motion it's simply on the ground floor, doors shut.
+    callDown() {
+      const from = reduceMotion ? 0 : DESCENT.from;
+      shown = from; target = 0; lastWhole = from;
+      doors = 0; doorMotion = 0; held = true;
+      descent = { ready: false };
+      loop.wake();
+    },
+    // The songs are in: on down to the ground floor (straight away if it's
+    // there already), a ding, and the doors open; fn runs once they're open.
+    callReady(fn) {
+      if (fn) settled.push(fn);
+      if (descent) descent.ready = true;
+      else held = false;
+      loop.wake();
+    },
+    // Coming down? (for the game and the tests): null, or { floor, ready }
+    descending: () => (descent ? { floor: shown, ready: descent.ready } : null),
+    DESCENT,
     // Call fn once the car has stopped and its doors are open again.
     onceSettled(fn) { settled.push(fn); },
     // Close the doors where the car stands (with the door sound) and hold them

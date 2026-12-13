@@ -1,8 +1,8 @@
-# Temporary: the Ascension and the gold records in WebKit (desktop, iPhone 13) and Firefox, and screenshots with the real font in Chromium.
-name: ascension-qa
+# Temporary: the start, recap and end of a ride in WebKit (desktop, iPhone 13) and Firefox, and screenshots with the real font in Chromium.
+name: ride-ends-qa
 on:
   push:
-    branches: [tmp-ascension]
+    branches: [tmp-ride-ends]
 permissions:
   contents: write
 jobs:
@@ -23,11 +23,11 @@ jobs:
           pactl set-default-sink dummy || true
       - run: |
           rm -rf out && mkdir -p out
-          (ONLY=wall node qa/asc-ci.js game webkit 2>&1; ONLY=wall node qa/asc-ci.js game webkit "iPhone 13" 2>&1; ONLY=wall node qa/asc-ci.js game firefox 2>&1) | tee out/asc-engines-wall2.txt || true
+          (node qa/ends-ci.js game chromium 2>&1; node qa/ends-ci.js game firefox 2>&1; node qa/ends-ci.js game webkit 2>&1; node qa/ends-ci.js game webkit "iPhone 13" 2>&1) | tee out/ends-engines.txt || true
       - run: |
           git config user.name "upbeat-collector"
           git config user.email "noreply@github.com"
           git add out
-          git commit -m "Ascension QA results" || echo nothing
+          git commit -m "Ride ends QA results" || echo nothing
           git pull --rebase || true
           git push

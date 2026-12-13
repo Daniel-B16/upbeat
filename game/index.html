@@ -49,6 +49,8 @@
           <!-- The "you vs. average" picture (js/compare.js) stands in the building's place while that screen is up -->
           <canvas class="compare-canvas" id="compareCanvas" width="200" height="150"
                   aria-label="Two elevators: today's average rider and you"></canvas>
+          <!-- The end of a ride: the lobby of the zone it ended in (js/lobby.js) stands in the building's place -->
+          <canvas class="arrival-canvas" id="arrivalCanvas" width="200" height="150" aria-hidden="true"></canvas>
           <div class="scene-fx" id="sceneFx" aria-hidden="true"></div>
         </div>
         <div class="tier-name" id="tierName">Condemned Lobby</div>
@@ -109,8 +111,12 @@
         <!-- SUMMARY (after each song) -->
         <div class="screen" id="screen-summary" hidden>
           <div class="summary-head">
-            <img id="sumArt" class="sum-art" alt="" width="96" height="96">
-            <div>
+            <!-- The cover slides in and its record slides halfway out from behind it, spinning (see showSummary) -->
+            <div class="sum-sleeve" id="sumSleeve">
+              <div class="sum-record" id="sumRecord" aria-hidden="true"></div>
+              <img id="sumArt" class="sum-art" alt="" width="128" height="128">
+            </div>
+            <div class="sum-text">
               <p class="sum-title" id="sumTitle"></p>
               <p class="sum-artist" id="sumArtist"></p>
               <p class="sum-floors" id="sumFloors"></p>
@@ -249,6 +255,7 @@
   <script src="js/receptionist.js"></script>
   <script src="js/talk.js"></script>
   <script src="js/gold.js"></script>
+  <script src="js/cover.js"></script>
   <script src="js/lobby.js"></script>
   <script src="js/compare.js"></script>
   <script src="js/streak-fire.js"></script>

@@ -19,6 +19,13 @@
  *   next     there's a better lobby to reach         top      this is the best lobby there is
  * Ground rules: never mention today's songs, and never make anyone feel bad
  * about a streak (only celebrate one that's going).
+ *
+ * THE END OF A RIDE
+ * The ride's results show the lobby of the zone it ended in (see showArrival in
+ * game.js), and its receptionist greets you (ARRIVAL below): one of their
+ * `hello`s, with {Where} filled in ("Floor 87" or "The ground floor"; {WHERE}
+ * for the robot); then, after a Daily that upgrades your own lobby, `yours`;
+ * after an Unlimited ride, `visiting` (it doesn't change your lobby).
  */
 
 const TALK = [
@@ -206,6 +213,58 @@ function talkFits(line, ctx) {
   }
 }
 
+// What each receptionist says when a ride ends in their lobby (see THE END OF A RIDE above).
+const ARRIVAL = [
+  { // 0 the skeleton
+    hello: [['{Where}! Welcome to the', 'Condemned Lobby. Mind the rats.'], ['{Where}? Not bad for', 'somebody with all their skin on.']],
+    yours: 'This is your lobby now. Condolences.',
+    visiting: 'Just visiting? Smart. Very smart.',
+  },
+  { // 1 the temp
+    hello: [['{Where}. Welcome to the', 'Walk-up Offices. Sign in, I guess.'], ['{Where}. Nice.', 'I\'d stand up, but my shift\'s not over.']],
+    yours: 'This is your lobby now. Congrats?',
+    visiting: 'Just visiting? Visitor badges ran out.',
+  },
+  { // 2 the concierge
+    hello: [['{Where}! Welcome to', 'the Grand Hotel.'], ['{Where}, splendid.', 'The Grand Hotel is delighted.']],
+    yours: 'This is your lobby now. Welcome home.',
+    visiting: 'Just visiting? Do enjoy your stay.',
+  },
+  { // 3 the Sky Tower receptionist
+    hello: [['{Where}. Welcome to Sky Tower.', 'Love the energy.'], ['{Where}! Huge.', 'Welcome to Sky Tower. Let\'s sync.']],
+    yours: 'This is your lobby now. Big win.',
+    visiting: 'Just visiting? Grab a guest badge.',
+  },
+  { // 4 the butler
+    hello: [['{Where}. Welcome to', 'the Penthouse Suites.'], ['{Where}. How very good.', 'Welcome to the Penthouse Suites.']],
+    yours: 'This is your lobby now. Very good.',
+    visiting: 'Just visiting? Make yourself at home.',
+  },
+  { // 5 the robot
+    hello: [['{WHERE}. WELCOME TO', 'THE ORBITAL DECK. BEEP.'], ['{WHERE}! ALTITUDE: EXCELLENT.', 'WELCOME ABOARD, HUMAN.']],
+    yours: 'THIS IS YOUR LOBBY NOW. BOOP.',
+    visiting: 'VISITOR DETECTED. ENJOY ORBIT.',
+  },
+  { // 6 the ghost
+    hello: [['{Where}... welcome to', 'the Spirit Realm...'], ['{Where}... you made it...', 'welcome to the Spirit Realm...']],
+    yours: 'This is your lobby now... forever...',
+    visiting: 'Just visiting...? Stay a while...',
+  },
+];
+
+// The greeting at the end of a ride: an array of bubble lines.
+// floor: where it ended. how: 'upgrade' (a Daily that upgrades your lobby),
+// 'visiting' (an Unlimited ride), or anything else (just the hello).
+function arrivalTalk(tier, floor, how, random = Math.random) {
+  const bank = ARRIVAL[tier] || ARRIVAL[0];
+  const hello = bank.hello[Math.floor(random() * bank.hello.length) % bank.hello.length];
+  const where = floor > 0 ? `Floor ${floor}` : 'The ground floor';
+  const say = hello.map((line) => line.replace('{Where}', where).replace('{WHERE}', where.toUpperCase()));
+  if (how === 'upgrade') say.push(bank.yours);
+  else if (how === 'visiting') say.push(bank.visiting);
+  return say;
+}
+
 // A line's words, with the blanks filled in: an array of one or two strings.
 function fillTalk(say, ctx) {
   const words = {
@@ -270,5 +329,5 @@ function goldMoreTalk(count, tier = 0) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { TALK, talkFits, fillTalk, talkKey, pickTalk, goldTalk, goldMoreTalk };
+  module.exports = { TALK, ARRIVAL, arrivalTalk, talkFits, fillTalk, talkKey, pickTalk, goldTalk, goldMoreTalk };
 }

@@ -56,6 +56,9 @@ const MIX = {
   rideEndLevel: 0,      // where the music ends up when the car arrives (0: silence, then it stops)
   rideMinFade: 1,       // seconds: a short climb still fades over at least this long
   emptyFade: 1,         // seconds: with nothing banked, the fade after the doors shut
+  recapLevel: 0.25,     // the song again, softly, under the recap (a share of the music volume)…
+  recapIn: 1,           // …faded in over this many seconds once the doors are open (unmuffled)…
+  recapOut: 0.5,        // …and out over this many when Next is pressed, before the next song fades in
   // The Ascension's echo (see echo()): how loud the send and the repeats are,
   // how much each repeat feeds the next, the repeats' spacing without a beat
   // (seconds) or with one (in beats), the loop's highpass (rising from…to over
