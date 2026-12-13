@@ -76,6 +76,26 @@ async function making() {
   await p.context().close();
 }
 
+// Each zone's sounds made in a page of its own, one at a time, saying how it went (a crash is caught)
+async function oneByOne() {
+  for (const kind of ['bed', 'music']) for (let t = 0; t < 7; t++) {
+    const p = await open({ query: '?lobby=0', wait: 1200 });
+    let crashed = false;
+    p.on('crash', () => { crashed = true; });
+    await unlock(p);
+    let res;
+    try {
+      res = await p.evaluate(async ([kind, t]) => {
+        const t0 = performance.now();
+        const bufs = await Ambience.make(kind, t);
+        return `${Math.round(performance.now() - t0)} ms, ${bufs.map((b) => b.duration.toFixed(1) + ' s at ' + b.sampleRate).join(' + ')}`;
+      }, [kind, t]);
+    } catch (e) { res = `FAILED (${crashed ? 'crash' : e.message.split('\n')[0]})`; }
+    console.log(`  [${tag}] ${kind}${t}: ${res}${p.errors.length ? ' errors ' + p.errors.join(' | ') : ''}`);
+    await p.context().close().catch(() => {});
+  }
+}
+
 // The lobby: bed and music; the bell ducks the music; Settings off/on; effects 0 and back; a ride; the final lobby
 async function flow({ tier = 3, phone = false } = {}) {
   const p = await open({ query: `?lobby=${tier}`, phone, lookupDelay: 2200 });
@@ -154,7 +174,10 @@ async function looks({ times = ['morning', 'day', 'evening', 'night'], seasons =
   browser = await launch.launch(ENGINE === 'chromium' ? { args: ['--autoplay-policy=no-user-gesture-required', '--no-sandbox'], ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}) } : {});
   fs.mkdirSync(OUT, { recursive: true });
   const run = async (name, fn) => { try { await fn(); } catch (e) { console.log(`✗ [${tag}] ${name}: ${e.message.split('\n')[0]}`); } };
-  if (process.env.ONLY) {
+  if (process.env.DIAG) {
+    await run('one by one', oneByOne);
+    await run('flow 1', () => flow({ tier: 1 }));
+  } else if (process.env.ONLY) {
     await run(process.env.ONLY, { making, flow: () => flow({ tier: 3 }), looks: () => looks({ times: ['night'], seasons: ['winter'], shots: true }) }[process.env.ONLY]);
   } else if (ENGINE === 'chromium') {
     await run('making', making);
