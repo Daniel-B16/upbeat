@@ -1,0 +1,17 @@
+✓ [chromium] every zone's sounds made: bed0 52 ms, music0 528 ms, bed1 280 ms, music1 719 ms, bed2 207 ms, music2 505 ms, bed3 91 ms, music3 689 ms, bed4 75 ms, music4 1186 ms, bed5 88 ms, music5 722 ms, bed6 210 ms, music6 887 ms (at 22050 Hz)
+✓ [chromium] lobby 3: bed and music, the bell ducks (0.501) and back (1), Settings off and on, effects 0 silent, loading bed 0 only, song and recap silent, final lobby bed 0 / music 0, home again bed 3 / music 3
+✓ [chromium] lobbies drawn at night/day × winter, no errors (14)
+✓ [chromium] lobbies drawn at night × winter (phone), no errors (7)
+✓ [chromium] lobbies drawn at morning/evening/night × none, no errors (21)
+[chromium] 5 checks passed
+✓ [firefox] every zone's sounds made: bed0 29 ms, music0 198 ms, bed1 81 ms, music1 268 ms, bed2 93 ms, music2 218 ms, bed3 56 ms, music3 303 ms, bed4 56 ms, music4 314 ms, bed5 69 ms, music5 278 ms, bed6 104 ms, music6 376 ms (at 22050 Hz)
+✓ [firefox] lobby 2: bed and music, the bell ducks (0.501) and back (1), Settings off and on, effects 0 silent, loading bed 0 only, song and recap silent, final lobby bed 0 / music 0, home again bed 2 / music 2
+✓ [firefox] lobbies drawn at morning/night × none/winter, no errors (28)
+[firefox] 3 checks passed
+✗ [webkit] making: page.evaluate: Target page, context or browser has been closed
+✓ [webkit] lobby 5: bed and music, the bell ducks (0.501) and back (1), Settings off and on, effects 0 silent, loading bed 0 only, song and recap silent, final lobby bed 0 / music 0, home again bed 5 / music 5
+✓ [webkit] lobbies drawn at evening/night × winter (reduced motion), no errors (14)
+[webkit] 2 checks passed
+✗ [webkit-iPhone13] flow: page.evaluate: Target page, context or browser has been closed
+✓ [webkit-iPhone13] lobbies drawn at day × winter, no errors (7)
+[webkit-iPhone13] 1 checks passed
