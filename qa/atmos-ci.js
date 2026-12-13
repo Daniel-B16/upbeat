@@ -99,42 +99,56 @@ async function oneByOne() {
 // The lobby: bed and music; the bell ducks the music; Settings off/on; effects 0 and back; a ride; the final lobby
 async function flow({ tier = 3, phone = false } = {}) {
   const p = await open({ query: `?lobby=${tier}`, phone, lookupDelay: 2200 });
+  const t0 = Date.now();
+  const step = (m) => { if (process.env.DIAG) console.log(`    [${tag}] ${((Date.now() - t0) / 1000).toFixed(1)} s: ${m}`); };
+  p.on('crash', () => step('CRASH'));
+  p.on('console', (m) => { if (process.env.DIAG && m.type() !== 'log') step(`console ${m.type()}: ${m.text().slice(0, 120)}`); });
   await unlock(p);
+  step('unlocked');
   assert.ok(await waitFor(p, () => { const s = Ambience.state(); return s.bed && s.bed.sounding && s.music && s.music.sounding && s.music.gain > 0.9; }, null, 20000), `bed and music in the lobby: ${brief(await state(p))}`);
   let s = await state(p);
+  step(`bed and music: ${brief(s)}`);
   assert.equal(s.bed.tier, tier); assert.equal(s.music.tier, tier);
   await p.evaluate(() => window.__lobby.ring());
+  step('rang');
   await p.waitForTimeout(450);
   const ducked = (await state(p)).music.duck;
   assert.ok(ducked < 0.6, `the bell ducks the music (${ducked})`);
   await p.waitForTimeout(2800);
   const back = (await state(p)).music.duck;
   assert.ok(back > 0.95, `and it comes back (${back})`);
+  step('duck back');
   await p.click('#settingsBtn');
   await p.click('#liftMusicBtn');
   await p.waitForTimeout(400);
   s = await state(p);
+  step('music off');
   assert.equal(s.music, null, 'music off');
   assert.ok(s.bed, 'the bed stays');
   assert.equal(await p.textContent('#liftMusicBtn'), 'Off');
   await p.click('#liftMusicBtn');
   assert.ok(await waitFor(p, () => { const s = Ambience.state(); return s.music && s.music.sounding; }), 'music back on');
+  step('music on');
   await p.evaluate(() => { const el = document.getElementById('sfxVolume'); el.value = 0; el.dispatchEvent(new Event('input', { bubbles: true })); });
   await p.waitForTimeout(400);
   s = await state(p);
   assert.ok(!s.bed && !s.music, `effects at 0: nothing (${brief(s)})`);
+  step('effects 0');
   await p.evaluate(() => { const el = document.getElementById('sfxVolume'); el.value = 0.7; el.dispatchEvent(new Event('input', { bubbles: true })); });
   assert.ok(await waitFor(p, () => { const s = Ambience.state(); return s.bed && s.bed.sounding && s.music && s.music.sounding; }), 'and back at 0.7');
+  step('effects back');
   await p.click('#settingsClose');
   // a ride: the loading screen has the ground floor's bed and no music; a song and its recap have neither
   await p.evaluate(() => { CONFIG.rounds = 1; window.__random = Math.random; Math.random = () => 0.99999; });
   await p.click('#unlimitedBtn');
+  step('ride started');
   await p.waitForTimeout(900);
   s = await state(p);
   assert.ok(s.bed && s.bed.tier === 0 && !s.music, `loading: the ground floor's bed only (${brief(s)})`);
   await p.waitForFunction(() => { const m = document.getElementById('music'); return m && !m.paused && !document.getElementById('screen-round').hidden; }, null, { timeout: 40000 });
   await p.waitForTimeout(200);
   s = await state(p);
+  step('song');
   assert.ok(!s.bed && !s.music, `a song: nothing (${brief(s)})`);
   await p.click('#closeDoorsBtn');
   await p.waitForSelector('#screen-summary:not([hidden])', { timeout: 30000 });
@@ -142,6 +156,7 @@ async function flow({ tier = 3, phone = false } = {}) {
   assert.ok(!s.bed && !s.music, `the recap: nothing (${brief(s)})`);
   await p.click('#nextBtn');
   await p.waitForSelector('#screen-final:not([hidden])', { timeout: 30000 });
+  step('final');
   assert.ok(await waitFor(p, () => { const s = Ambience.state(); return s.bed && s.bed.sounding && s.music && s.music.sounding; }, null, 20000), 'the final lobby: bed and music');
   s = await state(p);
   await p.click('#homeBtn');
@@ -175,8 +190,9 @@ async function looks({ times = ['morning', 'day', 'evening', 'night'], seasons =
   fs.mkdirSync(OUT, { recursive: true });
   const run = async (name, fn) => { try { await fn(); } catch (e) { console.log(`✗ [${tag}] ${name}: ${e.message.split('\n')[0]}`); } };
   if (process.env.DIAG) {
-    await run('one by one', oneByOne);
     await run('flow 1', () => flow({ tier: 1 }));
+    await run('flow 5', () => flow({ tier: 5 }));
+    await run('flow 2', () => flow({ tier: 2 }));
   } else if (process.env.ONLY) {
     await run(process.env.ONLY, { making, flow: () => flow({ tier: 3 }), looks: () => looks({ times: ['night'], seasons: ['winter'], shots: true }) }[process.env.ONLY]);
   } else if (ENGINE === 'chromium') {
