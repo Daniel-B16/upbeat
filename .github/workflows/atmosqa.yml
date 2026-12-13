@@ -22,8 +22,8 @@ jobs:
           pactl load-module module-null-sink sink_name=dummy || true
           pactl set-default-sink dummy || true
       - run: |
-          mkdir -p out
-          (DIAG=1 node qa/atmos-ci.js game webkit 2>&1; DIAG=1 node qa/atmos-ci.js game webkit "iPhone 13" 2>&1) | tee out/atmos-webkit-diag.txt || true
+          rm -rf out && mkdir -p out
+          (node qa/atmos-ci.js game chromium 2>&1; node qa/atmos-ci.js game firefox 2>&1; node qa/atmos-ci.js game webkit 2>&1; node qa/atmos-ci.js game webkit "iPhone 13" 2>&1; DIAG=1 node qa/atmos-ci.js game webkit 2>&1) | tee out/atmos-engines.txt || true
       - run: |
           git config user.name "upbeat-collector"
           git config user.email "noreply@github.com"

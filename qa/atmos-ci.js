@@ -115,7 +115,8 @@ async function flow({ tier = 3, phone = false, stay = 0 } = {}) {
   await p.waitForTimeout(450);
   const ducked = (await state(p)).music.duck;
   assert.ok(ducked < 0.6, `the bell ducks the music (${ducked})`);
-  await p.waitForTimeout(2800);
+  // (it stays down while the receptionist answers, or a surprise plays, then comes back)
+  await waitFor(p, () => Ambience.state().music && Ambience.state().music.duck > 0.95, null, 10000);
   const back = (await state(p)).music.duck;
   assert.ok(back > 0.95, `and it comes back (${back})`);
   step('duck back');
