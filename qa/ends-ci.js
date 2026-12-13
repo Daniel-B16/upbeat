@@ -100,7 +100,15 @@ async function loading({ delay = 2200, frames = null, fail = false } = {}) {
     await p.locator('.layout').screenshot({ path: `${OUT}/${tag}-loading-${String(taken.length).padStart(2, '0')}.png` });
     taken.push({ at, t: +t.toFixed(2), floor: await p.evaluate(() => (__el.descending() ? +__el.descending().floor.toFixed(1) : 0)), num: await p.textContent('#floorNum') });
   }
-  await p.waitForTimeout(fail ? 9000 : delay + 2500);
+  let failInfo = '';
+  if (fail) {
+    await p.waitForTimeout(3000);
+    const waiting = await p.evaluate(() => ({ d: __el.descending(), shut: __el.doorsShut(), num: document.getElementById('floorNum').textContent }));
+    const t0 = Date.now();
+    await p.waitForFunction(() => !document.getElementById('screen-title').hidden, null, { timeout: 40000 });
+    failInfo = ` (at 3 s: floor ${waiting.d ? waiting.d.floor.toFixed(1) : '-'}, display ${waiting.num}, doors ${waiting.shut ? 'shut' : 'open'}; back at the lobby ${((Date.now() - start) / 1000).toFixed(1)} s after the click; then: car at ${await p.evaluate(() => (__el.descending() ? 'descending' : 'G'))}, display ${await p.textContent('#floorNum')})`;
+    await p.waitForTimeout(300);
+  } else await p.waitForTimeout(delay + 2500);
   const ev = await p.evaluate(() => window.__ev);
   if (fail) {
     assert.equal(await p.isVisible('#screen-title'), true, 'back to the lobby');
@@ -112,7 +120,7 @@ async function loading({ delay = 2200, frames = null, fail = false } = {}) {
   }
   assert.deepEqual(p.errors, []);
   fs.writeFileSync(`${OUT}/${tag}-loading.json`, JSON.stringify({ ev, taken }, null, 1));
-  ok(fail ? 'a loading failure: back to the lobby with the error, no errors' : `the loading arrival (${delay} ms load): ${ev.map((e) => `${e[0]}@${e[1]}`).join(' ')}`);
+  ok(fail ? `a loading failure: back to the lobby with the error, no errors${failInfo}` : `the loading arrival (${delay} ms load): ${ev.map((e) => `${e[0]}@${e[1]}`).join(' ')}`);
   await p.context().close();
 }
 
@@ -134,7 +142,9 @@ async function ride({ mode = 'unlimited', songs = 2, covers = ['colourful', 'lig
     if (i !== 1) await guess(p, (await answers(p, want)).slice(0, 3));
     if (!(await p.evaluate(() => document.getElementById('guessInput').disabled))) await p.click('#closeDoorsBtn');
     await p.waitForSelector('#screen-summary:not([hidden])', { timeout: 40000 });
-    await p.waitForTimeout(1700);
+    const series = [];
+    for (let k = 0; k < 6; k++) { series.push(await p.evaluate(() => +Mixer.levels().fade.toFixed(2))); await p.waitForTimeout(280); }
+    if (ENGINE === 'firefox') console.log(`  [${tag}] recap ${i + 1} fade every 0.28 s: ${series.join(' ')}`);
     const r = await p.evaluate(() => { const panel = document.querySelector('.panel'); return { title: document.getElementById('sumTitle').textContent, tint: panel.classList.contains('cover-tint') ? panel.style.getPropertyValue('--cover') : null, sleeve: document.getElementById('sumSleeve').className, music: !document.getElementById('music').paused, fade: +Mixer.levels().fade.toFixed(2) }; });
     recaps.push(r);
     if (recapShots) await shot(p, `recap-${covers[i]}`);
@@ -174,6 +184,21 @@ async function ride({ mode = 'unlimited', songs = 2, covers = ['colourful', 'lig
   await p.context().close();
 }
 
+async function audioClock() {
+  // Does this browser's audio clock run here (a sound card)? And does a gain's value follow a ramp?
+  const p = await open();
+  const r = await p.evaluate(async () => {
+    const c = new AudioContext(); try { await c.resume(); } catch (e) {}
+    const g = c.createGain(); g.connect(c.destination);
+    const o = c.createOscillator(); o.connect(g); o.start();
+    const t0 = c.currentTime; g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(1, t0 + 0.4);
+    await new Promise((r) => setTimeout(r, 800));
+    return { state: c.state, ran: +(c.currentTime - t0).toFixed(2), value: +g.gain.value.toFixed(2), sampleRate: c.sampleRate };
+  });
+  console.log(`  [${tag}] audio clock: ${JSON.stringify(r)}`);
+  await p.context().close();
+}
+
 async function appleArtwork() {
   // Does Apple's artwork server allow reading covers back (CORS)? One real song.
   try {
@@ -200,6 +225,7 @@ async function appleArtwork() {
     await run('final daily phone', () => ride({ mode: 'daily', songs: 2, covers: ['colourful', 'grey'], home: 20, start: 72, phone: true, finalShot: true }));
     await run('final unlimited spirit', () => ride({ mode: 'unlimited', songs: 2, covers: ['light', 'dark'], start: 160, finalShot: true }));
   } else if (ENGINE === 'firefox') {
+    await run('audio clock', audioClock);
     await run('loading', () => loading({ delay: 1500 }));
     await run('loading fail', () => loading({ fail: true }));
     await run('daily ride', () => ride({ mode: 'daily', songs: 5, covers: ['colourful', 'light', 'dark', 'fail', 'green'], home: 20, start: 3 }));
