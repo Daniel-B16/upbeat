@@ -97,7 +97,7 @@ async function oneByOne() {
 }
 
 // The lobby: bed and music; the bell ducks the music; Settings off/on; effects 0 and back; a ride; the final lobby
-async function flow({ tier = 3, phone = false } = {}) {
+async function flow({ tier = 3, phone = false, stay = 0 } = {}) {
   const p = await open({ query: `?lobby=${tier}`, phone, lookupDelay: 2200 });
   const t0 = Date.now();
   const step = (m) => { if (process.env.DIAG) console.log(`    [${tag}] ${((Date.now() - t0) / 1000).toFixed(1)} s: ${m}`); };
@@ -106,6 +106,7 @@ async function flow({ tier = 3, phone = false } = {}) {
   await unlock(p);
   step('unlocked');
   assert.ok(await waitFor(p, () => { const s = Ambience.state(); return s.bed && s.bed.sounding && s.music && s.music.sounding && s.music.gain > 0.9; }, null, 20000), `bed and music in the lobby: ${brief(await state(p))}`);
+  if (stay) await p.waitForTimeout(stay * 1000);   // (long enough for every loop to come round)
   let s = await state(p);
   step(`bed and music: ${brief(s)}`);
   assert.equal(s.bed.tier, tier); assert.equal(s.music.tier, tier);
@@ -190,9 +191,7 @@ async function looks({ times = ['morning', 'day', 'evening', 'night'], seasons =
   fs.mkdirSync(OUT, { recursive: true });
   const run = async (name, fn) => { try { await fn(); } catch (e) { console.log(`✗ [${tag}] ${name}: ${e.message.split('\n')[0]}`); } };
   if (process.env.DIAG) {
-    await run('flow 1', () => flow({ tier: 1 }));
-    await run('flow 5', () => flow({ tier: 5 }));
-    await run('flow 2', () => flow({ tier: 2 }));
+    for (let t = 0; t < 7; t++) await run(`flow ${t}`, () => flow({ tier: t, stay: 36, phone: Boolean(DEVICE) }));
   } else if (process.env.ONLY) {
     await run(process.env.ONLY, { making, flow: () => flow({ tier: 3 }), looks: () => looks({ times: ['night'], seasons: ['winter'], shots: true }) }[process.env.ONLY]);
   } else if (ENGINE === 'chromium') {

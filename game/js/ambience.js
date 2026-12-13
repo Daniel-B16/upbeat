@@ -41,8 +41,8 @@ const AMBIENCE = {
   // steady part (RMS, as heard: see heardRms) and their events (peak), and
   // the music (RMS, as heard). The lobby's own sounds (a surprise, the
   // receptionist, the bell, the ding) peak about 8 dB over the music, and
-  // the beds are another 13 dB under it.
-  bedDb: -57,
+  // the beds are another 10 dB under it.
+  bedDb: -54,
   eventsPeakDb: -34,
   musicDb: -43.5,
   duckDb: -6,        // the music under a receptionist's line or a zone's surprise…
@@ -124,19 +124,23 @@ const Ambience = (() => {
     o.start(t);
     o.stop(t + attack + hold + decay + 0.05);
   }
-  // A short burst of filtered noise (a tick, a drip's splash, a drum).
-  function burst(c, out, buffer, t, { vol = 0.2, attack = 0.002, decay = 0.05, type = 'bandpass', freq = 2000, q = 1, to = null } = {}) {
-    const s = c.createBufferSource();
-    s.buffer = buffer;
-    const f = filter(c, type, freq, q);
-    if (to) f.frequency.exponentialRampToValueAtTime(to, t + attack + decay);
-    const g = c.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(vol, t + attack);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay);
-    s.connect(f).connect(g).connect(out);
-    s.start(t, (t * 7.3) % Math.max(0.01, buffer.duration - 1));
-    s.stop(t + attack + decay + 0.05);
+  // One key click: a few milliseconds of noise between a highpass and a
+  // lowpass (one-pole each), dying away over `decay` seconds.
+  function clickOf(c, highpass, lowpass, decay, rnd) {
+    const n = Math.ceil((decay + 0.005) * c.sampleRate);
+    const out = new Float32Array(n);
+    const hp = Math.exp(-2 * Math.PI * highpass / c.sampleRate);
+    const lp = 1 - Math.exp(-2 * Math.PI * Math.min(lowpass, c.sampleRate * 0.45) / c.sampleRate);
+    let prev = 0; let h = 0; let l = 0;
+    for (let i = 0; i < n; i++) {
+      const w = rnd() * 2 - 1;
+      h = hp * (h + w - prev);
+      prev = w;
+      l += lp * (h - l);
+      const t = i / c.sampleRate;
+      out[i] = l * Math.min(1, t / 0.002) * Math.exp(-t / (decay / 4)) * 3;
+    }
+    return out;
   }
   // A slow wander for a gain or a frequency: random steps every `step` seconds,
   // between lo and hi, over `seconds` (and back to where it started at the end,
@@ -172,7 +176,7 @@ const Ambience = (() => {
       bed: 11, events: 23,
       build(c, [bed, events], rnd) {
         const rumble = noiseSource(c, noiseOf(c, 4, 'brown', rnd));
-        rumble.connect(filter(c, 'lowpass', 160)).connect(gainOf(c, 0.6)).connect(bed);
+        rumble.connect(filter(c, 'lowpass', 220)).connect(gainOf(c, 0.3)).connect(bed);
         // the bulb: a 120 Hz buzz with its harmonics, which stutters now and then
         const buzz = c.createOscillator();
         buzz.type = 'sawtooth';
@@ -217,7 +221,7 @@ const Ambience = (() => {
       },
     },
     { // 1 Walk-up Offices: the air conditioning's hum, distant typing
-      bed: 13, events: 29, eventsTrim: -1,
+      bed: 13, events: 29, eventsTrim: -6,
       build(c, [bed, events], rnd) {
         const air = noiseSource(c, noiseOf(c, 5, 'pink', rnd));
         const lp = filter(c, 'lowpass', 420, 0.5);
@@ -229,19 +233,28 @@ const Ambience = (() => {
           o.connect(gainOf(c, v)).connect(bed);
           o.start(0);
         }
-        // typing, two desks away: bursts of soft key clicks, a space bar now and then
-        const clicks = noiseOf(c, 2, 'white', rnd);
-        const far = filter(c, 'lowpass', 3200, 0.5);
-        far.connect(events);
+        // typing, two desks away: bursts of soft key clicks, a space bar now and
+        // then; written straight into one buffer (a few hundred clicks as audio
+        // nodes are slow to make in some browsers)
+        const keys = [[2600, 9000, 0.025], [3200, 9000, 0.022], [2200, 7000, 0.028], [700, 2600, 0.05]].map(([hp, lp, decay]) => clickOf(c, hp, lp, decay, rnd));
+        const typing = c.createBuffer(1, Math.ceil(32 * c.sampleRate), c.sampleRate);
+        const d = typing.getChannelData(0);
         for (let t = 0.5; t < 29;) {
-          const keys = 6 + Math.floor(rnd() * 26);
-          for (let k = 0; k < keys; k++) {
+          const n = 6 + Math.floor(rnd() * 26);
+          for (let k = 0; k < n; k++) {
             const space = rnd() < 0.12;
-            burst(c, far, clicks, t, { vol: space ? 0.35 : 0.22 + rnd() * 0.15, decay: space ? 0.05 : 0.025, freq: space ? 900 : 2600 + rnd() * 1400, q: space ? 1.2 : 2.5 });
+            const key = space ? keys[3] : keys[Math.floor(rnd() * 3)];
+            const vol = space ? 0.35 : 0.22 + rnd() * 0.15;
+            const at = Math.round(t * c.sampleRate);
+            for (let i = 0; i < key.length && at + i < d.length; i++) d[at + i] += key[i] * vol;
             t += 0.09 + rnd() * 0.08 + (rnd() < 0.1 ? 0.25 : 0);
           }
           t += 1.5 + rnd() * 4.5;
         }
+        const src = c.createBufferSource();
+        src.buffer = typing;
+        src.connect(filter(c, 'lowpass', 3200, 0.5)).connect(events);
+        src.start(0);
       },
     },
     { // 2 Grand Hotel: a murmuring lobby, the odd clink of glasses
@@ -347,7 +360,7 @@ const Ambience = (() => {
       bed: 16, events: 25, eventsTrim: -9,
       build(c, [bed, events], rnd) {
         const L = 16;
-        for (const [f, v] of [[55, 0.14], [55.5, 0.1], [110, 0.06], [165, 0.03], [220, 0.015]]) {   // (55.5: a slow beat, 0.5 Hz, whole cycles in 16 s)
+        for (const [f, v] of [[110, 0.08], [110.5, 0.02], [165, 0.04], [220, 0.025], [330, 0.008]]) {   // (110.5: a slow beat, 0.5 Hz, whole cycles in 16 s)
           const o = c.createOscillator();
           o.frequency.value = f;
           o.connect(gainOf(c, v)).connect(bed);
@@ -688,18 +701,25 @@ const Ambience = (() => {
       if (merge) merge.connect(c.destination);
       const outs = layers.map((_, i) => {
         const g = c.createGain();
-        if (merge) g.connect(merge, 0, i); else g.connect(c.destination);
+        // (a highpass at 90 Hz: no rumble or deep hum that phones can't play and headphones make too much of)
+        const hp = filter(c, 'highpass', 90, 0.7);
+        g.connect(hp);
+        if (merge) hp.connect(merge, 0, i); else hp.connect(c.destination);
         return g;
       });
       build(c, outs, random(seed));
       return render(c).then((buffer) => layers.map((layer, i) => loop(buffer.getChannelData(i), buffer.sampleRate, layer)));
     }
+    // One at a time: a zone's sound waits for the one being made before it.
+    let queue = Promise.resolve();
     function render(c) {
-      return new Promise((resolve, reject) => {
+      const job = queue.then(() => new Promise((resolve, reject) => {
         c.oncomplete = (e) => resolve(e.renderedBuffer);
         const p = c.startRendering();
         if (p && p.then) p.then(resolve, reject);
-      });
+      }));
+      queue = job.catch(() => {});
+      return job;
     }
     function loop(data, rate, { len, mode, peakDb, rmsDb }) {
       const n = Math.round(len * rate);
