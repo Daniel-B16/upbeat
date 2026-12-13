@@ -97,6 +97,7 @@
 
   const elevator = createElevator($('scene'), {
     onPass: onFloorPass,
+    onPassDown: onFloorPassDown,
     onArrive: onFloorArrive,
     onDoors: (opening) => Sfx.doors(opening),
     onVibe: panelVibe,
@@ -105,6 +106,12 @@
     onSound: (name, tier, data) => Sfx.lobby(name, tier, data),
     onTalk: () => deskTalk(),   // the desk bell rang: the receptionist answers
     onGold: (which, what) => goldSays(which, what),   // a gold record on the wall, clicked
+  });
+  // The end of a ride: the lobby of the zone it ended in, in the building's place (see showArrival)
+  const arrival = createLobby($('arrivalCanvas'), {
+    onSound: (name, tier, data) => Sfx.lobby(name, tier, data),
+    onTalk: () => deskTalk(),
+    onGold: (which, what) => goldSays(which, what),
   });
   const compare = createCompare($('compareCanvas'));
 
@@ -137,14 +144,17 @@
 
   function showScreen(name) {
     for (const s of SCREENS) $(`screen-${s}`).hidden = s !== name;
+    const wasArrival = document.body.classList.contains('in-arrival');
+    if (name !== 'final') hideArrival();
     if (name === 'title') enterLobby();
     else leaveLobby();
+    if (name !== 'summary') untintPanel();   // (the recap's cover colours)
     if (name !== 'compare') compare.stop();
     // While the comparison is up, its picture takes the building's place (see style.css)
     const was = document.body.classList.contains('in-compare');
     document.body.classList.toggle('in-compare', name === 'compare');
     if (name === 'compare') sizeCompare();
-    else if (was) sizeScene(); // the box may have been taller; refit the building to it
+    else if (was || wasArrival) sizeScene(); // the box may have been taller; refit the building to it
     // The building only draws while it can be seen (not in the lobby, not behind the VS picture)
     if (name === 'title' || name === 'compare') elevator.pause();
     else elevator.resume();
@@ -200,10 +210,16 @@
     }
   }
 
+  // The car coming down to the ground floor at the start of a ride (see callDown in elevator.js)
+  function onFloorPassDown(floor) {
+    $('floorNum').textContent = floorLabel(floor);
+    Sfx.blip(floor);
+  }
+
   function onFloorArrive(floor) {
     $('floorNum').textContent = floorLabel(floor);
     $('indicator').setAttribute('aria-label', `Floor ${floorLabel(floor)}`);
-    $('indicator').classList.remove('moving');
+    $('indicator').classList.remove('moving', 'down');
     Sfx.ding(state.tier);
   }
 
@@ -507,7 +523,9 @@
     state.mode = mode;
     state.dayKey = Daily.dateKey();
     state.dayNumber = Daily.dayNumber(state.dayKey);
+    state.homeTier = homeLobbyTier();   // (before this ride counts: does it upgrade your lobby?)
     showScreen('loading');
+    callElevator();   // the car comes down to the ground floor while the songs load
     try {
       // Only songs worth the full 55 base floors go in rides (daily.js keeps the list fixed).
       const pool = Daily.ridePool(SONGS);
@@ -533,14 +551,32 @@
       prefetchSwaps();
       // Save the daily ride as soon as it starts: leaving halfway still counts as your try.
       if (mode === 'daily') saveDaily('playing');
+      elevator.callReady();   // on down to the ground floor: a ding, and the doors open
       startRound(0);
     } catch (err) {
       state.inRide = false;
+      elevator.reset();
+      groundIndicator();
       showScreen('title');
       $('titleError').textContent = 'Couldn’t reach the song service. Check your internet connection and try again.';
     } finally {
       setStartButtonsDisabled(false);
     }
+  }
+
+  // The start of a ride: the car comes down the shaft, its floor counting down,
+  // while the songs load (never longer: see callDown/callReady in elevator.js).
+  function callElevator() {
+    elevator.callDown();
+    const from = elevator.descending().floor;
+    $('floorNum').textContent = floorLabel(Math.round(from));
+    if (from > 0) $('indicator').classList.add('moving', 'down');
+  }
+  // The header's floor display back on G, still (the car is back on the ground floor)
+  function groundIndicator() {
+    $('floorNum').textContent = floorLabel(0);
+    $('indicator').setAttribute('aria-label', 'Floor G');
+    $('indicator').classList.remove('moving', 'down');
   }
 
   function setStartButtonsDisabled(disabled) {
@@ -607,6 +643,7 @@
     updateSwapButton();
     $('closeDoorsBtn').disabled = false;
     showScreen('round');
+    coverFor(preview);   // (for the recap)
     music.src = preview.previewUrl;
     playMusic();
   }
@@ -826,6 +863,7 @@
   function setRider(kind) {
     currentRider = AVATAR_KINDS.includes(kind) ? kind : 'male';
     lobby.setRider(currentRider);
+    arrival.setRider(currentRider);
     elevator.setRider(currentRider);
     $('riderName').textContent = currentRider.charAt(0).toUpperCase() + currentRider.slice(1);
   }
@@ -1247,10 +1285,7 @@
 
   function showSummary() {
     const round = state.round;
-    const art = $('sumArt');
-    art.hidden = !round.preview.artwork;
-    art.src = round.preview.artwork || '';
-    art.alt = `${round.song.album || round.song.title} cover art`;
+    $('sumArt').alt = `${round.song.album || round.song.title} cover art`;
     $('sumTitle').textContent = round.song.title;
     $('sumArtist').textContent = artistLine(round.song);
     const facts = factCount(round);
@@ -1265,17 +1300,157 @@
     $('nextBtn').textContent = last ? 'See where you landed ▶' : 'Next song ▶';
     showScreen('summary');
     $('nextBtn').focus();
+    revealCover(round);
+    startRecapMusic();
   }
 
+  // Next song (or See where you landed): the recap's music fades out first.
+  let leavingRecap = false;
   function onNext() {
-    if (state.index + 1 < state.rounds.length) { holdKeyboard(); startRound(state.index + 1); }
-    else showFinal();
+    if (leavingRecap) return;
+    const more = state.index + 1 < state.rounds.length;
+    if (more) holdKeyboard();   // (during the tap: see holdKeyboard)
+    const rideId = state.rideId;
+    leavingRecap = true;
+    endRecapMusic(() => {
+      leavingRecap = false;
+      if (rideId !== state.rideId || $('screen-summary').hidden) return;
+      if (more) startRound(state.index + 1);
+      else showFinal();
+    });
+  }
+
+  // ---------- the recap: a reveal ----------
+  // The cover (600×600 from Apple, or 300×300 if that won't load) slides in,
+  // then its record slides halfway out from behind it and spins slowly: pixel
+  // art, its label in the cover's main colour (cover.js). The panel's border
+  // and accents take that colour too, kept readable. Reading the colour needs
+  // the artwork loaded with crossOrigin = 'anonymous'; if Apple's server won't
+  // allow that, the cover is loaded plainly and the panel keeps its colours.
+  // Each cover starts loading when its song starts, so it's there for the recap.
+  let coverCors = true;   // (until a cover loads only without it)
+  let revealing = null;
+  function loadImage(url, cors) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      if (cors) img.crossOrigin = 'anonymous';
+      const timer = setTimeout(() => { img.onload = img.onerror = null; reject(new Error('slow')); }, 8000);
+      img.onload = () => { clearTimeout(timer); resolve(img); };
+      img.onerror = () => { clearTimeout(timer); reject(new Error('failed')); };
+      img.src = url;
+    });
+  }
+  // The cover for a preview, once: { url, cors, colour } (colour: [r, g, b] or null), or null.
+  function coverFor(preview) {
+    if (!preview || !preview.artwork) return Promise.resolve(null);
+    if (!preview.coverLoad) {
+      preview.coverLoad = (async () => {
+        const urls = [...new Set([preview.artwork, preview.artworkSmall].filter(Boolean))];
+        for (const cors of coverCors ? [true, false] : [false]) {
+          for (const url of urls) {
+            const img = await loadImage(url, cors).catch(() => null);
+            if (!img) continue;
+            if (!cors) coverCors = false;   // it only loads plainly: don't ask again this visit
+            return { url, cors, colour: cors ? coverColour(img) : null };
+          }
+        }
+        return null;
+      })();
+    }
+    return preview.coverLoad;
+  }
+  function coverColour(img) {
+    try {
+      const c = document.createElement('canvas');
+      c.width = 24;
+      c.height = 24;
+      const g = c.getContext('2d');
+      g.drawImage(img, 0, 0, 24, 24);
+      return Cover.mainColour(g.getImageData(0, 0, 24, 24).data);   // (throws if the picture can't be read)
+    } catch (e) {
+      return null;
+    }
+  }
+  function drawRecordIn(box, colour) {
+    const size = Number(getComputedStyle(box).getPropertyValue('--disc-px')) || 40;
+    const canvas = box.querySelector('canvas') || box.appendChild(el('canvas'));
+    Cover.drawRecord(canvas, size, colour);
+  }
+  function revealCover(round) {
+    const sleeve = $('sumSleeve');
+    const art = $('sumArt');
+    const mine = {};
+    revealing = mine;
+    sleeve.classList.remove('reveal', 'no-cover');
+    art.hidden = true;
+    untintPanel();
+    drawRecordIn($('sumRecord'), getComputedStyle(document.body).getPropertyValue('--accent').trim());
+    const show = (cover) => {
+      if (revealing !== mine || $('screen-summary').hidden) return;
+      if (cover) {
+        art.crossOrigin = cover.cors ? 'anonymous' : null;
+        art.src = cover.url;
+        art.hidden = false;
+        if (cover.colour) {
+          tintPanel(cover.colour);
+          drawRecordIn($('sumRecord'), Cover.hex(cover.colour));
+        }
+      } else {
+        sleeve.classList.add('no-cover');   // no picture: the record on its own
+      }
+      void sleeve.offsetWidth;   // (so the slide starts over)
+      sleeve.classList.add('reveal');
+    };
+    coverFor(round.preview).then(show, () => show(null));
+  }
+  function tintPanel(colour) {
+    const panel = document.querySelector('.panel');
+    const t = Cover.tint(colour, getComputedStyle(document.body).getPropertyValue('--panel'));
+    panel.style.setProperty('--cover', t.cover);
+    panel.style.setProperty('--accent', t.accent);
+    panel.style.setProperty('--on-accent', t.onAccent);
+    panel.style.setProperty('--accent-text', t.accentText);
+    panel.classList.add('cover-tint');
+  }
+  function untintPanel() {
+    const panel = document.querySelector('.panel');
+    if (!panel.classList.contains('cover-tint')) return;
+    panel.classList.remove('cover-tint');
+    for (const name of ['--cover', '--accent', '--on-accent', '--accent-text']) panel.style.removeProperty(name);
+  }
+
+  // ---------- the recap's music ----------
+  // Once the doors are open (or the shut doors have waited, with nothing
+  // banked), the song comes back, unmuffled, softly (MIX.recapLevel of the
+  // music volume), faded in over MIX.recapIn seconds; it plays under the recap
+  // until Next, then fades out over MIX.recapOut.
+  let recapMusic = null;   // { round } while it plays
+  function startRecapMusic() {
+    const round = state.round;
+    if (round.audioFailed || !music.src || music.src === SILENT_WAV) return;
+    recapMusic = { round };
+    try {
+      Mixer.muffle(0, MIX.recapIn);
+      const attempt = startMusic();
+      Mixer.fadeTo(MIX.recapLevel, MIX.recapIn);
+      if (attempt) attempt.catch(() => { if (recapMusic && recapMusic.round === round) { recapMusic = null; musicWanted = false; } });
+    } catch (e) {
+      // (the music under the recap is a nicety: if it can't play, the recap goes on in silence)
+      recapMusic = null;
+      stopMusic();
+    }
+  }
+  function endRecapMusic(then) {
+    if (!recapMusic) { then(); return; }
+    recapMusic = null;
+    try { Mixer.fadeTo(0, MIX.recapOut); } catch (e) { /* stopped below */ }
+    setTimeout(() => { if (!state.playing) stopMusic(); then(); }, MIX.recapOut * 1000 + 20);
   }
 
   // ---------- end of the ride ----------
   function showFinal() {
     state.inRide = false;
-    const result = { mode: state.mode, day: state.dayNumber, floor: state.floor, rounds: state.log };
+    const result = { mode: state.mode, day: state.dayNumber, floor: state.floor, rounds: state.log, fresh: true };
     if (state.mode === 'daily') {
       saveDaily('done');
       bumpStreak(state.dayKey);
@@ -1340,7 +1515,7 @@
     });
   }
 
-  // Coming back to a finished daily: replay the climb and show the result.
+  // Coming back to a finished daily: show the result (in the lobby it reached).
   function showDailyResult(key, saved) {
     if (saved.status !== 'done') { // they left halfway through: that was their try
       saved.status = 'done';
@@ -1349,8 +1524,12 @@
     }
     Sfx.init();
     resetRide();
-    $('indicator').classList.add('moving');
-    elevator.goTo(saved.floor, true);
+    // (the result's lobby stands in the building's place: the floor and the zone's colours, straight away)
+    state.floor = saved.floor;
+    state.tier = tierForFloor(saved.floor);
+    applyTier(state.tier);
+    $('floorNum').textContent = floorLabel(saved.floor);
+    $('indicator').setAttribute('aria-label', `Floor ${floorLabel(saved.floor)}`);
     renderFinal({ mode: 'daily', day: saved.day, floor: saved.floor, rounds: saved.rounds });
   }
 
@@ -1414,6 +1593,103 @@
     }
     $('shareText').hidden = true;
     showScreen('final');
+    showArrival(result);
+  }
+
+  // ---------- the end of a ride: the lobby you reached ----------
+  // The scene shows the lobby of the zone the ride ended in (lobby.js, sized
+  // to the scene box at a whole-number pixel scale): the elevator dings, the
+  // doors open, your rider steps out (already out, with reduced motion), and
+  // the receptionist greets the ride (arrivalTalk in talk.js): after a Daily
+  // that upgrades your lobby, "This is your lobby now"; after an Unlimited
+  // ride, just visiting. The bell, the receptionist, the zone's surprise and
+  // the gold records all work here too. The building is back for the next ride.
+  let arrivalTier = 0;
+  let arrivalTimer = 0;
+  function showArrival(result) {
+    const tier = tierForFloor(result.floor);
+    arrivalTier = tier;
+    document.body.classList.add('in-arrival');
+    elevator.pause();
+    hideDeskBubble();
+    arrival.setTier(tier);
+    arrival.setRider(currentRider);
+    arrival.setDisplay(result.floor > 0 ? String(result.floor) : 'G');
+    arrival.setGold(Gold.list());
+    sizeArrival();
+    arrival.start();
+    arrival.arrive({ riderOut: reduceMotionQuery() });
+    // the greeting, once per ride's results: as the rider steps out
+    clearTimeout(arrivalTimer);
+    if (result.greeted) return;
+    result.greeted = true;
+    const fresh = state.result === result && result.fresh;
+    const how = !fresh ? '' : result.mode === 'daily' ? (tier > (state.homeTier || 0) ? 'upgrade' : '') : 'visiting';
+    if (how === 'upgrade') deskRemember('lobby.seen', { tier });   // (the lobby won't announce it again)
+    arrivalTimer = setTimeout(() => {
+      if (document.body.classList.contains('in-arrival')) showDeskBubble(tier, arrivalTalk(tier, result.floor, how), DESK_SHOW + 1500);
+    }, reduceMotionQuery() ? 600 : 1900);
+  }
+  function hideArrival() {
+    if (!document.body.classList.contains('in-arrival')) return;
+    document.body.classList.remove('in-arrival', 'arrival-hover');
+    clearTimeout(arrivalTimer);
+    arrival.stop();
+    hideDeskBubble();
+    Sfx.hush('lobby');
+  }
+  // The lobby fills the scene box: its floor about four-fifths of the way down,
+  // the elevator (and its sign, if it fits) above, at a whole-number pixel scale.
+  function sizeArrival() {
+    if (!document.body.classList.contains('in-arrival')) return;
+    const box = $('sceneBox').getBoundingClientRect();
+    if (!box.width || !box.height) return;
+    const BORDER = 8;
+    const fit = chooseLobbyFit(Math.floor((box.height - BORDER) * 0.8) - 4, box.width - BORDER);
+    const scale = fit.scale;
+    const w = Math.floor((box.width - BORDER) / scale);
+    const h = Math.floor((box.height - BORDER) / scale);
+    arrival.layout(w * scale, h * scale, scale, {
+      cx: Math.floor(w / 2) * scale,
+      floorY: Math.round(h * 0.8) * scale,
+      doorH: fit.doorH,
+      sign: fit.sign,
+      top: 2 * scale,
+    });
+    placeDeskBubble();
+  }
+  // Clicks and taps on it, in its own pixels
+  function arrivalPoint(event) {
+    const canvas = $('arrivalCanvas');
+    const box = canvas.getBoundingClientRect();
+    const scale = (box.width - 8) / canvas.width;   // (inside its 4px border)
+    return { x: (event.clientX - box.left - 4) / scale, y: (event.clientY - box.top - 4) / scale };
+  }
+  function onArrivalClick(event) {
+    const p = arrivalPoint(event);
+    arrival.poke(p.x, p.y);
+  }
+  function onArrivalHover(event) {
+    const p = arrivalPoint(event);
+    document.body.classList.toggle('arrival-hover', Boolean(arrival.hotspotAt(p.x, p.y)));
+  }
+  // (Mobile Safari: see onLobbyTouchStart; a tap on something clickable is handled here)
+  let arrivalTouch = null;
+  function onArrivalTouchStart(event) {
+    const t = event.touches.length === 1 ? event.touches[0] : null;
+    arrivalTouch = t ? { x: t.clientX, y: t.clientY, at: event.timeStamp } : null;
+  }
+  function onArrivalTouchEnd(event) {
+    const start = arrivalTouch;
+    arrivalTouch = null;
+    const t = event.changedTouches[0];
+    if (!start || !t || event.touches.length) return;
+    if (Math.hypot(t.clientX - start.x, t.clientY - start.y) > 10 || event.timeStamp - start.at > 700) return;
+    const p = arrivalPoint(t);
+    if (!arrival.hotspotAt(p.x, p.y)) return;
+    event.preventDefault();
+    Sfx.init();
+    arrival.poke(p.x, p.y);
   }
 
   function shareText() {
@@ -1465,6 +1741,12 @@
       }
     } catch (e) { return null; }
     return latest ? store.get(latest.slice('upbeat.'.length), null) : null;
+  }
+
+  // The lobby your rides have earned: your most recent Daily's zone (the Condemned Lobby before any)
+  function homeLobbyTier() {
+    const last = lastDailyRide();
+    return last ? tierForFloor(last.floor) : 0;
   }
 
   function lobbyName(tier) {
@@ -1581,9 +1863,16 @@
     store.set(key, value);
   }
 
+  // Who's at the desk right now: the title lobby's receptionist, or (at the end
+  // of a ride) the one in the scene box. { lobby, canvas, tier, inset, box }
+  function speaker() {
+    if (document.body.classList.contains('in-arrival')) return { lobby: arrival, canvas: $('arrivalCanvas'), tier: arrivalTier, inset: 4, box: $('sceneBox') };
+    return { lobby, canvas: $('lobbyCanvas'), tier: Number(document.body.dataset.tier || 0), inset: 0, box: null };
+  }
+
   // The bell rang: a line from the bank, not repeated until the bank has cycled.
   function deskTalk() {
-    const tier = Number(document.body.dataset.tier || 0);
+    const tier = speaker().tier;
     const key = `talk.recent.${tier}`;
     const pick = pickTalk(tier, talkContext(tier), deskRecall(key, []));
     deskRemember(key, pick.recent);
@@ -1592,7 +1881,7 @@
 
   // A gold record clicked (or the "+N" plaque beside them): which song it was.
   function goldSays(which, what) {
-    const tier = Number(document.body.dataset.tier || 0);
+    const tier = speaker().tier;
     showDeskBubble(tier, which === 'more' ? goldMoreTalk(what, tier) : goldTalk(what, tier));
   }
 
@@ -1632,7 +1921,7 @@
     const total = lines.reduce((a, l) => a + l.length, 0);
     const typeMs = 28;
     const reduce = reduceMotionQuery();
-    lobby.say(reduce ? 1 : (total * typeMs) / 1000 + 0.2);
+    speaker().lobby.say(reduce ? 1 : (total * typeMs) / 1000 + 0.2);
     // a few soft blips per line, in their voice
     lines.forEach((line, i) => {
       const at = reduce ? i * 350 : lines.slice(0, i).reduce((a, l) => a + l.length, 0) * typeMs;
@@ -1671,22 +1960,25 @@
   function placeDeskBubble() {
     const bubble = $('deskBubble');
     if (bubble.hidden) return;
-    const canvas = $('lobbyCanvas');
+    const who = speaker();
+    const canvas = who.canvas;
     const box = canvas.getBoundingClientRect();
     if (!box.width || !canvas.width) return;
-    const scale = box.width / canvas.width;
-    const head = lobby.receptionistAt();
-    const hx = box.left + head.x * scale;          // (viewport pixels)
-    const hy = box.top + head.y * scale;
+    const scale = (box.width - 2 * who.inset) / canvas.width;
+    const head = who.lobby.receptionistAt();
+    const hx = box.left + who.inset + head.x * scale;          // (viewport pixels)
+    const hy = box.top + who.inset + head.y * scale;
     bubble.style.left = '0px';
     bubble.style.top = '0px';
     const w = bubble.offsetWidth;
     const h = bubble.offsetHeight;
-    const vw = document.documentElement.clientWidth;
-    const avoid = [...document.querySelectorAll('#dailyBtn, .menu-row .btn, #settingsBtn, #logoLink')]
+    // in the title lobby: anywhere on the page but over its buttons; at the end of a ride: inside the scene
+    const area = who.box ? who.box.getBoundingClientRect() : { left: 0, right: document.documentElement.clientWidth, top: 0 };
+    const avoid = who.box ? [] : [...document.querySelectorAll('#dailyBtn, .menu-row .btn, #settingsBtn, #logoLink')]
       .map((b) => b.getBoundingClientRect()).filter((r) => r.width && r.height);
     const gap = 14;   // room for the tail
-    const clampX = (x) => Math.max(8, Math.min(vw - w - 8, x));
+    const vw = area.right;
+    const clampX = (x) => Math.max(area.left + 8, Math.min(vw - w - 8, x));
     const tries = [
       { side: 'above', x: clampX(hx - 34), y: hy - h - gap },        // leaning away from the elevator
       { side: 'above', x: clampX(hx - w / 2), y: hy - h - gap },
@@ -1698,7 +1990,7 @@
       const ox = Math.max(0, Math.min(t.x + w, r.right) - Math.max(t.x, r.left));
       const oy = Math.max(0, Math.min(t.y + h, r.bottom) - Math.max(t.y, r.top));
       return sum + ox * oy;
-    }, 0) + (t.x < 4 || t.x + w > vw - 4 || t.y < 4 ? 1e6 : 0);
+    }, 0) + (t.x < area.left + 4 || t.x + w > vw - 4 || t.y < Math.max(4, area.top + 4) ? 1e6 : 0);
     const best = tries.reduce((a, t) => (overlap(t) < overlap(a) ? t : a));
     bubble.dataset.side = best.side;
     bubble.style.left = `${Math.round(best.x + window.scrollX)}px`;
@@ -1859,6 +2151,7 @@
     state.playing = false;
     clearInterval(state.timer);
     stopAscension();
+    recapMusic = null;
     stopMusic();
     Sfx.padStop();
     Sfx.hush('sting');
@@ -1874,6 +2167,7 @@
       }
     }
     elevator.reset();
+    groundIndicator();
     setStartButtonsDisabled(false);
     goHome();
   }
@@ -2153,6 +2447,10 @@
     $('logoLink').addEventListener('click', onLogoClick);
     document.addEventListener('click', onLobbyClick);
     document.addEventListener('mousemove', onLobbyHover);
+    $('arrivalCanvas').addEventListener('click', onArrivalClick);
+    $('arrivalCanvas').addEventListener('mousemove', onArrivalHover);
+    $('arrivalCanvas').addEventListener('touchstart', onArrivalTouchStart, { passive: true });
+    $('arrivalCanvas').addEventListener('touchend', onArrivalTouchEnd, { passive: false });
     document.addEventListener('touchstart', onLobbyTouchStart, { passive: true });
     document.addEventListener('touchend', onLobbyTouchEnd, { passive: false });
     $('leaveGo').addEventListener('click', abandonRide);
@@ -2171,7 +2469,7 @@
     let resizeTimer = null;
     window.addEventListener('resize', () => {
       clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(() => { fitKeyboard(); sizeScene(); sizeCompare(); layoutLobby(); placeDeskBubble(); }, 120);
+      resizeTimer = setTimeout(() => { fitKeyboard(); sizeScene(); sizeCompare(); sizeArrival(); layoutLobby(); placeDeskBubble(); }, 120);
     });
     if (document.fonts && document.fonts.ready) {
       document.fonts.ready.then(() => { alignLogoArrow(); sizeScene(); sizeCompare(); layoutLobby(); });

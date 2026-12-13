@@ -1763,9 +1763,11 @@ function createLobby(canvas, { onSound, onTalk, onGold } = {}) {
     },
     // You've just walked in: the elevator arrives with a ding and its doors
     // open and stay open. The zone's first surprise comes soon after.
-    arrive() {
-      riderT = 0;          // they'll step out once the doors are open
-      riderDone = false;
+    // { riderOut: true }: your rider is already out, leaning on the wall
+    // (the end of a ride, with reduced motion).
+    arrive({ riderOut = false } = {}) {
+      riderT = riderOut ? -1 : 0;   // they'll step out once the doors are open
+      riderDone = riderOut;
       doorPos = 0;
       doorGoal = 0;
       feature = null;

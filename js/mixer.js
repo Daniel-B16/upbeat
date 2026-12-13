@@ -56,6 +56,9 @@ const MIX = {
   rideEndLevel: 0,      // where the music ends up when the car arrives (0: silence, then it stops)
   rideMinFade: 1,       // seconds: a short climb still fades over at least this long
   emptyFade: 1,         // seconds: with nothing banked, the fade after the doors shut
+  recapLevel: 0.25,     // the song again, softly, under the recap (a share of the music volume)…
+  recapIn: 1,           // …faded in over this many seconds once the doors are open (unmuffled)…
+  recapOut: 0.5,        // …and out over this many when Next is pressed, before the next song fades in
   // The Ascension's echo (see echo()): how loud the send and the repeats are,
   // how much each repeat feeds the next, the repeats' spacing without a beat
   // (seconds) or with one (in beats), the loop's highpass (rising from…to over
@@ -259,9 +262,20 @@ const Mixer = (() => {
   function hold(param) {
     const now = ctx.currentTime;
     const v = param.value;
-    if (param.cancelAndHoldAtTime) param.cancelAndHoldAtTime(now);
-    else param.cancelScheduledValues(now);
+    if (param.cancelAndHoldAtTime) {
+      param.cancelAndHoldAtTime(now);
+      try { param.setValueAtTime(v, now); return; } catch (e) { /* below */ }
+    }
+    // No cancelAndHoldAtTime (Firefox); or the value now was refused after
+    // the hold (seen once in Chrome, holding a fade-out under way): take
+    // everything off instead.
+    clearParam(param);
     param.setValueAtTime(v, now);
+  }
+  // Take every change off an AudioParam, so a new value can be set now.
+  // (Not a value curve under way in Firefox: see fadeTo.)
+  function clearParam(param) {
+    param.cancelScheduledValues(0);
   }
   // Glide a gain to a value; quick by default, so slider moves don't click.
   function glide(param, value, seconds = 0.03) {
@@ -305,7 +319,7 @@ const Mixer = (() => {
     levelGain.gain.setValueAtTime(1, now);            // every song starts un-nudged
     muffle(0, 0);                                     // …and clear (not muffled)
     if (echoUsed) echo(false, { cut: true });          // …and no echo tail left over
-    fadeGain.gain.cancelScheduledValues(now);
+    clearParam(fadeGain.gain);
     fadeGain.gain.setValueAtTime(0, now);
     fadeGain.gain.linearRampToValueAtTime(1, now + MIX.fadeIn);
     // Measure the preview's own level (before any gain) for a moment, then nudge it.
@@ -378,11 +392,14 @@ const Mixer = (() => {
     hold(param);
     const from = param.value;
     const start = ctx.currentTime + 0.005;
-    if (level < from && param.setValueCurveAtTime) {
+    if (level < from) {
       const steps = Math.max(8, Math.round(seconds * 30));
       const curve = new Float32Array(steps + 1);
       for (let i = 0; i <= steps; i++) { const x = 1 - i / steps; curve[i] = level + (from - level) * x * x; }
-      param.setValueCurveAtTime(curve, start, seconds);
+      if (param.cancelAndHoldAtTime && param.setValueCurveAtTime) param.setValueCurveAtTime(curve, start, seconds);
+      // (Firefox can't cut a value curve short once it has begun, and refuses
+      // any new value until it ends: there, the same shape in short straight steps)
+      else for (let i = 1; i <= steps; i++) param.linearRampToValueAtTime(curve[i], start + seconds * (i / steps));
     } else {
       param.linearRampToValueAtTime(level, start + seconds);
     }
