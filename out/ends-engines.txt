@@ -1,18 +1,28 @@
   Apple artwork (is1-ssl.mzstatic.com): 200, image/jpeg, access-control-allow-origin: *
-✓ [chromium] the loading arrival (2200 ms load): blip 7@339 blip 6@539 blip 5@739 blip 4@956 blip 3@1423 blip 2@2441 blip 1@2557 ding@2857
+✓ [chromium] the loading arrival (2200 ms load): blip 7@326 blip 6@526 blip 5@726 blip 4@959 blip 3@1425 blip 2@2443 blip 1@2559 ding@2859
+✓ [chromium] a loading failure: back to the lobby with the error, no errors (at 0.25 s: floor 6.7, display 7, doors shut; back at the lobby 1.1 s after the click; then: car at G, display G)
+✓ [chromium] a loading failure: back to the lobby with the error, no errors (at 0.25 s: floor 6.7, display 7, doors shut; back at the lobby 1.2 s after the click; then: car at G, display G)
 ✓ [chromium] unlimited ride (3 songs): recaps Blinding Lights #ff6e14 ♪0.25 | Umbrella #f6f0e2 ♪0.25 | Toxic #0a0a11 ♪0.25; final: "Floor 36, splendid.The Grand Hotel is delighted.Just visiting? Do enjoy your stay."; gold: "Gold for 'Blinding Lights'.The Weeknd would be proud"; building back; no errors
 ✓ [chromium] daily ride (2 songs): recaps Blinding Lights #145a28 ♪0.25 | Umbrella no-cover reveal ♪0.25; final: "Floor 90. Welcome tothe Penthouse Suites.This is your lobby now. Very good."; gold: "Gold for 'Blinding Lights'.The Weeknd would be proud"; building back; no errors
 ✓ [chromium] daily ride (2 songs, phone): recaps Blinding Lights #ff6e14 ♪0.25 | Umbrella #888888 ♪0.25; final: "Floor 90. How very good.Welcome to the Penthouse Suites.This is your lobby now. Very good."; gold: "Gold for 'Blinding Lights'.The Weeknd would be proud"; building back; no errors
 ✓ [chromium] unlimited ride (2 songs): recaps Blinding Lights #f6f0e2 ♪0.25 | Umbrella #0a0a11 ♪0.25; final: "Floor 178... you made it...welcome to the Spirit Realm...Just visiting...? Stay a while..."; gold: "Gold for 'Blinding Lights'.The Weeknd would be proud"; building back; no errors
-[chromium] 5 checks passed
-✓ [firefox] the loading arrival (1500 ms load): blip 7@329 blip 6@529 blip 5@729 blip 4@962 blip 3@1428 blip 2@1779 blip 1@1895 ding@2197
-✗ [firefox] loading fail: back to the lobby  false !== true 
-✗ [firefox] daily ride: at a quarter (0)
-[firefox] 1 checks passed
-✓ [webkit] the loading arrival (1500 ms load): blip 7@2749 blip 6@2857 blip 5@2857 blip 4@3007 blip 3@3157 blip 2@3247 blip 1@3341 ding@3608
+[chromium] 7 checks passed
+  [firefox] audio clock: {"state":"running","ran":0.79,"value":1,"sampleRate":44100}
+✓ [firefox] the loading arrival (1500 ms load): blip 7@359 blip 6@558 blip 5@759 blip 4@992 blip 3@1458 blip 2@1775 blip 1@1893 ding@2192
+✓ [firefox] a loading failure: back to the lobby with the error, no errors (at 0.25 s: floor 6.7, display 7, doors shut; back at the lobby 2.0 s after the click; then: car at G, display G)
+✓ [firefox] a loading failure: back to the lobby with the error, no errors (at 0.25 s: floor 6.7, display 7, doors shut; back at the lobby 2.0 s after the click; then: car at G, display G)
+  [firefox] recap 1 fade every 0.28 s: 0.02 0.09 0.16 0.23 0.25 0.25
+  [firefox] recap 2 fade every 0.28 s: 0 0 0 0 0 0
+  [firefox] recap 3 fade every 0.28 s: 0.03 0.1 0.17 0.24 0.25 0.25
+  [firefox] recap 4 fade every 0.28 s: 0.03 0.1 0.17 0.24 0.25 0.25
+  [firefox] recap 5 fade every 0.28 s: 0.03 0.1 0.17 0.24 0.25 0.25
+✗ [firefox] daily ride: music under recap 2  false !== true 
+[firefox] 3 checks passed
+✓ [webkit] the loading arrival (1500 ms load): blip 7@1708 blip 6@1903 blip 5@2113 blip 4@2384 blip 3@2485 blip 2@2655 blip 1@2794 ding@3072
+✓ [webkit] a loading failure: back to the lobby with the error, no errors (at 0.25 s: floor 7.8, display 8, doors shut; back at the lobby 2.5 s after the click; then: car at G, display G)
 ✓ [webkit] unlimited ride (5 songs): recaps Blinding Lights #0a0a11 ♪0.25 | Umbrella #ff6e14 ♪0.25 | Toxic no-cover reveal ♪0.25 | Levitating #f6f0e2 ♪0.25 | Halo #145a28 ♪0.25; final: "Floor 232... welcome tothe Spirit Realm...Just visiting...? Stay a while..."; gold: "Gold for 'Blinding Lights'.The Weeknd would be proud"; building back; no errors
 ✓ [webkit] daily ride (2 songs, reduced motion): recaps Blinding Lights #f6f0e2 ♪0.25 | Umbrella #0a0a11 ♪0.25; final: "Floor 58! Huge.Welcome to Sky Tower. Let's sync.This is your lobby now. Big win."; gold: "Gold for 'Blinding Lights'.The Weeknd would be proud."; building back; no errors
-[webkit] 3 checks passed
-✓ [webkit-iPhone13] the loading arrival (1500 ms load): blip 7@632 blip 6@832 blip 5@1042 blip 4@1269 blip 3@1725 blip 2@1923 blip 1@2051 ding@2404
-✓ [webkit-iPhone13] daily ride (3 songs): recaps Blinding Lights #145a28 ♪0.25 | Umbrella no-cover reveal ♪0.25 | Toxic #ff6e14 ♪0.25; final: "FLOOR 108. WELCOME TOTHE ORBITAL DECK. BEEP.THIS IS YOUR LOBBY NOW. BOOP."; gold: ""; building back; no errors
+[webkit] 4 checks passed
+✓ [webkit-iPhone13] the loading arrival (1500 ms load): blip 7@858 blip 6@1062 blip 5@1255 blip 4@1494 blip 3@1796 blip 2@1930 blip 1@2083 ding@2442
+✓ [webkit-iPhone13] daily ride (3 songs): recaps Blinding Lights #145a28 ♪0.25 | Umbrella no-cover reveal ♪0.25 | Toxic #ff6e14 ♪0.25; final: "FLOOR 108! ALTITUDE: EXCELLENT.WELCOME ABOARD, HUMAN.THIS IS YOUR LOBBY NOW. BOOP."; gold: ""; building back; no errors
 [webkit-iPhone13] 2 checks passed
