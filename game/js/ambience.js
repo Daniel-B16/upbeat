@@ -106,14 +106,16 @@ const Ambience = (() => {
     o.frequency.value = freq;
     o.detune.value = detune;
     if (vibrato) {
-      const lfo = c.createOscillator();
-      lfo.frequency.value = vibrato.rate;
-      const depth = c.createGain();
-      depth.gain.setValueAtTime(0, t);
-      depth.gain.linearRampToValueAtTime(vibrato.cents, t + (vibrato.delay || 0.15));
-      lfo.connect(depth).connect(o.detune);
-      lfo.start(t);
-      lfo.stop(t + attack + hold + decay + 0.1);
+      // drawn as a curve on the pitch (an oscillator wired into another's pitch hangs some browsers)
+      const length = attack + hold + decay;
+      const steps = Math.max(4, Math.round(length * 40));
+      const curve = new Float32Array(steps);
+      const delay = vibrato.delay || 0.15;
+      for (let i = 0; i < steps; i++) {
+        const at = (i / (steps - 1)) * length;
+        curve[i] = detune + vibrato.cents * Math.min(1, at / delay) * Math.sin(2 * Math.PI * vibrato.rate * at);
+      }
+      o.detune.setValueCurveAtTime(curve, t, length);
     }
     const g = c.createGain();
     g.gain.setValueAtTime(0.0001, t);
@@ -723,6 +725,9 @@ const Ambience = (() => {
     }
     function loop(data, rate, { len, mode, peakDb, rmsDb }) {
       const n = Math.round(len * rate);
+      let bad = 0;
+      for (let i = 0; i < data.length; i++) if (!Number.isFinite(data[i])) { data[i] = 0; bad++; }   // (a browser's slip: never pass on NaN)
+      if (bad && typeof console !== 'undefined') console.warn(`ambience: ${bad} bad samples made silent`);
       const outData = new Float32Array(n);
       outData.set(data.subarray(0, n));
       if (mode === 'xfade') {
