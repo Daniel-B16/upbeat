@@ -2081,7 +2081,7 @@
     const point = lobbyPoint(tap);
     if (!point || !lobby.hotspotAt(point.x, point.y)) return;
     event.preventDefault();
-    Sfx.init();   // (a tap's touchend may unlock sound, where its touchstart can't)
+    unlockSound();   // (a tap's touchend may unlock sound, where its touchstart can't)
     lobby.poke(point.x, point.y);
   }
 
@@ -2169,7 +2169,7 @@
   function onLogoClick(event) {
     event.preventDefault();
     // Already in the lobby? Then the logo works the elevator doors, like the call button.
-    if (!$('screen-title').hidden) { Sfx.init(); lobby.toggleDoors(); return; }
+    if (!$('screen-title').hidden) { unlockSound(); lobby.toggleDoors(); return; }
     const midRide = state.inRide && $('screen-final').hidden && $('screen-title').hidden;
     if (!midRide) { goHome(); return; }
     const leavingDaily = state.mode === 'daily' && store.get(`daily.${state.dayKey}`, null);
@@ -2487,6 +2487,7 @@
     // Unlock sound on the first one, wherever it is, so the lobby can play.
     document.addEventListener('pointerdown', unlockSound);
     document.addEventListener('keydown', unlockSound);
+    document.addEventListener('click', unlockSound);   // (iPhones unlock sound on a tap's end, not its start)
     setupSettings();
     setupPhone();
     sizeScene();
