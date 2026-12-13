@@ -22,8 +22,8 @@ jobs:
           pactl load-module module-null-sink sink_name=dummy || true
           pactl set-default-sink dummy || true
       - run: |
-          rm -rf out && mkdir -p out
-          (node qa/ends-ci.js game chromium 2>&1; node qa/ends-ci.js game firefox 2>&1; node qa/ends-ci.js game webkit 2>&1; node qa/ends-ci.js game webkit "iPhone 13" 2>&1) | tee out/ends-engines.txt || true
+          mkdir -p out
+          (ONLY='audio|daily' node qa/ends-ci.js game firefox 2>&1) | tee out/ends-firefox.txt || true
       - run: |
           git config user.name "upbeat-collector"
           git config user.email "noreply@github.com"

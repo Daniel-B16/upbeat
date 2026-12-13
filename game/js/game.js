@@ -1439,6 +1439,7 @@
       if (attempt) attempt.catch(() => { if (recapMusic && recapMusic.round === round) { recapMusic = null; musicWanted = false; } });
     } catch (e) {
       // (the music under the recap is a nicety: if it can't play, the recap goes on in silence)
+      window.__recapErr = String(e && (e.name + ': ' + e.message + ' @ ' + (e.stack || '').split('\n').slice(0, 4).join(' | ')));
       recapMusic = null;
       stopMusic();
     }

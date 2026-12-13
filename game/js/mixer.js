@@ -262,8 +262,14 @@ const Mixer = (() => {
   function hold(param) {
     const now = ctx.currentTime;
     const v = param.value;
-    if (param.cancelAndHoldAtTime) param.cancelAndHoldAtTime(now);
-    else clearParam(param);
+    if (param.cancelAndHoldAtTime) {
+      param.cancelAndHoldAtTime(now);
+      try { param.setValueAtTime(v, now); return; } catch (e) { /* below */ }
+    }
+    // No cancelAndHoldAtTime (Firefox); or the value now was refused after
+    // the hold (seen once in Chrome, holding a fade-out under way): take
+    // everything off instead.
+    clearParam(param);
     param.setValueAtTime(v, now);
   }
   // Take every change off an AudioParam, a fade under way included, so a new

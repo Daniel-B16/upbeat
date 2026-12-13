@@ -150,7 +150,7 @@ async function ride({ mode = 'unlimited', songs = 2, covers = ['colourful', 'lig
     await p.waitForSelector('#screen-summary:not([hidden])', { timeout: 40000 });
     const series = [];
     for (let k = 0; k < 6; k++) { series.push(await p.evaluate(() => +Mixer.levels().fade.toFixed(2))); await p.waitForTimeout(280); }
-    if (ENGINE === 'firefox') console.log(`  [${tag}] recap ${i + 1} fade every 0.28 s: ${series.join(' ')}`);
+    if (ENGINE === 'firefox') console.log(`  [${tag}] recap ${i + 1} fade every 0.28 s: ${series.join(' ')}${await p.evaluate(() => (window.__recapErr ? ' ERROR ' + window.__recapErr : ''))}`);
     const r = await p.evaluate(() => { const panel = document.querySelector('.panel'); return { title: document.getElementById('sumTitle').textContent, tint: panel.classList.contains('cover-tint') ? panel.style.getPropertyValue('--cover') : null, sleeve: document.getElementById('sumSleeve').className, music: !document.getElementById('music').paused, fade: +Mixer.levels().fade.toFixed(2) }; });
     recaps.push(r);
     if (recapShots) await shot(p, `recap-${covers[i]}`);
@@ -199,7 +199,17 @@ async function audioClock() {
     const o = c.createOscillator(); o.connect(g); o.start();
     const t0 = c.currentTime; g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(1, t0 + 0.4);
     await new Promise((r) => setTimeout(r, 800));
-    return { state: c.state, ran: +(c.currentTime - t0).toFixed(2), value: +g.gain.value.toFixed(2), sampleRate: c.sampleRate };
+    const out = { state: c.state, ran: +(c.currentTime - t0).toFixed(2), value: +g.gain.value.toFixed(2), sampleRate: c.sampleRate };
+    // a value curve under way, then cancel (from now / from 0) and set a value now
+    for (const from of ['now', 'zero']) {
+      const h = c.createGain(); h.connect(c.destination);
+      const t = c.currentTime; h.gain.setValueAtTime(0.5, t);
+      h.gain.setValueCurveAtTime(new Float32Array([0.5, 0.3, 0.1, 0]), t + 0.005, 1);
+      await new Promise((r) => setTimeout(r, 450));
+      const now = c.currentTime; const v = h.gain.value;
+      try { h.gain.cancelScheduledValues(from === 'now' ? now : 0); h.gain.setValueAtTime(v, now); h.gain.linearRampToValueAtTime(0.25, now + 1); out[from] = 'ok ' + v.toFixed(2); } catch (e) { out[from] = e.name + ': ' + e.message.slice(0, 140); }
+    }
+    return out;
   });
   console.log(`  [${tag}] audio clock: ${JSON.stringify(r)}`);
   await p.context().close();
