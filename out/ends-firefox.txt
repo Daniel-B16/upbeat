@@ -1,0 +1,10 @@
+  [firefox] audio clock: {"state":"running","ran":0.79,"value":1,"sampleRate":44100}
+✓ [firefox] the loading arrival (1500 ms load): blip 7@313 blip 6@513 blip 5@713 blip 4@946 blip 3@1412 blip 2@1730 blip 1@1846 ding@2146
+✗ [firefox] loading fail: page.waitForFunction: Timeout 40000ms exceeded.
+  [firefox] recap 1 fade every 0.28 s: 0.04 0.11 0.18 0.25 0.25 0.25
+  [firefox] recap 2 fade every 0.28 s: 0 0 0 0 0 0
+  [firefox] recap 3 fade every 0.28 s: 0.02 0.09 0.16 0.23 0.25 0.25
+  [firefox] recap 4 fade every 0.28 s: 0.03 0.1 0.17 0.24 0.25 0.25
+  [firefox] recap 5 fade every 0.28 s: 0.03 0.1 0.17 0.24 0.25 0.25
+✗ [firefox] daily ride: at a quarter (0)
+[firefox] 1 checks passed
