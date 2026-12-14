@@ -1,17 +1,137 @@
-✓ [chromium] every zone's sounds made: bed0 52 ms, music0 528 ms, bed1 280 ms, music1 719 ms, bed2 207 ms, music2 505 ms, bed3 91 ms, music3 689 ms, bed4 75 ms, music4 1186 ms, bed5 88 ms, music5 722 ms, bed6 210 ms, music6 887 ms (at 22050 Hz)
-✓ [chromium] lobby 3: bed and music, the bell ducks (0.501) and back (1), Settings off and on, effects 0 silent, loading bed 0 only, song and recap silent, final lobby bed 0 / music 0, home again bed 3 / music 3
+✓ [chromium] every zone's sounds made: bed0 52 ms, music0 435 ms, bed1 63 ms, music1 594 ms, bed2 146 ms, music2 411 ms, bed3 66 ms, music3 559 ms, bed4 42 ms, music4 795 ms, bed5 55 ms, music5 623 ms, bed6 195 ms, music6 764 ms (at 22050 Hz)
+✓ [chromium] lobby 3: bed and music, the bell ducks (0.501) and back (0.97), Settings off and on, effects 0 silent, loading bed 0 only, song and recap silent, final lobby bed 0 / music 0, home again bed 3 / music 3
 ✓ [chromium] lobbies drawn at night/day × winter, no errors (14)
 ✓ [chromium] lobbies drawn at night × winter (phone), no errors (7)
 ✓ [chromium] lobbies drawn at morning/evening/night × none, no errors (21)
 [chromium] 5 checks passed
-✓ [firefox] every zone's sounds made: bed0 29 ms, music0 198 ms, bed1 81 ms, music1 268 ms, bed2 93 ms, music2 218 ms, bed3 56 ms, music3 303 ms, bed4 56 ms, music4 314 ms, bed5 69 ms, music5 278 ms, bed6 104 ms, music6 376 ms (at 22050 Hz)
+✓ [firefox] every zone's sounds made: bed0 36 ms, music0 172 ms, bed1 48 ms, music1 222 ms, bed2 63 ms, music2 204 ms, bed3 40 ms, music3 241 ms, bed4 27 ms, music4 240 ms, bed5 36 ms, music5 247 ms, bed6 265 ms, music6 349 ms (at 22050 Hz)
 ✓ [firefox] lobby 2: bed and music, the bell ducks (0.501) and back (1), Settings off and on, effects 0 silent, loading bed 0 only, song and recap silent, final lobby bed 0 / music 0, home again bed 2 / music 2
 ✓ [firefox] lobbies drawn at morning/night × none/winter, no errors (28)
 [firefox] 3 checks passed
-✗ [webkit] making: page.evaluate: Target page, context or browser has been closed
-✓ [webkit] lobby 5: bed and music, the bell ducks (0.501) and back (1), Settings off and on, effects 0 silent, loading bed 0 only, song and recap silent, final lobby bed 0 / music 0, home again bed 5 / music 5
+✓ [webkit] every zone's sounds made: bed0 1871 ms, music0 1066 ms, bed1 136 ms, music1 1244 ms, bed2 304 ms, music2 998 ms, bed3 116 ms, music3 1251 ms, bed4 78 ms, music4 1504 ms, bed5 105 ms, music5 1096 ms, bed6 283 ms, music6 1492 ms (at 22050 Hz)
+✓ [webkit] lobby 5: bed and music, the bell ducks (0.501) and back (0.951), Settings off and on, effects 0 silent, loading bed 0 only, song and recap silent, final lobby bed 0 / music 0, home again bed 5 / music 5
 ✓ [webkit] lobbies drawn at evening/night × winter (reduced motion), no errors (14)
-[webkit] 2 checks passed
-✗ [webkit-iPhone13] flow: page.evaluate: Target page, context or browser has been closed
+[webkit] 3 checks passed
+✓ [webkit-iPhone13] lobby 1 (phone): bed and music, the bell ducks (0.501) and back (0.964), Settings off and on, effects 0 silent, loading bed 0 only, song and recap silent, final lobby bed 0 / music 0, home again bed 1 / music 1
 ✓ [webkit-iPhone13] lobbies drawn at day × winter, no errors (7)
-[webkit-iPhone13] 1 checks passed
+[webkit-iPhone13] 2 checks passed
+    [webkit] 0.0 s: unlocked
+    [webkit] 39.6 s: bed and music: bed 0 / music 0
+    [webkit] 39.6 s: rang
+    [webkit] 45.0 s: duck back
+    [webkit] 45.6 s: music off
+    [webkit] 45.6 s: music on
+    [webkit] 46.0 s: effects 0
+    [webkit] 46.1 s: effects back
+    [webkit] 46.2 s: ride started
+    [webkit] 48.5 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit] 48.5 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit] 48.5 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit] 48.6 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit] 48.7 s: song
+    [webkit] 48.8 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit] 50.4 s: final
+✓ [webkit] lobby 0: bed and music, the bell ducks (0.501) and back (1), Settings off and on, effects 0 silent, loading bed 0 only, song and recap silent, final lobby bed 0 / music 0, home again bed 0 / music 0
+    [webkit] 0.0 s: unlocked
+    [webkit] 39.7 s: bed and music: bed 1 / music 1
+    [webkit] 39.8 s: rang
+    [webkit] 43.7 s: duck back
+    [webkit] 44.3 s: music off
+    [webkit] 44.3 s: music on
+    [webkit] 44.7 s: effects 0
+    [webkit] 44.7 s: effects back
+    [webkit] 44.9 s: ride started
+    [webkit] 47.1 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit] 47.2 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit] 47.2 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit] 47.2 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit] 47.3 s: song
+    [webkit] 47.5 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit] 49.2 s: final
+✓ [webkit] lobby 1: bed and music, the bell ducks (0.501) and back (1), Settings off and on, effects 0 silent, loading bed 0 only, song and recap silent, final lobby bed 0 / music 0, home again bed 1 / music 1
+    [webkit] 0.0 s: unlocked
+    [webkit] 39.4 s: bed and music: bed 2 / music 2
+    [webkit] 39.4 s: rang
+    [webkit] 42.4 s: duck back
+    [webkit] 42.9 s: music off
+    [webkit] 42.9 s: music on
+    [webkit] 43.4 s: effects 0
+    [webkit] 43.5 s: effects back
+    [webkit] 43.7 s: ride started
+    [webkit] 46.0 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit] 46.0 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit] 46.0 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit] 46.1 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit] 46.2 s: song
+    [webkit] 46.4 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit] 48.0 s: final
+✓ [webkit] lobby 2: bed and music, the bell ducks (0.501) and back (1), Settings off and on, effects 0 silent, loading bed 0 only, song and recap silent, final lobby bed 0 / music 0, home again bed 2 / music 2
+    [webkit] 0.1 s: unlocked
+    [webkit] 39.7 s: bed and music: bed 3 / music 3
+    [webkit] 39.7 s: rang
+    [webkit] 42.2 s: duck back
+    [webkit] 42.7 s: music off
+    [webkit] 42.8 s: music on
+    [webkit] 43.2 s: effects 0
+    [webkit] 43.2 s: effects back
+    [webkit] 43.4 s: ride started
+    [webkit] 45.6 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit] 45.6 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit] 45.7 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit] 45.7 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit] 45.8 s: song
+    [webkit] 45.9 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit] 47.6 s: final
+✓ [webkit] lobby 3: bed and music, the bell ducks (0.501) and back (0.996), Settings off and on, effects 0 silent, loading bed 0 only, song and recap silent, final lobby bed 0 / music 0, home again bed 3 / music 3
+    [webkit] 0.0 s: unlocked
+    [webkit] 40.2 s: bed and music: bed 4 / music 4
+    [webkit] 40.2 s: rang
+    [webkit] 42.7 s: duck back
+    [webkit] 43.3 s: music off
+    [webkit] 43.3 s: music on
+    [webkit] 43.7 s: effects 0
+    [webkit] 43.8 s: effects back
+    [webkit] 44.0 s: ride started
+    [webkit] 46.2 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit] 46.3 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit] 46.3 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit] 46.3 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit] 46.4 s: song
+    [webkit] 46.6 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit] 48.2 s: final
+✓ [webkit] lobby 4: bed and music, the bell ducks (0.501) and back (0.964), Settings off and on, effects 0 silent, loading bed 0 only, song and recap silent, final lobby bed 0 / music 0, home again bed 4 / music 4
+    [webkit] 0.1 s: unlocked
+    [webkit] 39.8 s: bed and music: bed 5 / music 5
+    [webkit] 39.8 s: rang
+    [webkit] 42.1 s: duck back
+    [webkit] 42.7 s: music off
+    [webkit] 42.8 s: music on
+    [webkit] 43.2 s: effects 0
+    [webkit] 43.2 s: effects back
+    [webkit] 43.4 s: ride started
+    [webkit] 45.6 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit] 45.6 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit] 45.6 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit] 45.6 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit] 45.8 s: song
+    [webkit] 45.9 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit] 47.6 s: final
+✓ [webkit] lobby 5: bed and music, the bell ducks (0.501) and back (0.958), Settings off and on, effects 0 silent, loading bed 0 only, song and recap silent, final lobby bed 0 / music 0, home again bed 5 / music 5
+    [webkit] 0.0 s: unlocked
+    [webkit] 40.1 s: bed and music: bed 6 / music 6
+    [webkit] 40.2 s: rang
+    [webkit] 42.9 s: duck back
+    [webkit] 43.5 s: music off
+    [webkit] 43.5 s: music on
+    [webkit] 43.9 s: effects 0
+    [webkit] 43.9 s: effects back
+    [webkit] 44.1 s: ride started
+    [webkit] 46.4 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit] 46.4 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit] 46.4 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit] 46.5 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit] 46.6 s: song
+    [webkit] 46.7 s: console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+    [webkit] 48.3 s: final
+✓ [webkit] lobby 6: bed and music, the bell ducks (0.501) and back (0.983), Settings off and on, effects 0 silent, loading bed 0 only, song and recap silent, final lobby bed 0 / music 0, home again bed 6 / music 6
+[webkit] 7 checks passed
