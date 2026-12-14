@@ -48,6 +48,35 @@ const TIERS = [
   { from: 150, name: 'Spirit Realm',     blurb: 'Past the stars, where every song lives forever. You have ascended.' },
 ];
 
+// Seasons: decorations switched on between two dates (on the player's own clock).
+//   key     – a short name, also used for the URL preview (?season=winter) and
+//             for the receptionists' seasonal lines (SEASON_TALK in talk.js)
+//   name    – what it's called
+//   from/to – 'MM-DD', both days included; a season can run over New Year
+//             (from after to), as the winter holidays do
+//   turnsOn – what it switches on, any of:
+//     'snow'   snow falling outside the windows (the zones with a view outside)
+//     'lights' strings of coloured lights on the lobby's door frame and desk
+//     'tree'   a small decorated tree in each lobby, styled per zone
+//     'hats'   winter hats on the receptionists
+//     'lines'  the receptionists' lines for the season (SEASON_TALK[key] in talk.js)
+// The first season whose dates include today wins. To try one out on any day,
+// add ?season=<key> to the address (?season=none: no season); ?time=morning,
+// day, evening or night does the same for the time of day.
+const SEASONS = [
+  { key: 'winter', name: 'Winter holidays', from: '12-01', to: '01-01', turnsOn: ['snow', 'lights', 'tree', 'hats', 'lines'] },
+];
+
+// The time of day outside the windows, by the hour on the player's clock
+// (each starts at its hour; night runs on past midnight). Day looks as the
+// building always has.
+const DAYTIMES = [
+  { name: 'morning', from: 6 },    // a warm sunrise
+  { name: 'day', from: 10 },
+  { name: 'evening', from: 17 },   // sunset oranges
+  { name: 'night', from: 20 },     // dark-blue sky, lit windows across the street
+];
+
 // Which zone (0–6) a floor belongs to.
 function tierForFloor(floor) {
   let tier = 0;
@@ -64,5 +93,5 @@ function floorLabel(floor) {
 
 // Lets the Node.js tests in /tests load this file. Browsers ignore it.
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { CONFIG, FLOORS, TIERS, tierForFloor, floorLabel };
+  module.exports = { CONFIG, FLOORS, TIERS, SEASONS, DAYTIMES, tierForFloor, floorLabel };
 }

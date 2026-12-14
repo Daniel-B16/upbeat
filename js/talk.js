@@ -26,6 +26,12 @@
  * `hello`s, with {Where} filled in ("Floor 87" or "The ground floor"; {WHERE}
  * for the robot); then, after a Daily that upgrades your own lobby, `yours`;
  * after an Unlimited ride, `visiting` (it doesn't change your lobby).
+ *
+ * THE SEASONS
+ * While a season that turns on 'lines' is on (SEASONS in config.js), each
+ * receptionist also has its lines from SEASON_TALK[season key][zone], and
+ * picks one of them a little more often than the rest. Keep them general:
+ * the weather, the decorations, the cold; no religious holidays.
  */
 
 const TALK = [
@@ -199,6 +205,54 @@ const TALK = [
   },
 ];
 
+// Each receptionist's lines for a season (see THE SEASONS above), by zone.
+const SEASON_TALK = {
+  winter: [
+    [ // the skeleton
+      ['Snowing again. I don\'t feel the cold.', 'No skin in the game.'],
+      ['Our tree\'s a bit rusty.', 'We have a lot in common.'],
+      ['Wrap up warm out there.', 'I\'m chilled to the bone. Always.'],
+      ['Nice hat, eh? Found it in the walls.', 'Keeps my thoughts in.'],
+    ],
+    [ // the temp
+      ['The plastic tree is back.', 'Same tinsel since before I started.'],
+      ['Snow day? Not for temps.', 'Just more coffee.'],
+      ['Office party\'s at four.', 'The snacks are crackers. Again.'],
+      ['They gave us hats this year.', 'Instead of a bonus.'],
+    ],
+    [ // the concierge
+      ['Season\'s greetings, dear guest.', 'Do mind the snow on the carpet.'],
+      ['Hot cocoa in the lounge, of course.', 'Marshmallows on request.'],
+      ['Our tree has gold baubles.', 'Well. Gold-coloured. Hotel rules.'],
+      ['A knitted hat with the uniform?', 'Management insisted. Festive.'],
+    ],
+    [ // Sky Tower
+      ['Snow at this altitude.', 'Very on-brand for winter.'],
+      ['Love the tree. Minimal. Clean.', 'Very low-stakes festive.'],
+      ['End-of-year wrap-up?', 'Mine\'s a scarf. Highly effective.'],
+      ['Out of office until January.', 'Kidding. I live here now.'],
+    ],
+    [ // the butler
+      ['It is snowing, I am told.', 'One has drawn the curtains.'],
+      ['The tree is gilded, as is proper.', 'I polished every needle.'],
+      ['Mulled something, perhaps?', 'It warms the fingers.'],
+      ['The hat? Seasonal regulation.', 'One wears it with dignity.'],
+    ],
+    [ // the robot
+      ['WINTER MODE: ON. HAT: ON.', 'FESTIVE LEVELS: OPTIMAL.'],
+      ['SNOW OUTSIDE: 0 FLAKES.', 'WE ARE IN SPACE. BEEP.'],
+      ['THE TREE IS NEON.', 'I DECORATED IT. BOOP.'],
+      ['HAPPY HOLIDAYS, HUMAN.', 'WARMTH SETTING: MAXIMUM.'],
+    ],
+    [ // the ghost
+      ['Snow... I remember snow...', 'it was soft, like this.'],
+      ['Our tree glows on its own...', 'like everything up here.'],
+      ['A hat, for a ghost...', 'it keeps the thoughts in.'],
+      ['Warm wishes, from the clouds...', 'and from me.'],
+    ],
+  ],
+};
+
 // Does a line make sense right now? (see `needs` above)
 function talkFits(line, ctx) {
   switch (line.needs) {
@@ -283,7 +337,8 @@ function talkKey(line) {
 
 /*
  * Pick what the receptionist of `tier` says next.
- *   ctx    – what the game knows (see `needs` and the blanks above)
+ *   ctx    – what the game knows (see `needs` and the blanks above); ctx.season:
+ *            the key of a season whose lines are on (see THE SEASONS), if any
  *   recent – the keys of the lines said since the bank last cycled
  *   random – a random number source (for tests)
  * Returns { say: [lines], key, recent: the new list }. A line isn't repeated
@@ -292,9 +347,14 @@ function talkKey(line) {
  */
 function pickTalk(tier, ctx, recent = [], random = Math.random) {
   const bank = TALK[tier] || TALK[0];
-  const fits = bank.lines.filter((line) => talkFits(line, ctx));
+  const season = (ctx.season && SEASON_TALK[ctx.season] && SEASON_TALK[ctx.season][tier]) || [];
+  const seasonal = season.map((say) => ({ say, seasonal: true }));
+  const fits = [...bank.lines.filter((line) => talkFits(line, ctx)), ...seasonal];
   const keys = new Set(recent);
   let fresh = fits.filter((line) => !keys.has(talkKey(line)));
+  // a season's lines come up a little more often than the rest (until each has been said)
+  const freshSeasonal = fresh.filter((line) => line.seasonal);
+  if (freshSeasonal.length && random() < 0.35) fresh = freshSeasonal;
   let kept = recent.slice();
   if (!fresh.length) {   // all said: start over (but not with the last one)
     const last = recent[recent.length - 1];
@@ -329,5 +389,5 @@ function goldMoreTalk(count, tier = 0) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { TALK, ARRIVAL, arrivalTalk, talkFits, fillTalk, talkKey, pickTalk, goldTalk, goldMoreTalk };
+  module.exports = { TALK, ARRIVAL, SEASON_TALK, arrivalTalk, talkFits, fillTalk, talkKey, pickTalk, goldTalk, goldMoreTalk };
 }

@@ -422,6 +422,40 @@ function createElevator(canvas, hooks = {}) {
     ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
   }
 
+  // ---------- outside the windows (see atmosphere.js) ----------
+  // The sky at this time of day (null by day: the windows' own colours), and
+  // whether it's snowing. Without atmosphere.js: always day, no season.
+  const atmos = () => (typeof Atmos !== 'undefined' ? Atmos.now() : null);
+  const skyHere = () => { const a = atmos(); return a ? SKIES[a.time] || null : null; };
+  const snowHere = () => { const a = atmos(); return Boolean(a && a.on.has('snow')); };
+  const flakeColor = () => { const sky = skyHere(); return sky ? sky.flake : '#ffffff'; };
+  // Snow falling in a window's glass (the box x, y, w, h), drawn where it sits
+  // among the floor's pictures; skip(px, py): pixels it mustn't land on (a
+  // board, a slat). With reduced motion the flakes hang still, part of the picture.
+  // color: the flakes' (the sky's own by default); wide: a big pane (fewer flakes a pixel)
+  function windowSnow(x, y, w, h, seed, skip = null, color = null, wide = false) {
+    if (!snowHere()) return;
+    const flakes = makeFlakes(w, h, seed, wide ? SNOW.perPixelsWide : SNOW.perPixels);
+    if (!color) color = flakeColor();
+    if (reduceMotion) { drawSnow(rect, flakes, x, y, w, h, 0, true, color, skip); return; }
+    // (one colour for every flake: set once, so each flake is a bare fillRect)
+    const flake = (fx, fy, fw, fh) => ctx.fillRect(fx, fy, fw, fh);
+    live(() => { ctx.fillStyle = color; drawSnow(flake, flakes, x, y, w, h, time, false, color, skip); }, [x, y, w, h]);
+  }
+  // At night, a few lit windows across the street: dark blocks along the bottom
+  // of the glass (x, y, w, h), each with a window or two lit.
+  function acrossTheStreet(x, y, w, h, sky, seed) {
+    if (!sky.lit) return;
+    const rnd = seededRandom(seed);
+    for (let bx = x; bx < x + w;) {
+      const bw = Math.min(3 + Math.floor(rnd() * 4), x + w - bx);
+      const bh = Math.min(h, 3 + Math.floor(rnd() * Math.max(1, h * 0.6)));
+      rect(bx, y + h - bh, bw, bh, sky.far);
+      if (rnd() < 0.55 && bh > 2) rect(bx + Math.floor(rnd() * bw), y + h - bh + 1 + Math.floor(rnd() * (bh - 2)), 1, 1, sky.lit[Math.floor(rnd() * sky.lit.length)]);
+      bx += bw + 1;
+    }
+  }
+
   // On the canvas, a solid sprite is copied from a small picture of it made the
   // first time it's needed (one copy instead of a rectangle per pixel). While a
   // floor is being recorded, or when it's drawn see-through, it's drawn pixel by
@@ -493,7 +527,7 @@ function createElevator(canvas, hooks = {}) {
   }
 
   // ---------- wall patterns: the "wallpaper" of each zone ----------
-  function wallPattern(tier, P, top, floorY, rnd) {
+  function wallPattern(tier, P, top, floorY, rnd, n = 0) {
     for (const [x0, x1] of ROOMS) {
       const w = x1 - x0;
       if (tier === 0) {
@@ -520,18 +554,24 @@ function createElevator(canvas, hooks = {}) {
       } else if (tier === 3) {
         const wy = top + 3;
         const wh = FLOOR_H - 12;
-        rect(x0 + 2, wy, w - 4, wh, '#6fbfe8');
-        rect(x0 + 2, wy + wh - 6, w - 4, 6, '#a9d8f2');
+        const sky = skyHere();   // (null by day)
+        rect(x0 + 2, wy, w - 4, wh, sky ? sky.high : '#6fbfe8');
+        rect(x0 + 2, wy + wh - 6, w - 4, 6, sky ? sky.low : '#a9d8f2');
+        const night = sky && sky.lit ? seededRandom(n * 61 + x0 * 7 + 3) : null;
         for (let bx = x0 + 3; bx < x1 - 8; bx += 12) { // distant skyline
           const bh = 2 + Math.floor(rnd() * 5);
-          rect(bx + rnd() * 4, wy + wh - bh, 5, bh, '#8fb0c8');
+          const sx = bx + rnd() * 4;
+          rect(sx, wy + wh - bh, 5, bh, sky ? sky.far : '#8fb0c8');
+          if (night && night() < 0.7) rect(Math.round(sx) + 1 + Math.floor(night() * 3), wy + wh - bh + Math.floor(night() * bh), 1, 1, sky.lit[Math.floor(night() * sky.lit.length)]);
         }
         const seed = rnd();
+        const cloud = sky ? sky.cloud : '#ffffff';
         live(() => { // drifting cloud
           const cloudX = x0 + 2 + ((time * 3 + seed * 60) % (w - 10));
-          rect(cloudX, wy + 4, 7, 2, '#ffffff');
-          rect(cloudX + 2, wy + 3, 3, 1, '#ffffff');
+          rect(cloudX, wy + 4, 7, 2, cloud);
+          rect(cloudX + 2, wy + 3, 3, 1, cloud);
         }, [x0 + 2, wy + 3, w - 3, 3]);
+        windowSnow(x0 + 2, wy, w - 4, wh, n * 113 + x0 * 13 + 5, null, null, true);   // (the frames go over it; thinner: it's a lot of glass)
         for (let x = x0 + 2; x < x1 - 2; x += 12) rect(x, wy, 1, wh, P.trim);
         rect(x0 + 2, wy + wh, w - 4, 1, P.trim);
       } else if (tier === 4) {
@@ -657,18 +697,59 @@ function createElevator(canvas, hooks = {}) {
     }
   }
 
+  // Some of the Grand Hotel's paintings are windows instead (every other one,
+  // by floor and slot): gold-framed, red drapes tied back, a valance on top,
+  // rooftops across the street.
+  const hotelWindowAt = (n, x) => (n + Math.round(x / SLOT_W)) % 2 === 0;
+  function hotelWindow(x, fy, P, n) {
+    const wx = x + 3;              // the glass (where the painting was), 20 by 13
+    const wy = fy - 25;
+    const ww = 20;
+    const wh = 13;
+    const sky = skyHere();         // (null by day)
+    rect(wx - 1, wy - 1, ww + 2, wh + 2, P.trim);
+    rect(wx, wy, ww, 8, sky ? sky.high : '#8ec5e8');
+    rect(wx, wy + 8, ww, wh - 8, sky ? sky.low : '#c6e6f6');
+    const roofs = seededRandom(n * 7 + x);
+    for (let bx = wx + 3; bx < wx + ww - 3;) {   // rooftops, lit at night
+      const bw = 2 + Math.floor(roofs() * 3);
+      const bh = 2 + Math.floor(roofs() * 4);
+      rect(bx, wy + wh - bh, Math.min(bw, wx + ww - 3 - bx), bh, sky ? sky.far : '#8aa0b4');
+      if (sky && sky.lit && roofs() < 0.6) rect(bx, wy + wh - bh + 1, 1, 1, sky.lit[0]);
+      bx += bw + 1;
+    }
+    for (const dx of [0, ww - 4]) {   // the drapes
+      rect(wx + dx, wy, 4, wh, '#b42a38');
+      rect(wx + dx + (dx ? 0 : 3), wy + 2, 1, wh - 2, '#82202a');
+      rect(wx + dx, wy + 7, 4, 1, P.trim);
+    }
+    rect(wx - 1, wy - 2, ww + 2, 3, '#b42a38');   // the valance and its gold fringe
+    rect(wx - 1, wy + 1, ww + 2, 1, P.trim);
+    rect(wx + ww / 2, wy + 2, 1, wh - 2, P.trim);
+    windowSnow(wx + 4, wy + 2, ww - 8, wh - 2, n * 109 + x, (px) => px === wx + ww / 2);
+  }
+
   // ---------- furniture: a few options per zone, picked at random per floor ----------
   const DECOR = [
     [ // 0 Condemned Lobby
-      function boardedWindow(x, fy) {
+      function boardedWindow(x, fy, P, rnd, n = 0) {
         const wx = x + 2;
         const wy = fy - 23;
+        const sky = skyHere();
         rect(wx - 1, wy - 1, 18, 14, '#2a221b');
-        rect(wx, wy, 16, 12, '#14141c');
+        rect(wx, wy, 16, 12, sky ? sky.gap : '#14141c');
         for (let i = 0; i < 16; i++) {
           rect(wx + i, wy + 2 + Math.floor(i * 0.45), 1, 2, '#7a5a34');
           rect(wx + i, wy + 9 - Math.floor(i * 0.45), 1, 2, '#6a4c2a');
         }
+        // snow in the gaps between the boards
+        const board = (px, py) => {
+          const i = px - wx;
+          const a = wy + 2 + Math.floor(i * 0.45);
+          const b = wy + 9 - Math.floor(i * 0.45);
+          return (py >= a && py < a + 2) || (py >= b && py < b + 2);
+        };
+        windowSnow(wx, wy, 16, 12, n * 101 + x, board);
       },
       function crates(x, fy) {
         const crate = (cx, cy, w, h) => {
@@ -687,13 +768,17 @@ function createElevator(canvas, hooks = {}) {
       },
     ],
     [ // 1 Walk-up Offices
-      function blindsWindow(x, fy) {
+      function blindsWindow(x, fy, P, rnd, n = 0) {
         const wx = x + 3;
         const wy = fy - 25;
+        const sky = skyHere();
         rect(wx - 1, wy - 1, 20, 15, '#8a7b5c');
-        rect(wx, wy, 18, 13, '#9fd3f0');
+        if (sky) { rect(wx, wy, 18, 7, sky.high); rect(wx, wy + 7, 18, 6, sky.low); acrossTheStreet(wx, wy + 4, 18, 9, sky, n * 37 + x); }
+        else rect(wx, wy, 18, 13, '#9fd3f0');
         for (let y = wy; y < wy + 9; y += 2) rect(wx, y, 18, 1, '#efe7cf');
         rect(wx + 15, wy, 1, 11, '#6a5f48');
+        // snow between the slats and below them (not on the cord)
+        windowSnow(wx, wy, 18, 13, n * 103 + x, (px, py) => (py < wy + 9 && (py - wy) % 2 === 0) || (px === wx + 15 && py < wy + 11));
       },
       function filingCabinet(x, fy) {
         rect(x + 6, fy - 15, 10, 15, '#5f6469');
@@ -711,7 +796,8 @@ function createElevator(canvas, hooks = {}) {
       },
     ],
     [ // 2 Grand Hotel
-      function painting(x, fy) {
+      function painting(x, fy, P, rnd, n = 0) {
+        if (hotelWindowAt(n, x)) { hotelWindow(x, fy, P, n); return; }
         const px = x + 3;
         const py = fy - 25;
         rect(px, py, 20, 13, '#d6a83c');
@@ -750,7 +836,7 @@ function createElevator(canvas, hooks = {}) {
       },
     ],
     [ // 4 Penthouse Suites
-      function nightWindow(x, fy, P, rnd) {
+      function nightWindow(x, fy, P, rnd, n = 0) {
         const wx = x + 2;
         const wy = fy - 25;
         rect(wx - 1, wy - 1, 28, 18, P.trim);
@@ -767,6 +853,7 @@ function createElevator(canvas, hooks = {}) {
           }
           bx += bw + 1;
         }
+        windowSnow(wx, wy, 26, 16, n * 107 + x, null, '#dfe7ff');   // (always night up here)
       },
       function sofa(x, fy) {
         rect(x + 3, fy - 10, 24, 5, '#1f6f6f');
@@ -902,7 +989,7 @@ function createElevator(canvas, hooks = {}) {
     if (spirit) spiritFireflies(top, rnd);
     else {
       for (const [x0, x1] of ROOMS) rect(x0, top, x1 - x0, FLOOR_H, P.wall);
-      wallPattern(tier, P, top, floorY, rnd);
+      wallPattern(tier, P, top, floorY, rnd, n);
       lights(tier, P, n, top);
     }
 

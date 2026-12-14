@@ -288,6 +288,43 @@ function createLobby(canvas, { onSound, onTalk, onGold } = {}) {
       rect(cx - half, cy + dy, half * 2 + 1, 1, color);
     }
   }
+
+  // ---------- outside the windows, and the season (see atmosphere.js) ----------
+  // The sky at this time of day (null by day: each window's own colours), and
+  // what the season has switched on. Without atmosphere.js: day, no season.
+  const atmos = () => (typeof Atmos !== 'undefined' ? Atmos.now() : null);
+  const skyHere = () => { const a = atmos(); return a ? SKIES[a.time] || null : null; };
+  const seasonHas = (what) => { const a = atmos(); return Boolean(a && a.on.has(what)); };
+  // Snow in a window (the box x, y, w, h): its flakes are made once per window.
+  const flakeSets = new Map();
+  function windowSnow(x, y, w, h, color = null, skip = null, wide = false) {
+    if (!seasonHas('snow')) return;
+    const key = `${x},${y},${w},${h}`;
+    let flakes = flakeSets.get(key);
+    if (!flakes) { flakes = makeFlakes(w, h, x * 31 + y * 7 + w + tier * 1009, wide ? SNOW.perPixelsWide : SNOW.perPixels); flakeSets.set(key, flakes); }
+    const sky = skyHere();
+    ctx.fillStyle = color || (sky ? sky.flake : '#ffffff');   // (one colour: set once, each flake a bare fillRect)
+    drawSnow(flakeRect, flakes, x, y, w, h, time, reduced(), null, skip);
+  }
+  const flakeRect = (x, y, w, h) => ctx.fillRect(x, y, w, h);
+  // At night, a few lit windows across the street along the bottom of a window's glass.
+  function acrossTheStreet(x, y, w, h, sky, seed) {
+    if (!sky || !sky.lit) return;
+    const rnd = seededRandom(seed);
+    for (let bx = x; bx < x + w;) {
+      const bw = Math.min(3 + Math.floor(rnd() * 4), x + w - bx);
+      const bh = Math.min(h, 3 + Math.floor(rnd() * Math.max(1, h * 0.6)));
+      rect(bx, y + h - bh, bw, bh, sky.far);
+      if (rnd() < 0.6 && bh > 2) rect(bx + Math.floor(rnd() * bw), y + h - bh + 1 + Math.floor(rnd() * (bh - 2)), 1, 1, sky.lit[Math.floor(rnd() * sky.lit.length)]);
+      bx += bw + 1;
+    }
+  }
+  // see-through drawing (the Spirit Realm tree's glow)
+  function glow(x, y, w, h, color, alpha) {
+    ctx.globalAlpha = alpha;
+    rect(x, y, w, h, color);
+    ctx.globalAlpha = 1;
+  }
   // ---------- still pictures ----------
   // The wall and the floor don't move in most zones, so each is painted once into
   // a picture the size of the canvas and copied in after that (again whenever
@@ -541,11 +578,13 @@ function createLobby(canvas, { onSound, onTalk, onGold } = {}) {
   function wallFeature(x, top, floorY, variant) {
     const P = LOBBY_PALETTES[tier];
     const h = floorY - top;
+    const sky = skyHere();   // (null by day)
     if (tier === 0) {
       const wx = x - 10;
       const wy = top + 6;
       rect(wx - 1, wy - 1, 22, 16, '#2a221b');
-      rect(wx, wy, 20, 14, '#14141c');
+      rect(wx, wy, 20, 14, sky ? sky.gap : '#14141c');
+      windowSnow(wx, wy, 20, 14);   // (the boards go over it)
       for (let i = 0; i < 20; i++) {
         rect(wx + i, wy + 3 + Math.floor(i * 0.4), 1, 2, '#7a5a34');
         rect(wx + i, wy + 10 - Math.floor(i * 0.4), 1, 2, '#6a4c2a');
@@ -558,12 +597,40 @@ function createLobby(canvas, { onSound, onTalk, onGold } = {}) {
         rect(x + 1, top + 11, 5, 5, '#ffe08a');
       } else { // window with blinds
         rect(x - 11, top + 5, 22, 16, P.trim);
-        rect(x - 10, top + 6, 20, 14, '#9fd3f0');
+        if (sky) { rect(x - 10, top + 6, 20, 7, sky.high); rect(x - 10, top + 13, 20, 7, sky.low); acrossTheStreet(x - 10, top + 10, 20, 10, sky, x * 3 + 1); }
+        else rect(x - 10, top + 6, 20, 14, '#9fd3f0');
+        windowSnow(x - 10, top + 6, 20, 14);   // (the blinds go over it)
         for (let y = top + 6; y < top + 16; y += 2) rect(x - 10, y, 20, 1, '#efe7cf');
       }
     } else if (tier === 2) {
       if (variant % 2) { // pair of sconces
         for (const dx of [-8, 6]) { rect(x + dx, top + 12, 2, 4, P.trim); rect(x + dx, top + 9, 2, 3, P.light); }
+      } else if (variant % 4 === 2) { // a window: gold frame, red drapes tied back, a valance, rooftops across the street
+        const wx = x - 10;
+        const wy = top + 6;
+        const ww = 20;
+        const wh = 16;
+        rect(wx - 1, wy - 1, ww + 2, wh + 2, P.trim);
+        rect(wx, wy, ww, 9, sky ? sky.high : '#8ec5e8');
+        rect(wx, wy + 9, ww, wh - 9, sky ? sky.low : '#c6e6f6');
+        const roofs = seededRandom(x * 5 + 2);
+        for (let bx = wx + 3; bx < wx + ww - 3;) {
+          const bw = 2 + Math.floor(roofs() * 3);
+          const bh = 2 + Math.floor(roofs() * 5);
+          rect(bx, wy + wh - bh, Math.min(bw, wx + ww - 3 - bx), bh, sky ? sky.far : '#8aa0b4');
+          if (sky && sky.lit && roofs() < 0.6) rect(bx, wy + wh - bh + 1, 1, 1, sky.lit[0]);
+          bx += bw + 1;
+        }
+        windowSnow(wx + 4, wy + 2, ww - 8, wh - 2, null, (px) => px === wx + ww / 2);
+        for (const dx of [0, ww - 4]) {   // the drapes
+          rect(wx + dx, wy, 4, wh, '#b42a38');
+          rect(wx + dx + (dx ? 0 : 3), wy + 2, 1, wh - 2, '#82202a');
+          rect(wx + dx, wy + 9, 4, 1, P.trim);
+        }
+        rect(wx - 1, wy - 2, ww + 2, 3, '#b42a38');   // the valance and its gold fringe
+        rect(wx - 1, wy + 1, ww + 2, 1, P.trim);
+        rect(wx + ww / 2, wy + 2, 1, wh - 2, P.trim);
+        rect(wx - 2, wy + wh + 1, ww + 4, 1, P.trim);   // the sill
       } else { // painting
         rect(x - 11, top + 5, 22, 15, P.trim);
         rect(x - 9, top + 7, 18, 11, '#8ec5e8');
@@ -573,16 +640,19 @@ function createLobby(canvas, { onSound, onTalk, onGold } = {}) {
     } else if (tier === 3) { // floor-to-ceiling glass
       const wx = x - 20;
       const wh = h - 6;
-      rect(wx, top + 2, 40, wh, '#6fbfe8');
-      rect(wx, top + 2 + wh * 0.6, 40, wh * 0.4, '#a9d8f2');
+      rect(wx, top + 2, 40, wh, sky ? sky.high : '#6fbfe8');
+      rect(wx, top + 2 + wh * 0.6, 40, wh * 0.4, sky ? sky.low : '#a9d8f2');
       const rnd = seededRandom(x * 7);
+      const lights = sky && sky.lit ? seededRandom(x * 11 + 5) : null;
       for (let i = 0; i < 5; i++) {
         const bh = 3 + Math.floor(rnd() * 10);
-        rect(wx + 2 + i * 8, top + 2 + wh - bh, 5, bh, '#8fb0c8');
+        rect(wx + 2 + i * 8, top + 2 + wh - bh, 5, bh, sky ? sky.far : '#8fb0c8');
+        if (lights) for (let k = 0; k < 2; k++) if (lights() < 0.6) rect(wx + 3 + i * 8 + Math.floor(lights() * 3), top + 3 + wh - bh + Math.floor(lights() * (bh - 1)), 1, 1, sky.lit[k % sky.lit.length]);
       }
       const cloudX = wx + ((time * 3 + x) % 34);
-      rect(cloudX, top + 8, 8, 2, '#ffffff');
-      rect(cloudX + 2, top + 7, 4, 1, '#ffffff');
+      const cloud = sky ? sky.cloud : '#ffffff';
+      rect(cloudX, top + 8, 8, 2, cloud);
+      rect(cloudX + 2, top + 7, 4, 1, cloud);
       spot('feature', wx, top + 2, 40, wh, 0); // click a window to call the helicopter
       const ft = featureTime();
       if (ft >= 0) { // the helicopter, seen only through the glass
@@ -593,6 +663,7 @@ function createLobby(canvas, { onSound, onTalk, onGold } = {}) {
         helicopter(Math.round(-24 + ft * 55), Math.max(top + 6, floorY - 46) + Math.round(Math.sin(ft * 3)));
         ctx.restore();
       }
+      windowSnow(wx, top + 2, 40, wh, null, null, true);
       rect(x, top + 2, 1, wh, P.trim);
       rect(wx, top + 2, 40, 1, P.trim);
     } else if (tier === 4) { // tall night window
@@ -613,6 +684,7 @@ function createLobby(canvas, { onSound, onTalk, onGold } = {}) {
         }
         bx += bw + 1;
       }
+      windowSnow(wx, top + 4, 36, wh, '#dfe7ff');   // (always night up here)
     } else if (tier === 6) { // an arched window onto the Spirit Realm's sky (what's in it: spiritWindowView)
       const win = spiritWindow(x, top, floorY);
       archRows(win.x - 1, win.top - 1, win.w + 2, win.h + 2).forEach(([y, x0, w]) => rect(x0, y, w, 1, SPIRIT.goldDeep));
@@ -1004,6 +1076,15 @@ function createLobby(canvas, { onSound, onTalk, onGold } = {}) {
     rect(x + doorW + 5, y + doorH / 2 - 4, 4, 8, tier === 0 ? '#5e5142' : P.trim);
     rect(x + doorW + 6, y + doorH / 2 - 2, 2, 2, pressed ? '#ffffff' : Math.sin(time * 2) > 0 ? '#ffd34d' : '#6a5a20');
     spot('button', x + doorW + 5, y + doorH / 2 - 4, 4, 8, 3);
+    if (seasonHas('lights')) drawLights(rect, framePoints(x, y, doorW, doorH), tier, time, reduced());   // the season's lights, on the frame
+  }
+
+  // The season's tree: on the floor between the elevator and the desk (always
+  // in view, even on the narrowest phone), short enough to stay under the call button.
+  function seasonTree(cx, floorY, doorW, doorH) {
+    if (!seasonHas('tree')) return;
+    const h = Math.max(10, Math.min(15, Math.floor(doorH / 2) - 5));
+    drawTree(rect, glow, cx + doorW / 2 + 4, floorY, tier, time, reduced(), h);
   }
 
   // The sign above the elevator names the lobby, e.g. GRAND HOTEL / LOBBY.
@@ -1327,7 +1408,8 @@ function createLobby(canvas, { onSound, onTalk, onGold } = {}) {
     atDesk = true;
     // the bell first, so a click on it isn't taken for the receptionist
     spot('bell', x, deskTop - 6, 7, 6, 2);
-    if (tier <= 4) drawReceptionist(rect, { tier, cx: at, top: deskTop, t: time, ...mood });
+    const hat = seasonHas('hats');
+    if (tier <= 4) drawReceptionist(rect, { tier, cx: at, top: deskTop, t: time, ...mood, hat });
     if (tier === 5) { // the robot, who chirps hello now and then (and pops up when you ring)
       const ft = featureTime();
       const talking = ft >= 0 && ft < 2.4;
@@ -1335,8 +1417,9 @@ function createLobby(canvas, { onSound, onTalk, onGold } = {}) {
       const ry = floorY - 6 - hop - SPRITES.robot.rows.length;
       sprite('robot', x + 12, ry);
       if (mood.blink) rect(x + 14, ry + 2, 3, 1, '#e8eef8');                 // its visor blinks too
+      if (hat) drawRobotHat(rect, x + 12, ry);                               // (its antenna pokes out through the top)
       const antenna = talking || mood.talk || time < talkUntil ? ['#ff3ad0', '#00f0ff', '#ffd34d'][Math.floor(time * 8) % 3] : mood.breathe ? '#ff9ae8' : null;
-      if (antenna) rect(x + 15, ry, 1, 1, antenna);
+      if (antenna) rect(x + 15, hat ? ry - 4 : ry, 1, 1, antenna);
       if (talking && time >= talkUntil) {   // its old wordless bubble (real words replace it while it speaks)
         rect(x + 19, floorY - 28, 13, 7, '#e8eef8');
         rect(x + 20, floorY - 21, 2, 1, '#e8eef8');
@@ -1359,6 +1442,7 @@ function createLobby(canvas, { onSound, onTalk, onGold } = {}) {
       const body = SPIRIT_PICTURES.ghost.colors.w;
       if (mood.blink) { rect(gx + 1, gy + 2, 1, 2, body); rect(gx + 5, gy + 2, 1, 2, body); }
       if (mood.talk) rect(gx + 3, gy + 5, 1, 1, SPIRIT.lilacDeep);
+      if (hat) drawGhostHat(rect, gx, gy);
     }
     if (tier === 4) champagne(x, deskTop, butlerTray(at, deskTop, mood));
     rect(x, floorY - 12, 32, 12, body);
@@ -1379,6 +1463,7 @@ function createLobby(canvas, { onSound, onTalk, onGold } = {}) {
       rect(x - 1, floorY - 12, 34, 1, SPIRIT.goldDeep);
       guestBook(x + 22, deskTop);
     }
+    if (seasonHas('lights')) drawLights(rect, deskPoints(x, floorY), tier, time + 7, reduced());   // the season's lights along its front
     drawDeskBell(rect, { tier, x: x + 1, top: deskTop, ringing: time - ringAt >= 0 && time - ringAt < 0.35 });
     // the receptionist themselves (the robot and the ghost also set off their surprise)
     spot('desk', at - 7, deskTop - 20, 14, 20, 1);
@@ -1606,6 +1691,7 @@ function createLobby(canvas, { onSound, onTalk, onGold } = {}) {
     }
 
     elevatorDoors(cx, floorY, doorW, doorH);
+    seasonTree(cx, floorY, doorW, doorH);
     if (spotAt.sign) lobbySign(cx, floorY - doorH);
     // Something beside the elevator: in the Grand Hotel, the piano.
     // (moved out a little to leave room for your rider to lean on the wall)
@@ -1679,6 +1765,7 @@ function createLobby(canvas, { onSound, onTalk, onGold } = {}) {
       const quiet = where.quiet ? { from: where.quiet.from / scale, to: where.quiet.to / scale } : null;
       // where.top (optional): the CSS-pixel row where the page's words above the elevator end (the gold records hang below it)
       spotAt = { cx: where.cx / scale, floorY: where.floorY / scale, doorH: where.doorH, sign: where.sign !== false, quiet, top: where.top === undefined ? 0 : where.top / scale };
+      flakeSets.clear();
       draw();
     },
     setTier(t) { tier = t; if (W && H) draw(); },
@@ -1750,7 +1837,8 @@ function createLobby(canvas, { onSound, onTalk, onGold } = {}) {
     receptionistAt() {
       const { cx, floorY, doorW } = geometry();
       const x = cx + doorW / 2 + 14;
-      return { x: x + RECEPTIONIST_AT[tier], y: floorY - 13 - (tier === 5 ? 6 : tier === 6 ? 8 : 18) };
+      const hat = seasonHas('hats') ? HAT_RISE : 0;   // (a winter hat stands above the head)
+      return { x: x + RECEPTIONIST_AT[tier], y: floorY - 13 - (tier === 5 ? 6 : tier === 6 ? 8 : 18) - hat };
     },
     // Open the doors if they're shut, shut them if they're open
     // (the call button and the UPBEAT logo both do this).

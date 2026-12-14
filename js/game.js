@@ -102,14 +102,20 @@
     onDoors: (opening) => Sfx.doors(opening),
     onVibe: panelVibe,
   });
+  // A lobby's sounds (its surprise, the bell, the ding…) play over the elevator
+  // music, which dips a little under them (see ambience.js).
+  const lobbySound = (name, tier, data) => {
+    Sfx.lobby(name, tier, data);
+    if (typeof Ambience !== 'undefined') Ambience.duck(name);
+  };
   const lobby = createLobby($('lobbyCanvas'), {
-    onSound: (name, tier, data) => Sfx.lobby(name, tier, data),
+    onSound: lobbySound,
     onTalk: () => deskTalk(),   // the desk bell rang: the receptionist answers
     onGold: (which, what) => goldSays(which, what),   // a gold record on the wall, clicked
   });
   // The end of a ride: the lobby of the zone it ended in, in the building's place (see showArrival)
   const arrival = createLobby($('arrivalCanvas'), {
-    onSound: (name, tier, data) => Sfx.lobby(name, tier, data),
+    onSound: lobbySound,
     onTalk: () => deskTalk(),
     onGold: (which, what) => goldSays(which, what),
   });
@@ -160,6 +166,28 @@
     else elevator.resume();
     if (name !== 'loading' && name !== 'round') dropKeyboard();
     fitKeyboard();
+    soundScene();
+  }
+
+  // ---------- the sound around the songs (ambience.js) ----------
+  // Each zone's background sound plays in the lobby, on the loading screen
+  // (the building's ground floor, where the car is coming down to) and in the
+  // lobby a ride ends in; the elevator music only in a lobby. Nothing under a
+  // song or the recap.
+  function soundScene() {
+    if (typeof Ambience === 'undefined') return;
+    const body = document.body.classList;
+    let bed = null;
+    let music = null;
+    if (body.contains('in-lobby')) bed = music = Number(document.body.dataset.tier) || 0;
+    else if (body.contains('in-arrival')) bed = music = arrivalTier;
+    else if (!$('screen-loading').hidden) bed = tierForFloor(0);
+    Ambience.scene({ bed, music });
+  }
+  // The first click or key press unlocks sound (browsers keep a page silent until then).
+  function unlockSound() {
+    Sfx.init();
+    if (typeof Ambience !== 'undefined') Ambience.refresh();
   }
 
   function setFeedback(message, tone) {
@@ -1619,6 +1647,7 @@
     sizeArrival();
     arrival.start();
     arrival.arrive({ riderOut: reduceMotionQuery() });
+    soundScene();
     // the greeting, once per ride's results: as the rider steps out
     clearTimeout(arrivalTimer);
     if (result.greeted) return;
@@ -1637,6 +1666,7 @@
     arrival.stop();
     hideDeskBubble();
     Sfx.hush('lobby');
+    soundScene();
   }
   // The lobby fills the scene box: its floor about four-fifths of the way down,
   // the elevator (and its sign, if it fits) above, at a whole-number pixel scale.
@@ -1851,7 +1881,14 @@
       dailyDone: Boolean(store.get(`daily.${key}`, null)),
       next: next ? next.from : null,
       nextName: next ? next.name : null,
+      season: seasonLines(),
     };
+  }
+  // The season whose lines the receptionists have on (see SEASONS in config.js), or null.
+  function seasonLines() {
+    if (typeof Atmos === 'undefined') return null;
+    const now = Atmos.now();
+    return now.season && now.on.has('lines') ? now.season.key : null;
   }
   // A remembered value that still works when localStorage is blocked.
   function deskRecall(key, fallback) {
@@ -1926,7 +1963,7 @@
     lines.forEach((line, i) => {
       const at = reduce ? i * 350 : lines.slice(0, i).reduce((a, l) => a + l.length, 0) * typeMs;
       const blips = Math.min(4, Math.max(2, Math.round(line.length / 9)));
-      for (let b = 0; b < blips; b++) setTimeout(() => { if (!bubble.hidden && deskTier === tier) Sfx.lobby('voice', tier); }, at + b * (reduce ? 80 : Math.max(70, (line.length * typeMs) / blips)));
+      for (let b = 0; b < blips; b++) setTimeout(() => { if (!bubble.hidden && deskTier === tier) lobbySound('voice', tier); }, at + b * (reduce ? 80 : Math.max(70, (line.length * typeMs) / blips)));
     });
     if (reduce) {
       spans.forEach((span) => span.classList.add('shown'));
@@ -2041,7 +2078,7 @@
     const point = lobbyPoint(tap);
     if (!point || !lobby.hotspotAt(point.x, point.y)) return;
     event.preventDefault();
-    Sfx.init();   // (a tap's touchend may unlock sound, where its touchstart can't)
+    unlockSound();   // (a tap's touchend may unlock sound, where its touchstart can't)
     lobby.poke(point.x, point.y);
   }
 
@@ -2129,7 +2166,7 @@
   function onLogoClick(event) {
     event.preventDefault();
     // Already in the lobby? Then the logo works the elevator doors, like the call button.
-    if (!$('screen-title').hidden) { Sfx.init(); lobby.toggleDoors(); return; }
+    if (!$('screen-title').hidden) { unlockSound(); lobby.toggleDoors(); return; }
     const midRide = state.inRide && $('screen-final').hidden && $('screen-title').hidden;
     if (!midRide) { goHome(); return; }
     const leavingDaily = state.mode === 'daily' && store.get(`daily.${state.dayKey}`, null);
@@ -2223,11 +2260,25 @@
       slider.value = store.get(key, fallback);
       apply(Number(slider.value));
       slider.addEventListener('input', () => {
-        Sfx.init();
+        unlockSound();
         apply(Number(slider.value));
         store.set(key, Number(slider.value));
+        if (typeof Ambience !== 'undefined') Ambience.refresh();   // (at 0 the ambience stops altogether)
       });
     }
+    // Elevator music in the lobby: on or off (on unless switched off), remembered.
+    const liftMusic = $('liftMusicBtn');
+    const showLiftMusic = (on) => { liftMusic.textContent = on ? 'On' : 'Off'; liftMusic.setAttribute('aria-pressed', String(on)); };
+    const musicOn = store.get('elevatorMusic', true) !== false;
+    showLiftMusic(musicOn);
+    if (typeof Ambience !== 'undefined') Ambience.setMusicOn(musicOn);
+    liftMusic.addEventListener('click', () => {
+      const on = !(store.get('elevatorMusic', true) !== false);
+      store.set('elevatorMusic', on);
+      showLiftMusic(on);
+      unlockSound();
+      if (typeof Ambience !== 'undefined') Ambience.setMusicOn(on);
+    });
   }
 
   // A one-time update to saved sound settings when the mix changed (settings
@@ -2431,12 +2482,17 @@
     rememberSongs(SONGS); // genres and names in the song list are never "corrected" into other answers
     // Browsers keep a page silent until you click or press a key.
     // Unlock sound on the first one, wherever it is, so the lobby can play.
-    document.addEventListener('pointerdown', Sfx.init);
-    document.addEventListener('keydown', Sfx.init);
+    document.addEventListener('pointerdown', unlockSound);
+    document.addEventListener('keydown', unlockSound);
+    document.addEventListener('click', unlockSound);   // (iPhones unlock sound on a tap's end, not its start)
     setupSettings();
     setupPhone();
     sizeScene();
     showScreen('title');
+    // The time of day outside the windows and the season (atmosphere.js): when
+    // either changes (on the hour), the building's floors are painted afresh;
+    // the lobbies pick it up on their next frame.
+    if (typeof Atmos !== 'undefined') Atmos.watch(() => elevator.redrawScenery());
 
     $('dailyBtn').addEventListener('click', startDaily);
     $('unlimitedBtn').addEventListener('click', () => startGame('unlimited'));

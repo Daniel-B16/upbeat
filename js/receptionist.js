@@ -27,6 +27,7 @@
  *               k is how far through it they are, 0–1
  *     glance  – the temp eyeing the ringing phone (to their right)
  *     still   – reduced motion: no head or arm movement, only the eyes change
+ *     hat     – a winter hat on (the season's; drawHat in atmosphere.js)
  *
  *   drawDeskBell(rect, { tier, x, top, ringing })  – a small service bell
  *     standing on the desk at x (5 pixels wide, 4 tall), its plunger down and a
@@ -94,7 +95,7 @@ function drawDeskBell(rect, { tier, x, top, ringing = false }) {
   }
 }
 
-function drawReceptionist(rect, { tier, cx, top, t = 0, blink = false, look = false, breathe = false, talk = false, act = null, k = 0, still = false, glance = false }) {
+function drawReceptionist(rect, { tier, cx, top, t = 0, blink = false, look = false, breathe = false, talk = false, act = null, k = 0, still = false, glance = false, hat = false }) {
   const L = RECEPTIONIST_LOOKS[tier];
   if (!L) return;
   const R = (x, y, w, h, c) => { if (w > 0 && h > 0) rect(Math.round(x), Math.round(y), Math.round(w), Math.round(h), c); };
@@ -113,6 +114,8 @@ function drawReceptionist(rect, { tier, cx, top, t = 0, blink = false, look = fa
   const chestTop = top - 8 - (moves && breathe ? 1 : 0);
   const eyeRow = headTop + 4 - (look ? 1 : 0);
   const shut = blink || nodding;
+  // The season's winter hat goes on last, over everything (see atmosphere.js)
+  const wearHat = () => { if (hat && typeof drawHat === 'function') drawHat(R, hx, headTop, tier); };
   // the temp eyes the ringing phone, off to their right
   const eyeShift = glance ? 1 : 0;
 
@@ -167,7 +170,7 @@ function drawReceptionist(rect, { tier, cx, top, t = 0, blink = false, look = fa
       const web = [[-1, -1], [-2, -2], [0, -2], [-2, 0], [-3, -3], [1, -3], [-3, 1]];
       for (let i = 0; i < Math.min(web.length, 3 + n); i++) R(hx + web[i][0], headTop + web[i][1], 1, 1, L.web);
     }
-    return;
+    wearHat(); return;
   }
 
   // The others: a person. Neck, then the body, then the head on top.
@@ -202,7 +205,7 @@ function drawReceptionist(rect, { tier, cx, top, t = 0, blink = false, look = fa
     R(cx - 4, top - 1, 6, 1, L.keys);                    // a keyboard on the desk
     R(cx - 5 + typing, top - 2, 2, 1, skin);
     R(cx - 1 - typing, top - 2, 2, 1, skin);
-    return;
+    wearHat(); return;
   }
 
   if (tier === 2) {
@@ -230,7 +233,7 @@ function drawReceptionist(rect, { tier, cx, top, t = 0, blink = false, look = fa
     if (tw) R(hx + 3, headTop + 7, 2, 1, L.eyes);
     // gloved hands folded on the desk (unless one is at the bow tie)
     R(cx - 3, top - 1, 3, 1, L.glove); if (!fixing) R(cx, top - 1, 3, 1, L.glove);
-    return;
+    wearHat(); return;
   }
 
   if (tier === 3) {
@@ -256,7 +259,7 @@ function drawReceptionist(rect, { tier, cx, top, t = 0, blink = false, look = fa
     R(cx - 2 + (tapping ? steps(4) % 3 : 0), top - 4, 2, 1, L.screenHi);
     R(cx - 4, top - 3, 1, 2, skin); if (!ear) R(cx + 4, top - 3, 1, 2, skin);
     if (tapping) R(cx + (steps(4) % 2), top - 3 - (steps(4) % 2), 1, 1, skin);   // a fingertip on the glass
-    return;
+    wearHat(); return;
   }
 
   if (tier === 4) {
@@ -281,6 +284,8 @@ function drawReceptionist(rect, { tier, cx, top, t = 0, blink = false, look = fa
     R(cx + 5, ty + 3, 2, top - ty - 3, L.top);
     R(cx - 5, top - 1, 3, 1, L.glove);                   // the other hand on the desk
   }
+
+  wearHat();
 }
 
 // Where the butler's tray is (for lobby.js's champagne bottle): its left end and top row.
