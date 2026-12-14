@@ -1,7 +1,6 @@
 /*
- * Tests for the atmosphere around the songs: the time of day outside the
- * windows and the seasons (js/atmosphere.js, SEASONS and DAYTIMES in
- * js/config.js), how the building and the lobby draw them (js/elevator.js,
+ * Tests for the atmosphere around the songs: the seasons (js/atmosphere.js,
+ * SEASONS in js/config.js), how the building and the lobby draw them (js/elevator.js,
  * js/lobby.js, js/receptionist.js), the receptionists' seasonal lines
  * (js/talk.js), and the zones' ambience and elevator music (js/ambience.js).
  * Run them with:   node tests/atmosphere.test.js
@@ -27,14 +26,16 @@ function loadAtmos(search = '') {
   return { sandbox, get: (expr) => vm.runInContext(expr, sandbox) };
 }
 const at = (y, m, d, h = 12, min = 0) => new Date(y, m - 1, d, h, min);
+// A Date whose "now" is a given moment (to check the clock's hour makes no difference)
+function clockAt(y, m, d, h) {
+  const fixed = new Date(y, m - 1, d, h, 30).getTime();
+  return class extends Date {
+    constructor(...a) { if (a.length) super(...a); else super(fixed); }
+    static now() { return fixed; }
+  };
+}
 
-// ---------- the time of day and the seasons ----------
-test('the time of day by the hour: morning 6–10, day 10–17, evening 17–20, night 20–6', () => {
-  const { get } = loadAtmos();
-  const daytimeAt = get('daytimeAt');
-  const cases = [[0, 0, 'night'], [5, 59, 'night'], [6, 0, 'morning'], [9, 59, 'morning'], [10, 0, 'day'], [16, 59, 'day'], [17, 0, 'evening'], [19, 59, 'evening'], [20, 0, 'night'], [23, 59, 'night']];
-  for (const [h, m, want] of cases) assert.equal(daytimeAt(at(2026, 6, 1, h, m)), want, `${h}:${m}`);
-});
+// ---------- the seasons ----------
 
 test('the winter holidays run from December 1 to January 1, both included, over New Year', () => {
   const { get } = loadAtmos();
@@ -51,30 +52,27 @@ test('the winter holidays run from December 1 to January 1, both included, over 
   assert.equal(seasonAt(at(2026, 6, 21), spring), null);
 });
 
-test('?time= and ?season= preview any time and season; ?season=none turns it off; anything else is ignored', () => {
-  const night = loadAtmos('?time=night&season=winter').get('Atmos.now()');
-  assert.equal(night.time, 'night');
-  assert.equal(night.season.key, 'winter');
-  assert.ok(night.on.has('snow') && night.on.has('tree'));
+test('?season= previews a season on any day; ?season=none turns it off; anything else is ignored', () => {
+  const winter = loadAtmos('?season=winter').get('Atmos.now()');
+  assert.equal(winter.season.key, 'winter');
+  assert.ok(winter.on.has('snow') && winter.on.has('tree'));
+  assert.deepEqual(Object.keys(winter).sort(), ['key', 'on', 'season']);   // (no time of day)
   const off = loadAtmos('?season=none').get('Atmos.now()');
   assert.equal(off.season, null);
   assert.equal(off.on.size, 0);
-  const junk = loadAtmos('?time=teatime&season=monsoon');
-  const real = junk.get('Atmos.at(new Date())');
-  const now = junk.get('Atmos.now()');
-  assert.equal(now.time, real.time);
-  assert.equal(now.key, real.key);
-  assert.notEqual(now.time, 'teatime');
+  const junk = loadAtmos('?season=monsoon&time=night');
+  assert.equal(junk.get('Atmos.now()').key, junk.get('Atmos.at(new Date())').key);
 });
 
-test('watchers are told when the time or the season changes, and only then', () => {
-  const { get } = loadAtmos('?time=day&season=none');
+test('watchers are told when the season changes, and only then', () => {
+  const { get } = loadAtmos('?season=none');
   const seen = [];
   get('Atmos').watch((s) => seen.push(s.key));
-  assert.equal(get('Atmos').set('day', null), false);
-  assert.equal(get('Atmos').set('evening', null), true);
-  assert.equal(get('Atmos').set('evening', 'winter'), true);
-  assert.deepEqual(seen, ['evening|', 'evening|winter']);
+  assert.equal(get('Atmos').set(null), false);
+  assert.equal(get('Atmos').set('winter'), true);
+  assert.equal(get('Atmos').set('winter'), false);
+  assert.equal(get('Atmos').set(null), true);
+  assert.deepEqual(seen, ['winter', '']);
 });
 
 // ---------- the building ----------
@@ -93,14 +91,15 @@ class FakeOffscreen {
   constructor(w, h) { this.width = w; this.height = h; }
   getContext() { return new Proxy({}, { get: (t, k) => (k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } }); }
 }
-// search: the preview (null: no atmosphere.js at all)
-function makeBuilding({ search = null, reduceMotion = false, offscreen = false, width = 190, height = 150 } = {}) {
+// search: the preview (null: no atmosphere.js at all); clock: a Date class (see clockAt);
+// flake: a colour for the snow (to pick the flakes out)
+function makeBuilding({ search = null, reduceMotion = false, offscreen = false, width = 190, height = 150, clock = Date, flake = null } = {}) {
   let frame = null;
   let now = 0;
   const beat = { source: 'music', presence: 0, level: 0, bass: 0, beat: 0, bar: 0, pulse: 0, bands: new Float32Array(7), locked: false };
   let seed = 7;
   const sandbox = {
-    console, Number, String, Array, Object, Set, Map, JSON, Float32Array, Uint8Array, Date, URLSearchParams,
+    console, Number, String, Array, Object, Set, Map, JSON, Float32Array, Uint8Array, Date: clock, URLSearchParams,
     Math: Object.create(Math, { random: { value: () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; } } }),
     performance: { now: () => now },
     requestAnimationFrame: (fn) => { frame = fn; return 1; },
@@ -113,6 +112,7 @@ function makeBuilding({ search = null, reduceMotion = false, offscreen = false, 
   vm.createContext(sandbox);
   const files = ['config.js', 'avatar.js', 'residents.js', 'spirit.js', ...(search === null ? [] : ['atmosphere.js']), 'elevator.js'];
   for (const file of files) vm.runInContext(js(file), sandbox, { filename: file });
+  if (flake) vm.runInContext(`SNOW.color = ${JSON.stringify(flake)}`, sandbox);
   const { canvas, calls } = recordingCanvas();
   const elevator = vm.runInContext('createElevator', sandbox)(canvas, {});
   elevator.resize(width, height);
@@ -130,32 +130,25 @@ function makeBuilding({ search = null, reduceMotion = false, offscreen = false, 
 }
 const FLOORS = [3, 14, 31, 52, 77, 110, 160];   // one in each zone
 
-test('by day with no season, the building draws exactly what it draws without atmosphere.js (every zone)', () => {
+test('out of season, the building draws exactly what it draws without atmosphere.js (every zone)', () => {
   for (const floor of FLOORS) {
     const without = makeBuilding({ search: null });
-    const day = makeBuilding({ search: '?time=day&season=none' });
-    without.arrive(floor); day.arrive(floor);
-    without.run(0.5); day.run(0.5);
-    assert.equal(JSON.stringify(day.calls), JSON.stringify(without.calls), `floor ${floor}`);
+    const plain = makeBuilding({ search: '?season=none' });
+    without.arrive(floor); plain.arrive(floor);
+    without.run(0.5); plain.run(0.5);
+    assert.equal(JSON.stringify(plain.calls), JSON.stringify(without.calls), `floor ${floor}`);
   }
 });
 
-test('morning, evening and night change only the windows\' colours (and night adds lit windows); the Penthouse, Orbital Deck and Spirit Realm stay as they are', () => {
-  const colours = (calls) => new Set(calls.map((c) => c.c));
+test('the windows look the same at any hour of the day, in season and out of it (every zone)', () => {
   for (const floor of FLOORS) {
-    const day = makeBuilding({ search: '?time=day&season=none' });
-    day.arrive(floor); day.run(0.3);
-    for (const time of ['morning', 'evening', 'night']) {
-      const b = makeBuilding({ search: `?time=${time}&season=none` });
-      b.arrive(floor); b.run(0.3);
-      const sky = vm.runInContext('SKIES', b.sandbox)[time];
-      const changed = JSON.stringify(b.calls) !== JSON.stringify(day.calls);
-      if (floor >= 70) assert.equal(changed, false, `floor ${floor} ${time}: unchanged`);
-      else {
-        assert.ok(changed, `floor ${floor} ${time}: the windows change`);
-        const used = colours(b.calls);
-        assert.ok([sky.high, sky.low, sky.gap].some((c) => used.has(c)), `floor ${floor} ${time}: the sky's colours`);
-        if (time === 'night' && floor >= 10) assert.ok(sky.lit.some((c) => used.has(c)), `floor ${floor}: lit windows across the street`);
+    for (const [month, day] of [[6, 15], [12, 20]]) {
+      const noon = makeBuilding({ search: '', clock: clockAt(2026, month, day, 12) });
+      noon.arrive(floor); noon.run(0.4);
+      for (const hour of [0, 7, 18, 22]) {
+        const b = makeBuilding({ search: '', clock: clockAt(2026, month, day, hour) });
+        b.arrive(floor); b.run(0.4);
+        assert.equal(JSON.stringify(b.calls), JSON.stringify(noon.calls), `floor ${floor}, ${month}/${day} at ${hour}:30`);
       }
     }
   }
@@ -163,9 +156,9 @@ test('morning, evening and night change only the windows\' colours (and night ad
 
 test('winter: snow falls in the windows of the zones with a view outside (not the Orbital Deck or the Spirit Realm), and moves', () => {
   for (const floor of FLOORS) {
-    const b = makeBuilding({ search: '?time=night&season=winter' });
+    const b = makeBuilding({ search: '?season=winter', flake: '#fe00fe' });
     b.arrive(floor); b.run(0.2);
-    const flakes = (calls) => calls.filter((c) => c.c === vm.runInContext('SKIES', b.sandbox).night.flake || c.c === '#dfe7ff').map((c) => `${c.x},${c.y}`).join(' ');
+    const flakes = (calls) => calls.filter((c) => c.c === '#fe00fe' || c.c === '#dfe7ff').map((c) => `${c.x},${c.y}`).join(' ');
     const first = flakes(b.calls);
     b.run(0.6);
     const later = flakes(b.calls);
@@ -177,7 +170,7 @@ test('winter: snow falls in the windows of the zones with a view outside (not th
 test('the snow stays inside its windows (its live boxes), and nothing else moves outside its box', () => {
   for (const [W, H] of [[150, 110], [197, 152], [260, 200]]) {
     for (const floor of [3, 14, 31, 52, 77]) {
-      const b = makeBuilding({ search: '?time=night&season=winter', offscreen: true, width: W, height: H });
+      const b = makeBuilding({ search: '?season=winter', offscreen: true, width: W, height: H });
       b.arrive(floor); b.run(0.2);
       const times = Array.from({ length: 400 }, (_, i) => i * 0.0731);
       const problems = b.elevator.checkLiveBoxes(times, [{}]);
@@ -188,7 +181,7 @@ test('the snow stays inside its windows (its live boxes), and nothing else moves
 
 test('reduced motion: the flakes hang still (part of the still picture)', () => {
   for (const floor of [3, 52]) {
-    const b = makeBuilding({ search: '?time=day&season=winter', reduceMotion: true });
+    const b = makeBuilding({ search: '?season=winter', reduceMotion: true });
     b.arrive(floor); b.run(0.2);
     const white = (calls) => calls.filter((c) => c.c === '#ffffff' && c.w <= 2 && c.h <= 2).map((c) => `${c.x},${c.y}`).join(' ');
     const first = white(b.calls);
@@ -199,7 +192,7 @@ test('reduced motion: the flakes hang still (part of the still picture)', () => 
 });
 
 test('the Grand Hotel: some of its paintings are windows (gold frame, red drapes), by day too', () => {
-  const b = makeBuilding({ search: '?time=day&season=none', width: 260, height: 200 });
+  const b = makeBuilding({ search: '?season=none', width: 260, height: 200 });
   b.arrive(31); b.run(0.3);
   const used = new Set(b.calls.map((c) => c.c));
   assert.ok(used.has('#c6e6f6') && used.has('#b42a38'), 'a window\'s sky and drapes');
@@ -207,11 +200,11 @@ test('the Grand Hotel: some of its paintings are windows (gold frame, red drapes
 });
 
 // ---------- the lobby ----------
-function makeLobby({ search = '?time=night&season=winter', reduce = false, tier = 2, size = [360, 225, 4], doorH = 56 } = {}) {
+function makeLobby({ search = '?season=winter', reduce = false, tier = 2, size = [360, 225, 4], doorH = 56, clock = Date } = {}) {
   const rec = recordingCanvas();
   rec.canvas.style = {};
   let seed = 11;
-  const sandbox = { console, Math: Object.create(Math, { random: { value: () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; } } }), Number, String, Array, Object, Set, Map, JSON, Float32Array, Date, URLSearchParams, location: { search }, performance: { now: () => 0 },
+  const sandbox = { console, Math: Object.create(Math, { random: { value: () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; } } }), Number, String, Array, Object, Set, Map, JSON, Float32Array, Date: clock, URLSearchParams, location: { search }, performance: { now: () => 0 },
     requestAnimationFrame: () => 1, setTimeout: () => 0, clearTimeout: () => {}, matchMedia: () => ({ matches: reduce }) };
   vm.createContext(sandbox);
   for (const file of ['config.js', 'avatar.js', 'spirit.js', 'atmosphere.js', 'elevator.js', 'receptionist.js', 'talk.js']) vm.runInContext(js(file), sandbox, { filename: file });
@@ -231,8 +224,8 @@ function makeLobby({ search = '?time=night&season=winter', reduce = false, tier 
 test('winter in the lobby: a tree on the floor between the elevator and the desk, under the call button, in every zone and size', () => {
   for (let tier = 0; tier < 7; tier++) {
     for (const doorH of [36, 44, 56, 70]) {
-      const off = makeLobby({ search: '?time=day&season=none', tier, doorH });
-      const on = makeLobby({ search: '?time=day&season=winter', tier, doorH });
+      const off = makeLobby({ search: '?season=none', tier, doorH });
+      const on = makeLobby({ search: '?season=winter', tier, doorH });
       const { cx, floorY, doorW } = on.geo();
       const tree = vm.runInContext('TREES', on.sandbox)[tier];
       const calls = on.frame(3.2);
@@ -273,8 +266,8 @@ test('winter in the lobby: lights round the door frame and along the desk, twink
 
 test('winter in the lobby: a hat on every receptionist, the robot\'s antenna through its top; the speech bubble moves up to clear it', () => {
   for (let tier = 0; tier < 7; tier++) {
-    const on = makeLobby({ tier, search: '?time=day&season=winter' });
-    const off = makeLobby({ tier, search: '?time=day&season=none' });
+    const on = makeLobby({ tier, search: '?season=winter' });
+    const off = makeLobby({ tier, search: '?season=none' });
     const hat = vm.runInContext('HATS', on.sandbox)[tier];
     const calls = on.frame(2.2);
     assert.ok(calls.some((c) => c.c === hat.knit) && calls.some((c) => c.c === hat.cuff), `zone ${tier}: the hat`);
@@ -302,10 +295,10 @@ test('a hat changes only the rows from four above the head to the head\'s second
   delete global.drawHat;
 });
 
-test('out of season the lobby draws exactly what it drew before (by day)', () => {
-  // no atmosphere.js at all, against it loaded by day with no season
+test('out of season the lobby draws exactly what it drew before', () => {
+  // no atmosphere.js at all, against it loaded with no season
   for (let tier = 0; tier < 7; tier++) {
-    const on = makeLobby({ tier, search: '?time=day&season=none' });
+    const on = makeLobby({ tier, search: '?season=none' });
     const rec = recordingCanvas();
     rec.canvas.style = {};
     let seed = 11;
@@ -321,6 +314,18 @@ test('out of season the lobby draws exactly what it drew before (by day)', () =>
     for (const t of [0.4, 3.3, 7.9]) {
       dbg.set({ time: t, doorPos: 1 }); rec.calls.length = 0; dbg.draw();
       assert.equal(JSON.stringify(on.frame(t)), JSON.stringify(rec.calls), `zone ${tier} at ${t}`);
+    }
+  }
+});
+
+test('the lobby looks the same at any hour of the day, in season and out of it (every zone)', () => {
+  for (let tier = 0; tier < 7; tier++) {
+    for (const [month, day] of [[6, 15], [12, 20]]) {
+      const noon = makeLobby({ tier, search: '', clock: clockAt(2026, month, day, 12) }).frame(3.3);
+      for (const hour of [0, 7, 18, 22]) {
+        const calls = makeLobby({ tier, search: '', clock: clockAt(2026, month, day, hour) }).frame(3.3);
+        assert.equal(JSON.stringify(calls), JSON.stringify(noon), `zone ${tier}, ${month}/${day} at ${hour}:30`);
+      }
     }
   }
 });

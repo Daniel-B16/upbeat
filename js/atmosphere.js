@@ -1,48 +1,30 @@
 /*
- * atmosphere.js — what's outside the windows, and the season's decorations.
- *
- * The time of day comes from the player's own clock (DAYTIMES in config.js):
- * morning puts a warm sunrise in the windows, evening sunset oranges, night a
- * dark-blue sky with a few lit windows across the street; day looks as the
- * building always has. It applies to the windows of the building and the
- * lobbies (the Condemned Lobby's gaps between the boards, the offices' blinds,
- * the Grand Hotel's windows and the Sky Tower's glass). The Penthouse is
- * always night, and the Orbital Deck and the Spirit Realm don't change.
+ * atmosphere.js — the season's decorations.
  *
  * A season (SEASONS in config.js) switches decorations on between two dates.
  * The winter holidays bring snow falling outside the windows, strings of
  * coloured lights on the lobby's door frame and desk, a small decorated tree
  * in each lobby (in its zone's style) and winter hats on the receptionists
- * (and their lines for the season, in talk.js).
+ * (and their lines for the season, in talk.js). Snow falls in the windows of
+ * the zones with a view outside: the Condemned Lobby's gaps between the boards,
+ * the offices' blinds, the Grand Hotel's windows, the Sky Tower's glass and the
+ * Penthouse's night.
  *
- * Atmos.now() says what's on: { time, season, on: Set of what the season
- * turns on, key }. It changes on the hour (Atmos.watch(fn) is told when it
- * does). ?time=night and ?season=winter (or ?season=none) in the address
- * preview any time of day or season.
+ * Atmos.now() says what's on: { season, on: Set of what the season turns on,
+ * key }. It's looked at again just after midnight (and when a tab comes back
+ * from sleep), and Atmos.watch(fn) is told when it changes. ?season=winter (or
+ * ?season=none) in the address previews a season on any day.
  *
  * The drawings here are shared by the building (elevator.js) and the lobby
  * (lobby.js), and are drawn with the same rect(x, y, w, h, color) call.
  */
 
-// What the sky looks like through a window at each time of day. Day is null:
-// each window keeps its own daytime colours.
-//   high, low – the sky (top, near the horizon)    far   – buildings across the street
-//   cloud     – a drifting cloud                    flake – snow seen against this sky
-//   lit       – lit windows across the street (night)
-//   gap       – the dim light between the Condemned Lobby's boards
-const SKIES = {
-  morning: { high: '#f2a487', low: '#ffd7a4', far: '#c08b7c', cloud: '#fff0df', flake: '#fff8f2', gap: '#4a3330' },
-  day: null,
-  evening: { high: '#de663d', low: '#ffb055', far: '#7a4253', cloud: '#ffcd9b', flake: '#fff0e2', gap: '#4c2618' },
-  night: { high: '#111a3c', low: '#1b2952', far: '#090d22', cloud: '#2b375d', flake: '#dfe7ff', gap: '#0b1031', lit: ['#ffd34d', '#ffe8a0', '#ffc04a'] },
-};
-const DAY_FLAKE = '#ffffff';
-
 // Snow: one flake per this many pixels of glass, how fast flakes fall (pixels a
-// second, a random speed between) and how far they sway. With reduced motion
-// they hang still.
+// second, a random speed between), how far they sway and their colour (the
+// Penthouse's are bluish against its night sky). With reduced motion they hang
+// still.
 // (perPixelsWide: the building's Sky Tower, glass wall to wall on every floor.)
-const SNOW = { perPixels: 46, perPixelsWide: 85, fallMin: 4, fallMax: 8, sway: 1, swaySpeed: 1.1 };
+const SNOW = { perPixels: 46, perPixelsWide: 85, fallMin: 4, fallMax: 8, sway: 1, swaySpeed: 1.1, color: '#ffffff' };
 
 // The lights strung round the lobby's door frame and along its desk: a bulb
 // every `gap` pixels, in each zone's colours; each twinkles off for a moment
@@ -85,15 +67,6 @@ function atmosRandom(seed) {
   };
 }
 
-// The time of day at a moment (see DAYTIMES): night runs on past midnight.
-function daytimeAt(date, table = typeof DAYTIMES !== 'undefined' ? DAYTIMES : []) {
-  if (!table.length) return 'day';
-  const hour = date.getHours();
-  let name = table[table.length - 1].name;
-  for (const d of table) if (hour >= d.from) name = d.name;
-  return name;
-}
-
 // The season on a day (see SEASONS), or null. 'MM-DD' strings compare in date order.
 function seasonAt(date, seasons = typeof SEASONS !== 'undefined' ? SEASONS : []) {
   const pad = (n) => String(n).padStart(2, '0');
@@ -106,12 +79,10 @@ function seasonAt(date, seasons = typeof SEASONS !== 'undefined' ? SEASONS : [])
 }
 
 const Atmos = (() => {
-  // ?time= and ?season= preview a time of day or a season (for testing)
-  const preview = { time: null, season: undefined };
+  // ?season= previews a season (for testing)
+  const preview = { season: undefined };
   try {
     const q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
-    const time = q && q.get('time');
-    if (time && typeof DAYTIMES !== 'undefined' && DAYTIMES.some((d) => d.name === time)) preview.time = time;
     const season = q && q.get('season');
     if (season === 'none') preview.season = null;
     else if (season && typeof SEASONS !== 'undefined') {
@@ -121,10 +92,9 @@ const Atmos = (() => {
   } catch (e) { /* no preview */ }
 
   function compute(date = new Date()) {
-    const time = preview.time || daytimeAt(date);
     const season = preview.season !== undefined ? preview.season : seasonAt(date);
     const on = new Set(season ? season.turnsOn : []);
-    return { time, season, on, key: `${time}|${season ? season.key : ''}` };
+    return { season, on, key: season ? season.key : '' };
   }
   let state = compute();
   const listeners = [];
@@ -136,39 +106,33 @@ const Atmos = (() => {
     for (const fn of listeners) fn(state);
     return true;
   }
-  // Look again just after each hour turns (and when the tab comes back: a laptop may have slept).
+  // Look again just after midnight (and when the tab comes back: a laptop may have slept).
   function schedule() {
     if (typeof setTimeout !== 'function') return;
     clearTimeout(timer);
     const now = new Date();
-    const wait = (60 - now.getMinutes()) * 60000 - now.getSeconds() * 1000 - now.getMilliseconds() + 1500;
-    timer = setTimeout(() => { check(); schedule(); }, Math.max(1000, wait));
+    const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 2);
+    timer = setTimeout(() => { check(); schedule(); }, Math.max(1000, midnight - now));
   }
   if (typeof document !== 'undefined' && document.addEventListener) {
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { check(); schedule(); } });
   }
   return {
     now: () => state,
-    // fn(state) whenever the time of day or the season changes
+    // fn(state) whenever the season changes
     watch(fn) { listeners.push(fn); if (timer === null) schedule(); },
     check,
     // For tests: what it would be at a given moment (previews included).
     at: compute,
-    // For tests: set it outright (time, season key or null), telling the watchers.
-    set(time, seasonKey) {
-      if (time !== undefined) preview.time = time;
-      if (seasonKey !== undefined) preview.season = seasonKey === null || typeof SEASONS === 'undefined' ? null : (SEASONS.find((s) => s.key === seasonKey) || null);
+    // For tests: set the season outright (its key, or null), telling the watchers.
+    set(seasonKey) {
+      preview.season = seasonKey === null || seasonKey === undefined || typeof SEASONS === 'undefined' ? null : (SEASONS.find((s) => s.key === seasonKey) || null);
       return check();
     },
   };
 })();
 
-// The sky for this time of day (null by day: the window's own colours).
-function skyNow() {
-  return SKIES[Atmos.now().time] || null;
-}
 function snowing() { return Atmos.now().on.has('snow'); }
-function flakeColor() { const sky = skyNow(); return sky ? sky.flake : DAY_FLAKE; }
 
 // ---------- snow ----------
 // The flakes for a window of w by h pixels: where each starts, how fast it
@@ -342,7 +306,7 @@ function drawGhostHat(rect, x, y) {
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
-    SKIES, SNOW, LIGHTS, HATS, HAT_RISE, TREES, Atmos, daytimeAt, seasonAt, skyNow, snowing, flakeColor,
+    SNOW, LIGHTS, HATS, HAT_RISE, TREES, Atmos, seasonAt, snowing,
     makeFlakes, drawSnow, drawLights, framePoints, deskPoints, drawTree, drawHat, drawRobotHat, drawGhostHat, atmosRandom, shadeColor,
   };
 }

@@ -61,20 +61,9 @@ const TIERS = [
 //     'hats'   winter hats on the receptionists
 //     'lines'  the receptionists' lines for the season (SEASON_TALK[key] in talk.js)
 // The first season whose dates include today wins. To try one out on any day,
-// add ?season=<key> to the address (?season=none: no season); ?time=morning,
-// day, evening or night does the same for the time of day.
+// add ?season=<key> to the address (?season=none: no season).
 const SEASONS = [
   { key: 'winter', name: 'Winter holidays', from: '12-01', to: '01-01', turnsOn: ['snow', 'lights', 'tree', 'hats', 'lines'] },
-];
-
-// The time of day outside the windows, by the hour on the player's clock
-// (each starts at its hour; night runs on past midnight). Day looks as the
-// building always has.
-const DAYTIMES = [
-  { name: 'morning', from: 6 },    // a warm sunrise
-  { name: 'day', from: 10 },
-  { name: 'evening', from: 17 },   // sunset oranges
-  { name: 'night', from: 20 },     // dark-blue sky, lit windows across the street
 ];
 
 // Which zone (0–6) a floor belongs to.
@@ -93,5 +82,5 @@ function floorLabel(floor) {
 
 // Lets the Node.js tests in /tests load this file. Browsers ignore it.
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { CONFIG, FLOORS, TIERS, SEASONS, DAYTIMES, tierForFloor, floorLabel };
+  module.exports = { CONFIG, FLOORS, TIERS, SEASONS, tierForFloor, floorLabel };
 }

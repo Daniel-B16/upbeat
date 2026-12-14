@@ -289,11 +289,9 @@ function createLobby(canvas, { onSound, onTalk, onGold } = {}) {
     }
   }
 
-  // ---------- outside the windows, and the season (see atmosphere.js) ----------
-  // The sky at this time of day (null by day: each window's own colours), and
-  // what the season has switched on. Without atmosphere.js: day, no season.
+  // ---------- the season (see atmosphere.js) ----------
+  // What the season has switched on. Without atmosphere.js: no season.
   const atmos = () => (typeof Atmos !== 'undefined' ? Atmos.now() : null);
-  const skyHere = () => { const a = atmos(); return a ? SKIES[a.time] || null : null; };
   const seasonHas = (what) => { const a = atmos(); return Boolean(a && a.on.has(what)); };
   // Snow in a window (the box x, y, w, h): its flakes are made once per window.
   const flakeSets = new Map();
@@ -302,23 +300,10 @@ function createLobby(canvas, { onSound, onTalk, onGold } = {}) {
     const key = `${x},${y},${w},${h}`;
     let flakes = flakeSets.get(key);
     if (!flakes) { flakes = makeFlakes(w, h, x * 31 + y * 7 + w + tier * 1009, wide ? SNOW.perPixelsWide : SNOW.perPixels); flakeSets.set(key, flakes); }
-    const sky = skyHere();
-    ctx.fillStyle = color || (sky ? sky.flake : '#ffffff');   // (one colour: set once, each flake a bare fillRect)
+    ctx.fillStyle = color || SNOW.color;   // (one colour: set once, each flake a bare fillRect)
     drawSnow(flakeRect, flakes, x, y, w, h, time, reduced(), null, skip);
   }
   const flakeRect = (x, y, w, h) => ctx.fillRect(x, y, w, h);
-  // At night, a few lit windows across the street along the bottom of a window's glass.
-  function acrossTheStreet(x, y, w, h, sky, seed) {
-    if (!sky || !sky.lit) return;
-    const rnd = seededRandom(seed);
-    for (let bx = x; bx < x + w;) {
-      const bw = Math.min(3 + Math.floor(rnd() * 4), x + w - bx);
-      const bh = Math.min(h, 3 + Math.floor(rnd() * Math.max(1, h * 0.6)));
-      rect(bx, y + h - bh, bw, bh, sky.far);
-      if (rnd() < 0.6 && bh > 2) rect(bx + Math.floor(rnd() * bw), y + h - bh + 1 + Math.floor(rnd() * (bh - 2)), 1, 1, sky.lit[Math.floor(rnd() * sky.lit.length)]);
-      bx += bw + 1;
-    }
-  }
   // see-through drawing (the Spirit Realm tree's glow)
   function glow(x, y, w, h, color, alpha) {
     ctx.globalAlpha = alpha;
@@ -578,12 +563,11 @@ function createLobby(canvas, { onSound, onTalk, onGold } = {}) {
   function wallFeature(x, top, floorY, variant) {
     const P = LOBBY_PALETTES[tier];
     const h = floorY - top;
-    const sky = skyHere();   // (null by day)
     if (tier === 0) {
       const wx = x - 10;
       const wy = top + 6;
       rect(wx - 1, wy - 1, 22, 16, '#2a221b');
-      rect(wx, wy, 20, 14, sky ? sky.gap : '#14141c');
+      rect(wx, wy, 20, 14, '#14141c');
       windowSnow(wx, wy, 20, 14);   // (the boards go over it)
       for (let i = 0; i < 20; i++) {
         rect(wx + i, wy + 3 + Math.floor(i * 0.4), 1, 2, '#7a5a34');
@@ -597,8 +581,7 @@ function createLobby(canvas, { onSound, onTalk, onGold } = {}) {
         rect(x + 1, top + 11, 5, 5, '#ffe08a');
       } else { // window with blinds
         rect(x - 11, top + 5, 22, 16, P.trim);
-        if (sky) { rect(x - 10, top + 6, 20, 7, sky.high); rect(x - 10, top + 13, 20, 7, sky.low); acrossTheStreet(x - 10, top + 10, 20, 10, sky, x * 3 + 1); }
-        else rect(x - 10, top + 6, 20, 14, '#9fd3f0');
+        rect(x - 10, top + 6, 20, 14, '#9fd3f0');
         windowSnow(x - 10, top + 6, 20, 14);   // (the blinds go over it)
         for (let y = top + 6; y < top + 16; y += 2) rect(x - 10, y, 20, 1, '#efe7cf');
       }
@@ -611,14 +594,13 @@ function createLobby(canvas, { onSound, onTalk, onGold } = {}) {
         const ww = 20;
         const wh = 16;
         rect(wx - 1, wy - 1, ww + 2, wh + 2, P.trim);
-        rect(wx, wy, ww, 9, sky ? sky.high : '#8ec5e8');
-        rect(wx, wy + 9, ww, wh - 9, sky ? sky.low : '#c6e6f6');
+        rect(wx, wy, ww, 9, '#8ec5e8');
+        rect(wx, wy + 9, ww, wh - 9, '#c6e6f6');
         const roofs = seededRandom(x * 5 + 2);
         for (let bx = wx + 3; bx < wx + ww - 3;) {
           const bw = 2 + Math.floor(roofs() * 3);
           const bh = 2 + Math.floor(roofs() * 5);
-          rect(bx, wy + wh - bh, Math.min(bw, wx + ww - 3 - bx), bh, sky ? sky.far : '#8aa0b4');
-          if (sky && sky.lit && roofs() < 0.6) rect(bx, wy + wh - bh + 1, 1, 1, sky.lit[0]);
+          rect(bx, wy + wh - bh, Math.min(bw, wx + ww - 3 - bx), bh, '#8aa0b4');
           bx += bw + 1;
         }
         windowSnow(wx + 4, wy + 2, ww - 8, wh - 2, null, (px) => px === wx + ww / 2);
@@ -640,19 +622,16 @@ function createLobby(canvas, { onSound, onTalk, onGold } = {}) {
     } else if (tier === 3) { // floor-to-ceiling glass
       const wx = x - 20;
       const wh = h - 6;
-      rect(wx, top + 2, 40, wh, sky ? sky.high : '#6fbfe8');
-      rect(wx, top + 2 + wh * 0.6, 40, wh * 0.4, sky ? sky.low : '#a9d8f2');
+      rect(wx, top + 2, 40, wh, '#6fbfe8');
+      rect(wx, top + 2 + wh * 0.6, 40, wh * 0.4, '#a9d8f2');
       const rnd = seededRandom(x * 7);
-      const lights = sky && sky.lit ? seededRandom(x * 11 + 5) : null;
       for (let i = 0; i < 5; i++) {
         const bh = 3 + Math.floor(rnd() * 10);
-        rect(wx + 2 + i * 8, top + 2 + wh - bh, 5, bh, sky ? sky.far : '#8fb0c8');
-        if (lights) for (let k = 0; k < 2; k++) if (lights() < 0.6) rect(wx + 3 + i * 8 + Math.floor(lights() * 3), top + 3 + wh - bh + Math.floor(lights() * (bh - 1)), 1, 1, sky.lit[k % sky.lit.length]);
+        rect(wx + 2 + i * 8, top + 2 + wh - bh, 5, bh, '#8fb0c8');
       }
       const cloudX = wx + ((time * 3 + x) % 34);
-      const cloud = sky ? sky.cloud : '#ffffff';
-      rect(cloudX, top + 8, 8, 2, cloud);
-      rect(cloudX + 2, top + 7, 4, 1, cloud);
+      rect(cloudX, top + 8, 8, 2, '#ffffff');
+      rect(cloudX + 2, top + 7, 4, 1, '#ffffff');
       spot('feature', wx, top + 2, 40, wh, 0); // click a window to call the helicopter
       const ft = featureTime();
       if (ft >= 0) { // the helicopter, seen only through the glass

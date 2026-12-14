@@ -2489,9 +2489,8 @@
     setupPhone();
     sizeScene();
     showScreen('title');
-    // The time of day outside the windows and the season (atmosphere.js): when
-    // either changes (on the hour), the building's floors are painted afresh;
-    // the lobbies pick it up on their next frame.
+    // The season (atmosphere.js): when it changes (at midnight), the building's
+    // floors are painted afresh; the lobbies pick it up on their next frame.
     if (typeof Atmos !== 'undefined') Atmos.watch(() => elevator.redrawScenery());
 
     $('dailyBtn').addEventListener('click', startDaily);
