@@ -2559,6 +2559,20 @@ function createElevator(canvas, hooks = {}) {
     isPaused: () => pausedByGame,
     // Forget the floors' still pictures (call it if a zone's look changes).
     redrawScenery() { floorCache.clear(); musicCache.clear(); glimpseCache.clear(); glimpseMusic.clear(); },
+    // One still picture: the car standing at `floor`, doors open, the rider
+    // inside, nothing moving (the share image: share-card.js). Above the Spirit
+    // Realm's first floor its sky shows, as after crossing into it. The
+    // animation stops for good; the canvas keeps the picture.
+    still(floor) {
+      loop.stop();
+      shown = target = lastWhole = Math.max(0, Math.round(floor));
+      doors = 1; held = false; doorMotion = 0; descent = null; settled = []; shutWaiting = [];
+      notes = []; reaction = null; phones = 0; phonesOn = false; closeUp = false; zoomScale = pixel;
+      flashColor = null; kickAt = -10; arriveGlow = 0; residentsCalled = false; residentsAt = null;
+      spiritDone = shown >= spiritFloor(); spiritAt = -10; stringShimmer = 0;
+      asc = null; ascNotes = []; halo = false; trailArmed = false; trailAt = null; trailSparks = [];
+      draw();
+    },
     checkLiveBoxes,
     // For the tests: the Spirit Realm's arrival and covers
     spiritState: () => ({ done: spiritDone, at: spiritAt, quick: spiritQuick, time, covers: covers.map((c) => Boolean(c.picture)), notes: notes.map((n) => noteColor(n, tierForFloor(Math.floor(shown + 1e-6)) === 6)) }),

@@ -88,6 +88,11 @@
         <div class="screen" id="screen-title">
           <div class="lobby-stage" id="lobbyStage"></div>
           <div class="lobby-menu" id="lobbyMenu">
+            <!-- A friend's challenge link (?c=…): their floor, and a ride on the same songs (js/challenge.js) -->
+            <div class="challenge-offer" id="challengeOffer" hidden>
+              <p class="challenge-line" id="challengeLine"></p>
+              <button class="btn btn-sec btn-challenge" id="challengeBtn" type="button">Take the challenge ▶</button>
+            </div>
             <button class="btn btn-daily" id="dailyBtn" type="button">
               <svg class="btn-arrow" id="dailyArrow" viewBox="0 0 7 7" aria-hidden="true" shape-rendering="crispEdges"><rect x="3" y="0" width="1" height="2"/><rect x="2" y="2" width="3" height="2"/><rect x="1" y="4" width="5" height="2"/><rect x="0" y="6" width="7" height="1"/></svg>
               <span id="dailyLabel">Play Daily Ride</span>
@@ -149,6 +154,7 @@
             </div>
           </div>
           <p class="sum-missed" id="sumMissed"></p>
+          <p class="sum-standin" id="sumStandIn" hidden></p>
           <!-- The main button comes first; every answer is one tap away underneath, collapsed for each song -->
           <button class="btn btn-big" id="nextBtn" type="button">Next song ▶</button>
           <details class="sum-answers" id="sumAnswers">
@@ -158,7 +164,7 @@
           <p class="small sum-link"><a id="sumLink" class="apple-link" target="_blank" rel="noopener">Listen on Apple Music ↗</a></p>
         </div>
 
-        <!-- YOU VS. TODAY'S AVERAGE (daily rides, drawn by js/compare.js) -->
+        <!-- YOU VS. TODAY'S AVERAGE (daily rides) or YOUR FRIEND (challenge rides), drawn by js/compare.js -->
         <div class="screen" id="screen-compare" hidden>
           <p class="compare-title" id="compareTitle" role="status" aria-live="polite"></p>
           <p class="small muted" id="compareSub"></p>
@@ -177,6 +183,8 @@
           <p class="small muted" id="finalNext"></p>
           <div class="final-actions">
             <button class="btn" id="shareBtn" type="button">Share</button>
+            <button class="btn" id="saveImgBtn" type="button" hidden>Save image</button>
+            <button class="btn" id="challengeFriendBtn" type="button" hidden>Challenge a friend</button>
             <button class="btn btn-big" id="againBtn" type="button">Ride again ▶</button>
             <button class="btn btn-small btn-ghost" id="compareAgainBtn" type="button" hidden>vs. average</button>
             <button class="btn btn-small btn-ghost" id="homeBtn" type="button">Lobby</button>
@@ -274,6 +282,7 @@
   <script src="js/daily.js"></script>
   <script src="js/artist-names.js"></script>
   <script src="js/match.js"></script>
+  <script src="js/challenge.js"></script>
   <script src="js/itunes.js"></script>
   <script src="js/mixer.js"></script>
   <script src="js/beat.js"></script>
@@ -290,6 +299,7 @@
   <script src="js/cover.js"></script>
   <script src="js/lobby.js"></script>
   <script src="js/compare.js"></script>
+  <script src="js/share-card.js"></script>
   <script src="js/streak-fire.js"></script>
   <script src="js/game.js"></script>
 </body>

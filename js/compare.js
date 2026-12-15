@@ -2,9 +2,11 @@
  * compare.js — the "how did you do vs. everyone?" animation after a daily ride.
  *
  * Two elevator shafts in one tower: AVG (today's average rider) on the left,
- * YOU on the right. Both cars start on the ground floor and rise together.
- * The lower score stops first; then the other sets off again, gently, while
- * the camera zooms out to keep both in view, so you watch the gap open up.
+ * YOU on the right (after a challenge ride, a friend's link, the left car is
+ * FRIEND instead, at the friend's floor). Both cars start on the ground floor
+ * and rise together. The lower score stops first; then the other sets off
+ * again, gently, while the camera zooms out to keep both in view, so you
+ * watch the gap open up.
  *
  * Around the tower, the scenery changes with altitude to match each zone:
  * a smoggy street, office buildings, skyscraper tops and the sun, clouds,
@@ -254,6 +256,7 @@ function createCompare(canvas) {
 
   // ---------- one frame ----------
   // cam = { center, floorH, spread }; avg/you = floor each car is at; time in seconds
+  let leftName = 'AVG';     // the left car's tag: AVG (today's average) or FRIEND (a challenge: see play())
   function draw(cam, avg, you, showGap, time) {
     const yOf = (floor) => H / 2 - (floor - cam.center) * cam.floorH; // top of that floor's slab
     const spread = cam.spread;                       // 1 = zoomed in, smaller = zoomed out
@@ -482,7 +485,7 @@ function createCompare(canvas) {
 
     // 12. The two cars, then their name tags
     const cars = [
-      { x: shafts[0], floor: avg, label: `AVG ${floorLabel(Math.round(avg))}`, body: '#8a8f9a', dark: '#4a4e58', hi: '#c4c8d0', tag: '#c4c8d0' },
+      { x: shafts[0], floor: avg, label: `${leftName} ${floorLabel(Math.round(avg))}`, body: '#8a8f9a', dark: '#4a4e58', hi: '#c4c8d0', tag: '#c4c8d0' },
       { x: shafts[1], floor: you, label: `YOU ${floorLabel(Math.round(you))}`, tier: tierForFloor(Math.round(you)) },
     ];
     for (const car of cars) {
@@ -515,9 +518,11 @@ function createCompare(canvas) {
    *   onPass(floor)        – the leading car passed a floor (for blips)
    *   onArrive(who, floor) – 'avg' or 'you' reached its floor
    *   onDone()             – both have arrived and the camera has settled
+   *   label                – the left car's tag: 'AVG' (the default) or 'FRIEND' (a challenge ride)
    */
-  function play(avg, you, { onDone, onPass, onArrive } = {}) {
+  function play(avg, you, { onDone, onPass, onArrive, label = 'AVG' } = {}) {
     const myRun = ++runId;
+    leftName = label;
     const lower = Math.max(0, Math.min(avg, you));
     const higher = Math.max(avg, you, 0);
     const gap = higher - lower;
