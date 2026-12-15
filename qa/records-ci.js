@@ -85,7 +85,8 @@ const bubble = (p) => p.evaluate(() => (document.getElementById('deskBubble').hi
       plaques: [...document.querySelectorAll('#plaqueList li')].map((li) => li.className), focus: document.activeElement.id,
       render: getComputedStyle(document.getElementById('skylineCanvas')).imageRendering,
     }));
-    assert.equal(info.tip, 'Daily #18 · Floor 74 · Penthouse Suites');
+    const dayAgo = (ago) => p.evaluate((ago) => { const d = new Date(); d.setDate(d.getDate() - ago); const pad = (n) => String(n).padStart(2, '0'); return Daily.dayNumber(d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate())); }, ago);
+    assert.equal(info.tip, `Daily #${await dayAgo(1)} · Floor 74 · Penthouse Suites`);
     assert.equal(info.w, 18 * 6 + 4);
     assert.deepEqual(info.stats, ['Floor 91', '8 days', '8 days', '16']);
     assert.match(info.count, /^0 of \d+ songs collected$/);
@@ -97,7 +98,7 @@ const bubble = (p) => p.evaluate(() => (document.getElementById('deskBubble').hi
     await p.evaluate(() => { document.getElementById('skylineScroll').scrollLeft = 0; });
     const b2 = await p.evaluate(() => document.getElementById('skylineCanvas').getBoundingClientRect().toJSON());
     if (DEVICE) await p.tap('#skylineCanvas', { position: { x: 6, y: 100 } }); else await p.click('#skylineCanvas', { position: { x: 6, y: 100 } });
-    assert.equal(await p.textContent('#skylineTip'), 'Daily #1 · Floor 12 · Walk-up Offices', JSON.stringify([box, b2]));
+    assert.equal(await p.textContent('#skylineTip'), `Daily #${await dayAgo(18)} · Floor 12 · Walk-up Offices`, JSON.stringify([box, b2]));
     await p.keyboard.press('Escape');
     await p.waitForTimeout(200);
     assert.equal(await p.isVisible('#recordsModal'), false);
