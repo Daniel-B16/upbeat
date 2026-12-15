@@ -116,6 +116,7 @@
     onSound: lobbySound,
     onTalk: () => deskTalk(),   // the desk bell rang: the receptionist answers
     onGold: (which, what) => goldSays(which, what),   // a gold record on the wall, clicked
+    onCrate: () => onCrateClick(),   // the record crate by the desk, clicked
   });
   // The end of a ride: the lobby of the zone it ended in, in the building's place (see showArrival)
   const arrival = createLobby($('arrivalCanvas'), {
@@ -1090,6 +1091,8 @@
       ...(state.mode === 'unlimited' ? { id: round.song.id } : {}),
       ...(round.standIn ? { standIn: true } : {}),
     });
+    // The record crate: a song where you named the artist and the title (quietly: nothing shows during a ride)
+    if (round.revealed.has('artist') && round.revealed.has('title')) Records.collect(round.song.id, Daily.dateKey());
     elevator.addCover(round.preview && round.preview.artwork);   // it floats in the Spirit Realm's sky from now on
     if (state.mode === 'daily') saveDaily('playing');
     if (!muffledEnding()) {          // without Web Audio: faded out now, as before
@@ -1674,6 +1677,7 @@
     streak.count = streak.last === Daily.shiftKey(key, -1) ? streak.count + 1 : 1;
     streak.last = key;
     store.set('streak', streak);
+    awardPlaques();   // 7, 30 or 100 days in a row: a plaque for the lobby wall
   }
 
   function currentStreak() {
@@ -1914,6 +1918,8 @@
     lobby.setDisplay(last ? String(last.floor) : 'G');
     lobby.setTier(tier);
     lobby.setGold(Gold.list());   // every perfect song, on the wall
+    lobby.setPlaques(Records.plaques().map((p) => p.days));   // the streak plaques beside them
+    lobby.setCrate(crateSize());   // and the record crate by the desk
     moveSoundControls(true);
     updateTitle();     // fill in the buttons first, so the stage has its final size
     alignLogoArrow();  // the sign's letters are much bigger than the header logo's
@@ -2046,11 +2052,20 @@
     if (!seen) say = last ? null : TALK[tier].welcome;   // (riders from before there were receptionists get no welcome)
     else if (tier > seen.tier) say = TALK[tier].renovated;
     else if (tier < seen.tier) say = TALK[tier].downsized;
-    if (!say) return;
+    // A new streak plaque on the wall: mentioned once (the biggest, if more went up at once), after any other news
+    const plaque = Records.untold().pop();
+    const lines = [say, plaque ? plaqueTalk(plaque.days, tier) : null].filter(Boolean);
+    if (!lines.length) return;
     // once the doors have opened and your rider is stepping out
-    deskNewsTimer = setTimeout(() => {
-      if (document.body.classList.contains('in-lobby')) showDeskBubble(tier, say, DESK_SHOW + 1000);
-    }, 1900);
+    const speak = (i) => {
+      deskNewsTimer = setTimeout(() => {
+        if (!document.body.classList.contains('in-lobby')) return;
+        showDeskBubble(tier, lines[i], DESK_SHOW + 1000);
+        if (plaque && lines[i] !== say) Records.told(Records.plaques().map((p) => p.days));
+        if (i + 1 < lines.length) speak(i + 1);
+      }, i === 0 ? 1900 : lines[i - 1].join('').length * 28 + DESK_SHOW + 1400);
+    };
+    speak(0);
   }
 
   function showDeskBubble(tier, lines, stay = DESK_SHOW) {
@@ -2124,7 +2139,7 @@
     const h = bubble.offsetHeight;
     // in the title lobby: anywhere on the page but over its buttons; at the end of a ride: inside the scene
     const area = who.box ? who.box.getBoundingClientRect() : { left: 0, right: document.documentElement.clientWidth, top: 0 };
-    const avoid = who.box ? [] : [...document.querySelectorAll('#dailyBtn, .menu-row .btn, #settingsBtn, #logoLink')]
+    const avoid = who.box ? [] : [...document.querySelectorAll('#dailyBtn, .menu-row .btn, #settingsBtn, #recordsBtn, #challengeBtn, #logoLink')]
       .map((b) => b.getBoundingClientRect()).filter((r) => r.width && r.height);
     const gap = 14;   // room for the tail
     const vw = area.right;
@@ -2234,9 +2249,10 @@
   const PANELS = {
     how: { modal: 'howModal', first: 'howGotIt', opener: 'howBtn' },
     settings: { modal: 'settingsModal', first: 'settingsClose', opener: 'settingsBtn' },
+    records: { modal: 'recordsModal', first: 'recordsClose', opener: 'recordsBtn' },
   };
 
-  function openPanel(name) {
+  function openPanel(name, { section = null } = {}) {
     const panel = PANELS[name];
     if (openPanelName()) return;
     panelOpener = document.activeElement;
@@ -2245,8 +2261,9 @@
       $('howBody').scrollTop = 0;
     }
     $(panel.modal).hidden = false;
+    if (name === 'records') renderRecords(section);   // (filled in once it's showing, so it can be measured)
     document.querySelector('.app').inert = true; // nothing behind the panel can be tabbed to
-    $(panel.first).focus();
+    $(panel.first).focus({ preventScroll: Boolean(section) });
   }
 
   function openPanelName() {
@@ -2273,6 +2290,137 @@
     const next = event.shiftKey ? (at <= 0 ? order.length - 1 : at - 1) : (at < 0 || at === order.length - 1 ? 0 : at + 1);
     event.preventDefault();
     order[next].focus();
+  }
+
+  // ---------- your records (records.js) ----------
+  // Your skyline of Daily rides, the record crate and the streak plaques. Kept
+  // quietly: they show only in the lobby (the panel, the crate by the desk and
+  // the plaques on the wall), never during a ride.
+  let ridePoolIds = null;
+  function crateSize() {
+    if (!ridePoolIds) ridePoolIds = new Set(Daily.ridePool(SONGS).map((s) => s.id));
+    return Records.crate().filter((e) => ridePoolIds.has(e.id)).length;
+  }
+  // Hang any streak plaque earned (from the saved Daily rides and the streak)
+  function awardPlaques() {
+    try { Records.award(Records.dailies(), store.get('streak', null), Daily.dateKey()); } catch (e) { /* (a record is a nicety) */ }
+  }
+  // On load: songs already saved go in the crate (where it can be worked out), and any plaque already earned goes up.
+  function catchUpRecords() {
+    try { Records.backfill(Records.dailies(), Gold.list(), SONGS, artistLine); } catch (e) { /* the crate simply starts from here */ }
+    awardPlaques();
+  }
+
+  const monthDay = (key) => {
+    const [y, m, d] = key.split('-').map(Number);
+    return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  };
+  const days = (n) => `${n} day${n === 1 ? '' : 's'}`;
+  let skyline = { slots: [], selected: -1, scale: 2 };
+
+  function renderRecords(section) {
+    const ok = Records.available();
+    $('recordsBlocked').hidden = ok;
+    for (const id of ['recSkyline', 'recCrate', 'recPlaques']) $(id).hidden = !ok;
+    if (!ok) return;
+    // the skyline
+    const list = Records.dailies();
+    const today = Daily.dateKey();
+    skyline.slots = Records.skyline(list, today);
+    let latest = -1;
+    skyline.slots.forEach((s, i) => { if (s.ride) latest = i; });
+    skyline.selected = latest;
+    $('skylineEmpty').hidden = list.length > 0;
+    $('skylineScroll').hidden = list.length === 0;
+    drawSkylineNow();
+    const scroller = $('skylineScroll');
+    scroller.scrollLeft = scroller.scrollWidth;   // the latest days in view
+    const st = Records.stats(list, store.get('streak', null), today);
+    $('statBest').textContent = st.best === null ? '–' : `Floor ${floorLabel(st.best)}`;
+    $('statStreak').textContent = st.current > 0 ? days(st.current) : '–';
+    $('statBestStreak').textContent = st.bestStreak > 0 ? days(st.bestStreak) : '–';
+    $('statRides').textContent = String(st.rides);
+    // the crate: the songs it holds, newest first
+    const pool = ridePoolIds || new Set(Daily.ridePool(SONGS).map((s) => s.id));
+    ridePoolIds = pool;
+    const byId = new Map(SONGS.map((s) => [s.id, s]));
+    const songs = Records.crate().map((e) => byId.get(e.id)).filter((song) => song && pool.has(song.id));
+    $('crateCount').textContent = `${songs.length} of ${pool.size} songs collected`;
+    $('crateEmpty').hidden = songs.length > 0;
+    $('crateList').replaceChildren(...songs.map((song) => {
+      const li = el('li');
+      li.append(el('span', 'crate-title', song.title), el('span', 'crate-artist', ` · ${artistLine(song)}`));
+      return li;
+    }));
+    $('crateList').scrollTop = 0;
+    // the plaques: the ones earned, and outlines for the ones still to come
+    const earned = new Map(Records.plaques().map((p) => [p.days, p]));
+    $('plaqueList').replaceChildren(...Records.MILESTONES.map((n) => {
+      const p = earned.get(n);
+      const li = el('li', p ? 'earned' : 'not-yet');
+      li.append(el('span', 'plaque-days', String(n)), el('span', '', 'days in a row'));
+      if (p) li.append(el('span', 'plaque-when', monthDay(p.date)));
+      li.setAttribute('aria-label', p ? `${n} days in a row: earned ${monthDay(p.date)}` : `${n} days in a row: not yet`);
+      return li;
+    }));
+    $('recordsBody').scrollTop = 0;
+    if (section === 'crate') $('recCrate').scrollIntoView({ block: 'start' });
+  }
+
+  function drawSkylineNow() {
+    const canvas = $('skylineCanvas');
+    drawSkyline(canvas, skyline.slots, skyline.selected);
+    canvas.style.width = `${canvas.width * skyline.scale}px`;
+    canvas.style.height = `${canvas.height * skyline.scale}px`;
+    const s = skyline.slots[skyline.selected];
+    $('skylineTip').textContent = s && s.ride ? skylineLabel(s.ride) : '';
+  }
+  // "Daily #19 · Floor 72 · Penthouse Suites"
+  function skylineLabel(ride) {
+    const day = ride.day || Daily.dayNumber(ride.date);
+    return `Daily #${day} · Floor ${floorLabel(ride.floor)} · ${TIERS[tierForFloor(ride.floor)].name}`;
+  }
+  // Which day's slot a point on the skyline is over (or -1)
+  function skylineSlot(event) {
+    const canvas = $('skylineCanvas');
+    const box = canvas.getBoundingClientRect();
+    const x = (event.clientX - box.left) / (box.width / canvas.width) - SKYLINE.pad;
+    const i = Math.floor(x / SKYLINE.slot);
+    return i >= 0 && i < skyline.slots.length ? i : -1;
+  }
+  function pickSkyline(i, { scroll = false } = {}) {
+    if (i < 0 || !skyline.slots[i] || !skyline.slots[i].ride || i === skyline.selected) return;
+    skyline.selected = i;
+    drawSkylineNow();
+    if (scroll) {   // keep the picked building in view
+      const scroller = $('skylineScroll');
+      const x = (SKYLINE.pad + i * SKYLINE.slot) * skyline.scale;
+      if (x < scroller.scrollLeft + 8) scroller.scrollLeft = x - 24;
+      else if (x > scroller.scrollLeft + scroller.clientWidth - 24) scroller.scrollLeft = x - scroller.clientWidth + 40;
+    }
+  }
+  function setupRecords() {
+    const canvas = $('skylineCanvas');
+    canvas.addEventListener('mousemove', (e) => pickSkyline(skylineSlot(e)));
+    canvas.addEventListener('click', (e) => pickSkyline(skylineSlot(e)));
+    $('skylineScroll').addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') return;
+      e.preventDefault();
+      const rides = skyline.slots.map((s, i) => (s.ride ? i : -1)).filter((i) => i >= 0);
+      if (!rides.length) return;
+      const at = rides.indexOf(skyline.selected);
+      const next = e.key === 'Home' ? rides[0] : e.key === 'End' ? rides[rides.length - 1]
+        : rides[Math.max(0, Math.min(rides.length - 1, at + (e.key === 'ArrowLeft' ? -1 : 1)))];
+      pickSkyline(next, { scroll: true });
+    });
+  }
+
+  // The crate by the desk, clicked: your records open at the crate, and the receptionist says how many
+  function onCrateClick() {
+    unlockSound();
+    const tier = speaker().tier;
+    openPanel('records', { section: 'crate' });
+    showDeskBubble(tier, crateTalk(Records.available() ? crateSize() : 0, tier));
   }
 
   // ---------- leaving a ride early (UPBEAT logo) ----------
@@ -2699,6 +2847,8 @@
     setupPhone();
     sizeScene();
     readChallenge();   // (before the lobby fills in its buttons)
+    catchUpRecords();  // (the crate and plaques from what's already saved, before the lobby hangs them)
+    setupRecords();
     showScreen('title');
     // The season (atmosphere.js): when it changes (at midnight), the building's
     // floors are painted afresh; the lobbies pick it up on their next frame.
@@ -2728,7 +2878,8 @@
     });
     $('howBtn').addEventListener('click', () => openPanel('how'));
     $('settingsBtn').addEventListener('click', () => openPanel('settings'));
-    for (const id of ['howGotIt', 'settingsClose']) $(id).addEventListener('click', () => closePanels());
+    $('recordsBtn').addEventListener('click', () => openPanel('records'));
+    for (const id of ['howGotIt', 'settingsClose', 'recordsClose']) $(id).addEventListener('click', () => closePanels());
     for (const { modal } of Object.values(PANELS)) {
       $(modal).addEventListener('click', (e) => { if (e.target === $(modal)) closePanels(); }); // a click outside the panel
     }

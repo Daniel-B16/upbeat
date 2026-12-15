@@ -201,6 +201,7 @@
         <label class="ctl" id="sfxCtl"><span class="lbl-short">Effects</span><span class="lbl-long">Sound effects</span> <input type="range" id="sfxVolume" min="0" max="1" step="0.05" value="0.7" aria-describedby="sfxHint"><span class="sr-only" id="sfxHint">All the way left turns sound effects off.</span></label>
       </div>
       <button class="btn btn-small btn-settings" id="settingsBtn" type="button" aria-haspopup="dialog">Settings</button>
+      <button class="btn btn-small btn-settings" id="recordsBtn" type="button" aria-haspopup="dialog">Your records</button>
       <p class="small muted credit-line">Song previews provided courtesy of iTunes.</p>
     </footer>
   </div>
@@ -239,6 +240,44 @@
           <button class="btn btn-small" id="vibeBtn" type="button" aria-pressed="true">On</button>
         </div>
         <div class="settings-audio" id="settingsAudio"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Your records: your skyline of Daily rides, the record crate and the streak plaques (js/records.js).
+       Opened from the lobby footer (or the crate by the desk), closed with the button, Esc or a click outside -->
+  <div class="modal modal-sheet" id="recordsModal" role="dialog" aria-modal="true" aria-labelledby="recordsTitle" hidden>
+    <div class="box records-box" id="recordsBox">
+      <div class="how-head">
+        <h2 id="recordsTitle">Your records</h2>
+        <button class="btn btn-small" id="recordsClose" type="button">Close</button>
+      </div>
+      <div class="records-body" id="recordsBody">
+        <p class="rec-note" id="recordsBlocked" hidden>This browser isn’t letting Upbeat save anything (a private window, or strict settings), so there are no records to show here.</p>
+        <section class="rec-section" id="recSkyline" aria-labelledby="recSkylineTitle">
+          <h3 class="rec-title" id="recSkylineTitle">Your skyline</h3>
+          <p class="rec-note" id="skylineEmpty" hidden>No Daily rides yet. Each one you ride puts up a building here.</p>
+          <div class="skyline-scroll" id="skylineScroll" tabindex="0" role="group" aria-label="Your skyline: one building per Daily ride. Arrow keys pick a building.">
+            <canvas class="skyline-canvas" id="skylineCanvas" width="10" height="60" aria-hidden="true"></canvas>
+          </div>
+          <p class="skyline-tip" id="skylineTip" aria-live="polite"></p>
+          <dl class="rec-stats" id="recStats">
+            <div><dt>Best Daily floor</dt><dd id="statBest">–</dd></div>
+            <div><dt>Current streak</dt><dd id="statStreak">–</dd></div>
+            <div><dt>Best streak</dt><dd id="statBestStreak">–</dd></div>
+            <div><dt>Daily rides</dt><dd id="statRides">0</dd></div>
+          </dl>
+        </section>
+        <section class="rec-section" id="recCrate" aria-labelledby="recCrateTitle">
+          <h3 class="rec-title" id="recCrateTitle">The record crate</h3>
+          <p class="rec-count" id="crateCount"></p>
+          <p class="rec-note" id="crateEmpty" hidden>Name a song’s artist and its title in a ride, and it goes in the crate.</p>
+          <ol class="crate-list" id="crateList" tabindex="0" aria-label="Songs in the crate, newest first"></ol>
+        </section>
+        <section class="rec-section" id="recPlaques" aria-labelledby="recPlaquesTitle">
+          <h3 class="rec-title" id="recPlaquesTitle">Streak plaques</h3>
+          <ul class="plaque-list" id="plaqueList"></ul>
+        </section>
       </div>
     </div>
   </div>
@@ -296,6 +335,7 @@
   <script src="js/receptionist.js"></script>
   <script src="js/talk.js"></script>
   <script src="js/gold.js"></script>
+  <script src="js/records.js"></script>
   <script src="js/cover.js"></script>
   <script src="js/lobby.js"></script>
   <script src="js/compare.js"></script>
