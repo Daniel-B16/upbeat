@@ -21,7 +21,7 @@ const site = http.createServer((req, res) => {
   const send = () => { res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' }); fs.createReadStream(file).pipe(res); };
   if (file.endsWith('.woff2') && slowFont) setTimeout(send, slowFont); else send();
 });
-const tag = `${ENGINE}${DEVICE ? '-' + DEVICE.replace(/\W+/g, '') : ''}`;
+const tag = `${process.env.TAGX || ''}${ENGINE}${DEVICE ? '-' + DEVICE.replace(/\W+/g, '') : ''}`;
 const ok = (m) => console.log(`✓ [${tag}] ${m}`);
 const WAV = fs.readFileSync(path.join(__dirname, 'wav', 'dance128.wav'));
 let browser; let base;
@@ -80,6 +80,7 @@ const arrow = (p) => p.evaluate(() => {
     const p = await open();
     await p.goto(base); await p.waitForTimeout(2500);
     const a = await arrow(p);
+    await p.screenshot({ path: path.join(OUT, `share-${tag}-title.png`) });
     assert.match(a.status, /loaded/); assert.ok(await p.evaluate(() => document.fonts.check("12px 'Press Start 2P'")));
     assert.ok(a.w > 20 && Math.abs(a.w - a.h) < 4, JSON.stringify(a));
     assert.ok(Math.abs(a.gapE) < 4 && a.gapT > -1 && a.gapT < 8, JSON.stringify(a));
