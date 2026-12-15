@@ -1,0 +1,33 @@
+# Temporary: sharing and installing in Chromium, Firefox, WebKit, an iPhone and an Android phone.
+name: share-qa
+on:
+  push:
+    branches: [tmp-share]
+permissions:
+  contents: write
+jobs:
+  qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - run: npm i --no-save playwright@1
+      - run: npx playwright install --with-deps webkit firefox chromium
+      - name: A sound card (a PulseAudio null sink)
+        run: |
+          sudo apt-get update && sudo apt-get install -y pulseaudio
+          pulseaudio -D --exit-idle-time=-1 --system=false || true
+          pactl load-module module-null-sink sink_name=dummy || true
+          pactl set-default-sink dummy || true
+      - run: |
+          rm -rf out && mkdir -p out
+          (node qa/share-ci.js game chromium 2>&1; node qa/share-ci.js game chromium "Pixel 7" 2>&1; node qa/share-ci.js game firefox 2>&1; node qa/share-ci.js game webkit 2>&1; node qa/share-ci.js game webkit "iPhone 13" 2>&1) | tee out/share-engines.txt || true
+      - run: |
+          git config user.name "upbeat-collector"
+          git config user.email "noreply@github.com"
+          git add out
+          git commit -m "Share QA results" || echo nothing
+          git pull --rebase || true
+          git push
