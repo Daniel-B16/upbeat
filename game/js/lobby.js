@@ -185,8 +185,37 @@ const GOLD_FRAMES = [
 ];
 const GOLD_LABEL = { daily: '#d23c3c', unlimited: '#3c6ad2' };   // the label in the middle: a Daily's red, an Unlimited's blue
 const PLUS_GLYPH = ['000', '010', '111', '010', '000'];
+// Streak plaques (see records.js): 7, 30 and 100 days in a row, each a small
+// plaque on the wall in the gold records' frame style, with a little flame and
+// the number of days. They hang where the wall is free once the gold records
+// have their places (the records never move for them).
+const PLAQUE = { h: 9, flame: ['010', '011', '111', '111', '010'] };
+const PLAQUE_FLAME = ['#c0703a', '#e0702a', '#ffb040', '#ff9a3a', '#ff9a3a', '#ff3ad0', '#ff8fb3'];
+const plaqueWidth = (days) => 7 + String(days).length * 4;
+// The record crate (see records.js): a small crate of records on the floor by
+// the desk, in each lobby's style; the more songs collected, the more sleeves
+// stick up out of it (none, then 1 at 1 song, 2 at 25, 3 at 100, 4 at 300).
+const CRATE = { w: 11, h: 8, sleeves: [1, 25, 100, 300] };
+const CRATE_LOOK = [
+  { side: '#2e1f10', face: '#6e4a26', slat: '#4a3018' },                     // Condemned: a battered wooden crate
+  { side: '#1a3a5c', face: '#3a6ea8', slat: '#2a5688', holes: '#1a3a5c' },   // Walk-up Offices: a blue plastic milk crate
+  { side: '#3a1a10', face: '#6a3420', slat: '#4a2416', trim: '#d6a83c' },    // Grand Hotel: mahogany, brass corners
+  { side: '#6d7a86', face: '#c4d4e0', slat: '#9aa4b0', trim: '#e8f6ff' },    // Sky Tower: a clear acrylic bin
+  { side: '#050505', face: '#1a1a1a', slat: '#2a2a2a', trim: '#f0c040' },    // Penthouse Suites: black lacquer and gold
+  { side: '#0a0a1c', face: '#1a1a40', slat: '#24244e', trim: '#00f0ff' },    // Orbital Deck: a neon-edged case
+  { side: '#d9a23c', face: '#fff8ec', slat: '#e9defc', trim: '#ffd66b' },    // Spirit Realm: pearl and gold
+];
+const CRATE_SLEEVES = [
+  ['#7a4a3a', '#4a5a6a', '#8a7a4a', '#4a6a4a'],   // (dusty)
+  ['#d04848', '#4a8ae0', '#e0b030', '#3a9a5a'],
+  ['#c0283a', '#2a5a9a', '#e0b030', '#2a7a4a'],
+  ['#e86a4a', '#3a8ad8', '#f0d050', '#4ab08a'],
+  ['#8a3ad0', '#c0283a', '#f0c040', '#2a8a8a'],
+  ['#ff3ad0', '#00f0ff', '#ffd34d', '#7aff6a'],
+  ['#ffb3cf', '#cdb8ff', '#ffd66b', '#b8fff0'],
+];
 
-function createLobby(canvas, { onSound, onTalk, onGold } = {}) {
+function createLobby(canvas, { onSound, onTalk, onGold, onCrate } = {}) {
   const screen = canvas.getContext('2d');
   let ctx = screen;   // where rect() draws: the canvas, or one of the kept pictures below
   let W = 0;
@@ -214,6 +243,9 @@ function createLobby(canvas, { onSound, onTalk, onGold } = {}) {
   let gold = [];                 // the gold records, newest first (see setGold)
   let goldShown = 0;             // how many of them hang on the wall right now
   let goldGlint = { which: null, at: -10 };   // the one last clicked glints
+  let plaqueDays = [];           // the streak plaques earned: [7, 30, 100] (see setPlaques)
+  let crateCount = null;         // songs in the record crate (null: no crate in this lobby; see setCrate)
+  let placed = {};               // where things stand this frame, for checks (see places())
   let pageTurnAt = -10;          // the Spirit Realm's guest book: when a page last started turning
   let nextPageTurn = 6;          // and when the next one is due
   const blinkPhase = Math.random() * 4;
@@ -1457,11 +1489,13 @@ function createLobby(canvas, { onSound, onTalk, onGold } = {}) {
   // (spotAt.top) and the furniture below, on a grid either side of the
   // elevator, never over its sign, frame or display, your rider, the piano /
   // harp / crates beside it, the desk and its receptionist, or a column.
-  function goldSpots(cx, floorY, doorW, doorH, bay) {
+  // The open wall: where a frame of w × h can hang (free), and the rows and
+  // edges the gold records line up on. null if there's no room at all.
+  function wallGrid(cx, floorY, doorW, doorH, bay) {
     const { size, pitch } = GOLD;
     const top = Math.max(4, Math.ceil(spotAt.top) + 3);
     const bottom = floorY - 30;                          // (the tallest furniture stays below this)
-    if (bottom - top < size) return [];
+    if (bottom - top < size) return null;
     const doorTop = floorY - doorH;
     const keep = [
       { x0: cx - doorW / 2 - 10, x1: cx + doorW / 2 + 12, y0: doorTop - 16, y1: floorY },   // the elevator: its frame, display and button
@@ -1482,9 +1516,9 @@ function createLobby(canvas, { onSound, onTalk, onGold } = {}) {
       else if (tier === 5) { const cy = ceilH + Math.min(20, (floorY - ceilH) / 2); keep.push({ x0: bx - 13, x1: bx + 13, y0: cy - 13, y1: cy + 13 }); }
       else if (tier === 6) { const h = clamp(Math.round((floorY - ceilH) * 0.3), 26, 40); keep.push({ x0: bx - 14, x1: bx + 14, y0: ceilH + 8, y1: ceilH + 9 + h + 3 }); }
     }
-    const free = (x, y) => x >= 1 && x + size <= W - 1
-      && !keep.some((b) => x < b.x1 + 1 && x + size > b.x0 - 1 && y < b.y1 && y + size > b.y0 - 1)
-      && !columns.some((px) => x < px + 4 && x + size > px - 4);
+    const free = (x, y, w = size, h = size) => x >= 1 && x + w <= W - 1 && y >= top && y + h <= bottom
+      && !keep.some((b) => x < b.x1 + 1 && x + w > b.x0 - 1 && y < b.y1 && y + h > b.y0 - 1)
+      && !columns.some((px) => x < px + 4 && x + w > px - 4);
     // Tidy blocks either side of the elevator: rows from about the height of
     // the doors' top up the wall (not lower: the receptionist's bubble goes
     // there), each at most GOLD.perRow across, out from the elevator; the
@@ -1495,6 +1529,12 @@ function createLobby(canvas, { onSound, onTalk, onGold } = {}) {
     // (on one grid, so the columns line up: a row beside the sign starts further out)
     const leftEdge = cx - doorW / 2 - 12 - size;
     const rightEdge = cx + doorW / 2 + 14;
+    return { free, rows, leftEdge, rightEdge };
+  }
+  function goldSpots(grid) {
+    if (!grid) return [];
+    const { size, pitch } = GOLD;
+    const { free, rows, leftEdge, rightEdge } = grid;
     const side = (dir) => {
       const list = [];
       for (const y of rows) {
@@ -1516,11 +1556,24 @@ function createLobby(canvas, { onSound, onTalk, onGold } = {}) {
     }
     return cells;
   }
-  function goldRecords(cx, floorY, doorW, doorH, bay) {
-    const cells = goldSpots(cx, floorY, doorW, doorH, bay);
-    const fits = Math.min(cells.length, GOLD.shown + 1);
-    // all of them if they fit; otherwise as many as fit, with the plaque in the last spot
+  // Which of the cells the gold records take: all of them if they fit;
+  // otherwise as many as fit, with the "+N" plaque in the last spot. `limit`:
+  // the most cells they may take (no limit unless the streak plaques need room).
+  // Returns { cells, shown, more: the "+N" plaque's box or null, taken: their boxes }.
+  function goldPlan(cells, limit = Infinity) {
+    const fits = Math.min(cells.length, GOLD.shown + 1, limit);
     const shown = gold.length <= fits && gold.length <= GOLD.shown ? gold.length : Math.max(0, Math.min(GOLD.shown, fits - 1));
+    const taken = cells.slice(0, shown).map((c) => ({ x: c.x, y: c.y - 1, w: GOLD.size, h: GOLD.size + 2 }));
+    let more = null;
+    if (gold.length > shown && cells[shown]) {
+      const w = `+${Math.min(gold.length - shown, 999)}`.length * 4 + 3;
+      more = { x: cells[shown].x + Math.round((GOLD.size - w) / 2), y: cells[shown].y + 1, w, h: 7 };
+      taken.push(more);
+    }
+    return { cells, shown, more, taken };
+  }
+  function goldRecords(plan) {
+    const { cells, shown } = plan;
     const F = GOLD_FRAMES[tier];
     goldShown = shown;
     for (let i = 0; i < shown; i++) {
@@ -1529,7 +1582,108 @@ function createLobby(canvas, { onSound, onTalk, onGold } = {}) {
       goldRecord(c.x, y, F, gold[i], goldGlint.which === i ? time - goldGlint.at : -1);
       spot(`gold${i}`, c.x, y, GOLD.size, GOLD.size, 1, true);   // (in front of a window behind it)
     }
-    if (gold.length > shown && cells[shown]) goldPlaque(cells[shown], F, gold.length - shown);
+    if (plan.more) goldPlaque(cells[shown], F, gold.length - shown);
+  }
+
+  // ---------- the streak plaques ----------
+  // Each in turn takes the first free stretch of wall along the records' rows
+  // (2 pixels clear of the gold records, each other and the receptionist's
+  // head): the right of the elevator first, then the left, outwards.
+  // Returns their boxes (fewer than asked for if the wall is full).
+  function plaquePlan(grid, taken, head) {
+    const boxes = [];
+    const clear = (b) => ![...taken, ...boxes, head].some((t) => b.x < t.x + t.w + 2 && b.x + b.w + 2 > t.x && b.y - 1 < t.y + t.h + 2 && b.y + b.h + 2 > t.y);
+    for (const days of plaqueDays) {
+      const w = plaqueWidth(days);
+      let at = null;
+      for (const y of grid.rows) {
+        for (const dir of [1, -1]) {
+          for (let i = 0; i < 400 && !at; i++) {
+            const x = dir > 0 ? grid.rightEdge + i : grid.leftEdge + GOLD.size - w - i;
+            if (x < 1 || x + w > W - 1) break;
+            const box = { x, y, w, h: PLAQUE.h, days };
+            if (grid.free(x, y - 1, w, PLAQUE.h + 1) && clear(box)) at = box;   // (and its nail)
+          }
+          if (at) break;
+        }
+        if (at) break;
+      }
+      if (at) boxes.push(at);
+    }
+    return boxes;
+  }
+  // The gold records and the streak plaques on the wall. The records hang as
+  // they always do; if the plaques then find no room (a narrow phone with a
+  // full wall), the records give up one spot at a time (folding into their
+  // "+N" count) until the plaques fit, or there are no records left to fold.
+  function wallFrames(cx, floorY, doorW, doorH, bay) {
+    const grid = wallGrid(cx, floorY, doorW, doorH, bay);
+    placed.plaques = [];
+    if (!grid) { goldShown = 0; return; }
+    const cells = gold.length ? goldSpots(grid) : [];
+    const deskX = cx + doorW / 2 + 14;
+    const hat = seasonHas('hats') ? HAT_RISE : 0;
+    const headTop = floorY - 13 - (tier === 5 ? 12 : tier === 6 ? 10 : 18) - hat;
+    const head = { x: deskX + RECEPTIONIST_AT[tier] - 7, y: headTop, w: 14, h: floorY - 13 - headTop };
+    let plan = goldPlan(cells);
+    let boxes = plaqueDays.length ? plaquePlan(grid, plan.taken, head) : [];
+    while (boxes.length < plaqueDays.length && plan.shown > 0) {
+      plan = goldPlan(cells, plan.shown + (plan.more ? 1 : 0) - 1);
+      boxes = plaquePlan(grid, plan.taken, head);
+    }
+    if (gold.length) goldRecords(plan);
+    else goldShown = 0;
+    const F = GOLD_FRAMES[tier];
+    for (const box of boxes) {
+      streakPlaque(box, F, box.days);
+      placed.plaques.push({ ...box, y: box.y - 1, h: PLAQUE.h + 1 });
+    }
+  }
+  function streakPlaque(b, F, days) {
+    const label = String(days);
+    rect(b.x + Math.floor(b.w / 2), b.y - 1, 1, 1, F.edge);   // the nail
+    rect(b.x, b.y, b.w, PLAQUE.h, F.frame);
+    rect(b.x + 1, b.y + 1, b.w - 2, PLAQUE.h - 2, F.back);
+    for (const [dx, dy] of [[0, 0], [b.w - 1, 0], [0, PLAQUE.h - 1], [b.w - 1, PLAQUE.h - 1]]) rect(b.x + dx, b.y + dy, 1, 1, F.edge);
+    PLAQUE.flame.forEach((row, r) => [...row].forEach((bit, k) => { if (bit === '1') rect(b.x + 2 + k, b.y + 2 + r, 1, 1, PLAQUE_FLAME[tier]); }));
+    [...label].forEach((ch, i) => GLYPHS[ch].forEach((row, r) => [...row].forEach((bit, k) => {
+      if (bit === '1') rect(b.x + 6 + i * 4 + k, b.y + 2 + r, 1, 1, F.text);
+    })));
+  }
+
+  // ---------- the record crate ----------
+  // On the floor just right of the desk if there's room (clear of the
+  // furniture further along); on a narrow screen, against the desk's front at
+  // its right end, below the desk top, so the bell and the receptionist stay
+  // clear. Nowhere to stand: not drawn.
+  function cratePlace(deskX, floorY, items) {
+    const h = CRATE.h + 3;   // (with its sleeves)
+    const clearOf = (x) => items.every((bx) => Math.abs(bx - (x + CRATE.w / 2)) >= 15 + CRATE.w / 2);
+    let x = deskX + 35;
+    if (x + CRATE.w <= W - 1 && clearOf(x)) return { x, y: floorY - h, w: CRATE.w, h, against: false };
+    x = Math.min(deskX + 31 - CRATE.w, W - 1 - CRATE.w);
+    if (x >= deskX + 10) return { x, y: floorY - h, w: CRATE.w, h, against: true };
+    return null;
+  }
+  function recordCrate(b, floorY) {
+    const L = CRATE_LOOK[tier];
+    const n = CRATE.sleeves.filter((at) => crateCount >= at).length;
+    const top = floorY - CRATE.h;
+    // the sleeves standing in it, poking out of the top (behind its front)
+    for (let i = 0; i < n; i++) {
+      const sh = i % 2 ? 2 : 3;
+      rect(b.x + 1 + i * 2 + (4 - n), top - sh, 2, sh + 1, CRATE_SLEEVES[tier][i % 4]);
+      rect(b.x + 1 + i * 2 + (4 - n), top - sh, 1, 1, '#f4ecd8');   // a pale corner of the record inside
+    }
+    rect(b.x, top, CRATE.w, CRATE.h, L.side);
+    rect(b.x + 1, top + 1, CRATE.w - 2, CRATE.h - 2, L.face);
+    rect(b.x + 1, top + Math.floor(CRATE.h / 2), CRATE.w - 2, 1, L.slat);
+    if (L.holes) for (let hx = b.x + 2; hx < b.x + CRATE.w - 2; hx += 2) { rect(hx, top + 2, 1, 1, L.holes); rect(hx, top + 5, 1, 1, L.holes); }
+    if (tier === 0) { rect(b.x + 3, top + 1, 1, CRATE.h - 2, L.slat); rect(b.x + CRATE.w - 1, top + 2, 1, 1, '#1a120a'); }   // a board, and a broken corner
+    if (L.trim) for (const [dx, dy] of [[0, 0], [CRATE.w - 1, 0], [0, CRATE.h - 1], [CRATE.w - 1, CRATE.h - 1]]) rect(b.x + dx, top + dy, 1, 1, L.trim);
+    if (tier === 5) { rect(b.x, top, CRATE.w, 1, L.trim); }   // a neon top edge
+    if (tier === 6) { rect(b.x, top, CRATE.w, 1, L.trim); rect(b.x + 2, floorY, CRATE.w - 4, 1, SPIRIT.cloudDeep); }   // a gold rim, its shadow on the clouds
+    spot('crate', b.x, b.y, b.w, b.h, 2, true);
   }
   function goldRecord(x, y, F, entry, glint) {
     const S = GOLD.size;
@@ -1622,6 +1776,7 @@ function createLobby(canvas, { onSound, onTalk, onGold } = {}) {
   // ---------- the whole scene ----------
   function draw() {
     spots = [];
+    placed = {};
     const P = LOBBY_PALETTES[tier];
     const L = LOBBY_LOOK[tier];
     const { cx, floorY, doorH, doorW } = geometry();
@@ -1659,14 +1814,16 @@ function createLobby(canvas, { onSound, onTalk, onGold } = {}) {
     if (tier === 1) for (let x = 0; x < W; x += 12) rect(x, 0, 1, ceilH, '#c8c2b0');
     if (tier === 0) rect(0, 3, W, 2, '#3a3530'); // an exposed pipe
     for (let k = -reach; k <= reach; k++) if (k !== 0) light(cx + k * bay, ceilH);
-    if (gold.length) goldRecords(cx, floorY, doorW, doorH, bay);
+    if (gold.length || plaqueDays.length) wallFrames(cx, floorY, doorW, doorH, bay);
+    else placed.plaques = [];
 
     if (tier !== 6) still('floor', [tier, W, H, floorY, cx, doorW].join(), floorY, H, () => floor(L, floorY, cx, doorW)); // (6 drifts)
     else floor(L, floorY, cx, doorW);
     quietCarpet(L);
+    const items = [];   // the furniture's middles (the crate keeps clear of them)
     for (let k = -reach; k <= reach; k++) {
       const bx = cx + k * bay;
-      if (k !== 0 && (bx < keepClearL - 16 || bx > keepClearR + 16)) floorItem(bx, floorY, Math.abs(k) + (k < 0 ? 1 : 0));
+      if (k !== 0 && (bx < keepClearL - 16 || bx > keepClearR + 16)) { floorItem(bx, floorY, Math.abs(k) + (k < 0 ? 1 : 0)); items.push(bx); }
     }
 
     elevatorDoors(cx, floorY, doorW, doorH);
@@ -1681,10 +1838,28 @@ function createLobby(canvas, { onSound, onTalk, onGold } = {}) {
     else floorItem(beside, floorY, tier >= 5 ? 1 : 0, tier === 0 ? ratShake() : null);
     if (tier === 0) spot('feature', beside - 10, floorY - 18, 23, 18); // the rat hides in these crates
     frontDesk(cx + doorW / 2 + 14, floorY);
+    const deskX = cx + doorW / 2 + 14;
+    const crate = crateCount === null ? null : cratePlace(deskX, floorY, items);
+    if (crate) recordCrate(crate, floorY);
+    let rider = null;
     if (riderT >= 0 || riderDone) {
-      const rider = riderPlace(cx, floorY, doorW, doorH);
+      rider = riderPlace(cx, floorY, doorW, doorH);
       if (!rider.inside) drawRider(rider);
     }
+    // where things stand, for checks (game pixels)
+    const doorTop = floorY - doorH;
+    Object.assign(placed, {
+      W, H, crate,
+      gold: spots.filter((sp) => sp.name.startsWith('gold')).map(({ x, y, w, h }) => ({ x, y, w, h })),
+      desk: { x: deskX - 1, y: floorY - 13, w: 34, h: 13 },
+      bell: { x: deskX, y: floorY - 13 - 5, w: 6, h: 5 },
+      receptionist: (() => { const top = floorY - 13 - (tier === 5 ? 12 : tier === 6 ? 10 : 18) - (seasonHas('hats') ? HAT_RISE : 0); return { x: deskX + RECEPTIONIST_AT[tier] - 7, y: top, w: 14, h: floorY - 13 - top }; })(),
+      elevator: { x: cx - doorW / 2 - 4, y: doorTop - 14, w: doorW + 14, h: doorH + 14 },
+      sign: spotAt.sign ? { x: cx - signSize() / 2 - 1, y: doorTop - 34, w: signSize() + 2, h: 20 } : null,
+      rider: rider && !rider.inside ? { x: rider.x - avatarBackReach(rider.h) - 1, y: rider.foot - rider.h, w: avatarBackReach(rider.h) + avatarFrontReach(rider.h) + 2, h: rider.h } : null,
+      furniture: [...items, beside].map((bx) => ({ x: bx - 14, y: floorY - 20, w: 28, h: 20 })),
+      tree: seasonHas('tree') ? { x: cx + doorW / 2 + 4, y: floorY - 15, w: 9, h: 15 } : null,
+    });
   }
 
   // Sounds and surprises that are due between the last frame and this one.
@@ -1748,6 +1923,14 @@ function createLobby(canvas, { onSound, onTalk, onGold } = {}) {
       draw();
     },
     setTier(t) { tier = t; if (W && H) draw(); },
+    // The streak plaques earned (see records.js): [7, 30, 100], or [].
+    setPlaques(list) { plaqueDays = Array.isArray(list) ? list.filter((d) => [7, 30, 100].includes(d)).sort((a, b) => a - b) : []; if (W && H) draw(); },
+    // How many songs are in the record crate (null: this lobby has no crate, as at the end of a ride).
+    setCrate(count) { crateCount = count === null || count === undefined ? null : Math.max(0, count | 0); if (W && H) draw(); },
+    // Where things stand right now, in game pixels (for checks): the crate, the
+    // plaques, the gold records, the desk, its bell and receptionist, the
+    // elevator and its sign, your rider, the furniture and the season's tree.
+    places() { return JSON.parse(JSON.stringify(placed)); },
     // The gold records to hang, newest first (see gold.js): [{ title, artist, mode, … }].
     setGold(list) { gold = Array.isArray(list) ? list.slice() : []; goldGlint = { which: null, at: -10 }; if (W && H) draw(); },
     // Where they hang right now, for checks: [{ x, y, w, h, name }] in game pixels.
@@ -1780,6 +1963,9 @@ function createLobby(canvas, { onSound, onTalk, onGold } = {}) {
         startFeature();
       } else if (what === 'bell' || what === 'desk') {
         this.ring(what);
+      } else if (what === 'crate') {   // the record crate: your records open at the crate
+        sound('goldTap');
+        if (onCrate) onCrate(crateCount);
       } else if (what && what.startsWith('gold')) {   // a gold record (or the plaque): the receptionist says which
         const which = what === 'goldMore' ? 'more' : Number(what.slice(4));
         goldGlint = { which, at: time };

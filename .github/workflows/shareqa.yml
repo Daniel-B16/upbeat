@@ -1,4 +1,4 @@
-# Temporary: share text, share picture and Challenge a friend in Chromium, Firefox, WebKit, an iPhone and an Android phone.
+# Temporary: Your records (skyline, crate, plaques) in Chromium, Firefox, WebKit, an iPhone and an Android phone.
 name: share-qa
 on:
   push:
@@ -23,7 +23,7 @@ jobs:
           pactl set-default-sink dummy || true
       - run: |
           rm -rf out && mkdir -p out
-          (node qa/challenge-ci.js game chromium 2>&1; node qa/challenge-ci.js game chromium "Pixel 7" 2>&1; node qa/challenge-ci.js game firefox 2>&1; node qa/challenge-ci.js game webkit 2>&1; node qa/challenge-ci.js game webkit "iPhone 13" 2>&1) | tee out/challenge-engines.txt || true
+          (node qa/records-ci.js game chromium 2>&1; node qa/records-ci.js game chromium "Pixel 7" 2>&1; node qa/records-ci.js game firefox 2>&1; node qa/records-ci.js game webkit 2>&1; node qa/records-ci.js game webkit "iPhone 13" 2>&1) | tee out/records-engines.txt || true
       - run: |
           git config user.name "upbeat-collector"
           git config user.email "noreply@github.com"

@@ -388,6 +388,40 @@ function goldMoreTalk(count, tier = 0) {
   return tier === 5 ? say.map((line) => line.toUpperCase()) : say;
 }
 
+/*
+ * The record crate by the desk, clicked (see records.js): one remark about how
+ * many songs are in it, in each receptionist's voice ({n}: "87 records" or
+ * "1 record"; the robot says it in capitals). An empty crate gets a hint instead.
+ */
+const CRATE_TALK = [
+  { some: ['{n} in the crate.', 'I keep the dust off. Mostly.'], none: ['An empty crate. Like my ribcage.', 'Name an artist and title to start.'] },
+  { some: ['{n} in the crate.', 'Not my job to alphabetize them.'], none: ['The crate\'s empty.', 'An artist and a title fills it.'] },
+  { some: ['{n} in your crate.', 'Splendid taste, if I may say.'], none: ['Your crate awaits its first record.', 'An artist and a title will do.'] },
+  { some: ['{n} collected. Huge.', 'Love that for you.'], none: ['Crate\'s at zero. Big upside.', 'Artist plus title. Let\'s go.'] },
+  { some: ['{n} in your crate.', 'I have dusted each one.'], none: ['The crate is empty, I\'m afraid.', 'An artist and a title begin it.'] },
+  { some: ['CRATE CONTENTS: {n}.', 'COLLECTION STATUS: GROWING.'], none: ['CRATE CONTENTS: ZERO.', 'INPUT ARTIST AND TITLE.'] },
+  { some: ['{n} in the crate...', 'every song lives forever here...'], none: ['The crate is empty... for now...', 'an artist and a title...'] },
+];
+function crateTalk(count, tier = 0) {
+  const bank = CRATE_TALK[tier] || CRATE_TALK[0];
+  if (!(count > 0)) return bank.none.slice();
+  const n = `${count} record${count === 1 ? '' : 's'}`;
+  return bank.some.map((line) => line.replace('{n}', tier === 5 ? n.toUpperCase() : n));
+}
+
+/*
+ * A streak plaque has just gone up on the wall (see records.js): the next
+ * time you're in the lobby, the receptionist mentions it, once. Only ever
+ * about the streak you had: nothing about one that has stopped since.
+ */
+const PLAQUE_WORDS = { 7: 'Seven', 30: 'Thirty', 100: 'A hundred' };
+function plaqueTalk(days, tier = 0) {
+  const say = [`${PLAQUE_WORDS[days] || days} days straight.`, 'We had a plaque made.'];
+  if (tier === 5) return say.map((line) => line.toUpperCase());
+  if (tier === 6) return [say[0].replace(/\.$/, '...'), 'we had a plaque made...'];
+  return say;
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { TALK, ARRIVAL, SEASON_TALK, arrivalTalk, talkFits, fillTalk, talkKey, pickTalk, goldTalk, goldMoreTalk };
+  module.exports = { TALK, ARRIVAL, SEASON_TALK, CRATE_TALK, arrivalTalk, talkFits, fillTalk, talkKey, pickTalk, goldTalk, goldMoreTalk, crateTalk, plaqueTalk };
 }
