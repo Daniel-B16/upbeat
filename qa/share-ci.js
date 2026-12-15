@@ -14,7 +14,9 @@ const OUT = path.resolve('out');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.wav': 'audio/wav', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain' };
 let slowFont = 0;
 const site = http.createServer((req, res) => {
-  const file = path.join(ROOT, decodeURIComponent(new URL(req.url, 'http://x').pathname));
+  let pathname = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  if (pathname.endsWith('/')) pathname += 'index.html';
+  const file = path.join(ROOT, pathname);
   if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); res.end(); return; }
   const send = () => { res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' }); fs.createReadStream(file).pipe(res); };
   if (file.endsWith('.woff2') && slowFont) setTimeout(send, slowFont); else send();
