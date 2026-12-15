@@ -301,6 +301,8 @@ body[data-tier="6"] .fly-pts.size-big { text-shadow: 3px 3px 0 #6e5bb8, -1px -1p
 .found-list li .cat { opacity: 0.75; margin-right: 6px; }
 .found-list li.pop { animation: flip 0.4s steps(4); }
 .sum-missed { font-size: 10px; color: var(--accent-text, var(--accent)); margin: 0 0 10px; }
+/* a challenge ride's stand-in: which of the link's songs it replaced, and why */
+.sum-standin { font-size: 10px; line-height: 1.6; color: var(--muted); margin: 0 0 10px; }
 /* Floors banked this song: they're added to the elevator when the song ends */
 .banked { display: inline-block; color: var(--muted); opacity: 0.6; }
 .banked.some { color: var(--good); opacity: 1; }
@@ -813,6 +815,29 @@ body.in-lobby #screen-title { flex: 1 1 auto; display: flex; flex-direction: col
 
 .error-line { margin: 10px 0 0; padding: 4px 10px; font-size: 10px; line-height: 1.6; color: var(--lob-error); background: rgba(8, 6, 4, 0.85); }
 .error-line:empty { display: none; }
+
+/* A friend's challenge (?c=…): their floor and a button, over the Daily Ride button */
+.challenge-offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 12px;
+  width: 100%;
+  margin-bottom: clamp(10px, 1.8vh, 16px);
+}
+.challenge-offer[hidden] { display: none; }
+.challenge-line {
+  margin: 0;
+  padding: 6px 10px;
+  font-size: clamp(10px, 2.9vw, 12px);
+  line-height: 1.5;
+  color: var(--lob-cream);
+  text-shadow: 0 2px 0 #050302;
+  background: rgba(8, 6, 4, 0.78);
+}
+.btn-challenge { color: var(--gold-hi); border-color: var(--gold); }
+body.in-lobby[data-tier="6"] .challenge-line { color: #fff8ec; text-shadow: 0 2px 0 #2b1f5e; background: rgba(74, 58, 140, 0.88); }
 
 /* The lobby footer: one small Settings button, and the music credit */
 body.in-lobby .footer { color: var(--lob-cream); flex-wrap: nowrap; gap: 12px; }

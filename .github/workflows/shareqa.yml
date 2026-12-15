@@ -1,4 +1,4 @@
-# Temporary: sharing and installing in Chromium, Firefox, WebKit, an iPhone and an Android phone.
+# Temporary: share text, share picture and Challenge a friend in Chromium, Firefox, WebKit, an iPhone and an Android phone.
 name: share-qa
 on:
   push:
@@ -23,10 +23,7 @@ jobs:
           pactl set-default-sink dummy || true
       - run: |
           rm -rf out && mkdir -p out
-          (node qa/share-ci.js game chromium 2>&1; node qa/share-ci.js game chromium "Pixel 7" 2>&1; node qa/share-ci.js game firefox 2>&1; node qa/share-ci.js game webkit 2>&1; node qa/share-ci.js game webkit "iPhone 13" 2>&1) | tee out/share-engines.txt || true
-      - name: The same checks on the previous version (with the font added), to tell old behaviour from new
-        run: |
-          (TAGX=head- node qa/share-ci.js game-head webkit 2>&1; TAGX=head- node qa/share-ci.js game-head webkit "iPhone 13" 2>&1) | tee out/share-head.txt || true
+          (node qa/challenge-ci.js game chromium 2>&1; node qa/challenge-ci.js game chromium "Pixel 7" 2>&1; node qa/challenge-ci.js game firefox 2>&1; node qa/challenge-ci.js game webkit 2>&1; node qa/challenge-ci.js game webkit "iPhone 13" 2>&1) | tee out/challenge-engines.txt || true
       - run: |
           git config user.name "upbeat-collector"
           git config user.email "noreply@github.com"

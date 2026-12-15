@@ -93,7 +93,11 @@
     swapPool: [],   // Unlimited: where a swapped-in song comes from
     swapUsed: false, // one Swap song pass per ride
     swapping: false, // true while the swapped-in song is loading
+    challenge: null, // a challenge ride: the friend's link (challenge.js): { songs, floors, total, code }
   };
+  // A friend's challenge from the page's address (?c=…), offered in the lobby
+  // until it's been ridden to the end. A broken or edited link is ignored.
+  let pendingChallenge = null;
 
   const elevator = createElevator($('scene'), {
     onPass: onFloorPass,
@@ -474,7 +478,11 @@
     state.round.audioFailed = true; // the error can arrive twice; only react once
     if (state.spares.length) {
       setFeedback('That preview wouldn’t load. Swapping in another song…', 'info');
-      state.rounds[state.index] = state.spares.shift();
+      const old = state.rounds[state.index];
+      const spare = state.spares.shift();
+      // (in a challenge ride the spare stands in for the link's song, and the recap says so)
+      state.rounds[state.index] = !state.challenge ? spare
+        : { ...spare, standIn: old.standIn || { slot: state.index, title: old.song.title, artist: artistLine(old.song), reason: 'preview' } };
       startRound(state.index);
     } else {
       setFeedback('Couldn’t load the music. Guess blind!', 'bad');
@@ -540,7 +548,7 @@
     else startGame('daily');
   }
 
-  async function startGame(mode) {
+  async function startGame(mode, challenge = null) {
     holdKeyboard(); // (during the tap, before the songs load)
     Sfx.init();
     unlockAudio();
@@ -549,6 +557,8 @@
     state.inRide = true;
     const rideId = ++state.rideId;
     state.mode = mode;
+    state.challenge = mode === 'unlimited' && challenge ? challenge : null;
+    updateSwapButton();   // (no Swap pass in a challenge ride)
     state.dayKey = Daily.dateKey();
     state.dayNumber = Daily.dayNumber(state.dayKey);
     state.homeTier = homeLobbyTier();   // (before this ride counts: does it upgrade your lobby?)
@@ -566,11 +576,14 @@
         const todays = new Set(dailyOrder.slice(0, CONFIG.rounds).map((s) => s.id));
         candidates = shuffle(pool.filter((s) => !todays.has(s.id)));
       }
-      const picked = await pickSongs(candidates, CONFIG.rounds + 1); // +1 spare
+      const count = state.challenge ? state.challenge.songs.length : CONFIG.rounds;
+      const picked = state.challenge
+        ? await pickChallengeSongs(state.challenge, pool, dailyOrder)
+        : await pickSongs(candidates, CONFIG.rounds + 1); // +1 spare
       if (rideId !== state.rideId) return; // they went back to the lobby while we were loading
       if (!picked.length) throw new Error('No previews found');
-      state.rounds = picked.slice(0, CONFIG.rounds);
-      state.spares = picked.slice(CONFIG.rounds);
+      state.rounds = picked.slice(0, count);
+      state.spares = picked.slice(count);
       state.pool = pool;
       state.rideSongs = new Set(picked.map((p) => p.song.id));
       // Unlimited swaps draw an unused song (never one of today's daily songs either).
@@ -608,7 +621,7 @@
   }
 
   function setStartButtonsDisabled(disabled) {
-    for (const id of ['dailyBtn', 'unlimitedBtn', 'againBtn']) $(id).disabled = disabled;
+    for (const id of ['dailyBtn', 'unlimitedBtn', 'againBtn', 'challengeBtn']) $(id).disabled = disabled;
   }
 
   function resetRide() {
@@ -640,16 +653,57 @@
     return picked;
   }
 
+  // A challenge ride: the link's songs, in its order, plus a spare. A song
+  // with no preview here is replaced by a stand-in from the pool, and so is one
+  // of today's Daily songs if you haven't ridden today's Daily yet (it stays a
+  // surprise); the recap says so. Stand-ins and the spare are never today's
+  // Daily songs or the link's own. Nothing at all to play: [] (the usual error).
+  async function pickChallengeSongs(challenge, pool, dailyOrder) {
+    const todays = new Set(dailyOrder.slice(0, CONFIG.rounds).map((s) => s.id));
+    const dailyDone = Boolean(store.get(`daily.${Daily.dateKey()}`, null));
+    const keep = new Set(challenge.songs.map((s) => s.id));
+    const backups = shuffle(pool.filter((s) => !todays.has(s.id) && !keep.has(s.id)));
+    const total = challenge.songs.length + 1;
+    try { await ITunes.prefetch([...challenge.songs, ...backups.slice(0, 4)]); } catch (e) { /* findPreview retries below */ }
+    const spoiler = (song) => !dailyDone && todays.has(song.id);
+    const found = await Promise.all(challenge.songs.map((song) => (spoiler(song)
+      ? null
+      : ITunes.findPreview(song).then((preview) => (preview ? { song, preview } : null)).catch(() => null))));
+    let next = 0;
+    async function backup() {
+      while (next < backups.length) {
+        const song = backups[next++];
+        const preview = await ITunes.findPreview(song).catch(() => null);
+        if (preview) return { song, preview };
+      }
+      return null;
+    }
+    const picked = [];
+    for (let i = 0; i < challenge.songs.length; i++) {
+      const song = challenge.songs[i];
+      if (found[i]) { picked.push(found[i]); continue; }
+      const stand = await backup();
+      if (!stand) return [];
+      picked.push({ ...stand, standIn: { slot: i, title: song.title, artist: artistLine(song), reason: spoiler(song) ? 'daily' : 'preview' } });
+      $('loadingDetail').textContent = `Found ${picked.length} of ${total} songs`;
+    }
+    const spare = await backup();
+    if (spare) picked.push(spare);
+    $('loadingDetail').textContent = `Found ${picked.length} of ${total} songs`;
+    return picked;
+  }
+
   // ---------- a round ----------
   function startRound(index) {
     state.index = index;
     stopAscension();
     Sfx.padStop();   // each song's ringing chord starts from nothing
-    const { song, preview, swapped } = state.rounds[index];
+    const { song, preview, swapped, standIn } = state.rounds[index];
     state.round = {
       ...startScoring(song), // the facts to find and what's been found (match.js)
       preview,
       swapped: Boolean(swapped), // brought in with the Swap song pass
+      standIn: standIn || null,  // a challenge ride: standing in for the link's song (see pickChallengeSongs)
       fresh: new Set(),      // just-found slots, for the flip animation
       hint: 0,               // which idea "Need an idea?" offers next
     };
@@ -923,11 +977,12 @@
   // takes the same slot with a fresh 30 seconds and a fresh year attempt.
   function canSwap() {
     const round = state.round;
-    return Boolean(state.inRide && round && !round.over && round.floors === 0 && !state.swapUsed && !state.swapping);
+    return Boolean(state.inRide && !state.challenge && round && !round.over && round.floors === 0 && !state.swapUsed && !state.swapping);
   }
 
   function updateSwapButton() {
     const button = $('swapBtn');
+    button.hidden = Boolean(state.challenge);   // a challenge ride: the same songs for both of you, no swaps
     button.disabled = !canSwap();
     button.textContent = state.swapUsed ? 'Swap used' : 'Swap song (1 pass)';
     button.title = state.swapUsed
@@ -1031,6 +1086,9 @@
     state.log.push({
       title: round.song.title, artist: artistLine(round.song),
       floors: round.floors, found: foundCount, total, swapped: Boolean(round.swapped),
+      // Unlimited rides keep each song's id, for "Challenge a friend" (a Daily's saved record is unchanged)
+      ...(state.mode === 'unlimited' ? { id: round.song.id } : {}),
+      ...(round.standIn ? { standIn: true } : {}),
     });
     elevator.addCover(round.preview && round.preview.artwork);   // it floats in the Spirit Realm's sky from now on
     if (state.mode === 'daily') saveDaily('playing');
@@ -1335,6 +1393,8 @@
     const facts = factCount(round);
     $('sumFloors').textContent = `+${round.floors} floors · you found ${facts.found} of its ${facts.total} facts · now on floor ${floorLabel(state.floor)}`;
     $('sumMissed').textContent = missedFact(round);
+    $('sumStandIn').hidden = !round.standIn;
+    $('sumStandIn').textContent = standInLine(round.standIn);
     renderBoard($('sumBoard'), round, true);
     $('sumAnswers').open = false;   // collapsed again for every song
     const link = $('sumLink');
@@ -1346,6 +1406,16 @@
     $('nextBtn').focus();
     revealCover(round);
     startRecapMusic();
+  }
+
+  // A challenge ride's stand-in, in the recap. A song from today's Daily isn't
+  // named (it would give the Daily away).
+  function standInLine(standIn) {
+    if (!standIn) return '';
+    const which = `the challenge’s song ${standIn.slot + 1}`;
+    return standIn.reason === 'daily'
+      ? `A stand-in: ${which} is in today’s Daily Ride, so this one took its place (no spoilers).`
+      : `A stand-in: ${which}, “${standIn.title}” by ${standIn.artist}, wouldn’t play here, so this one took its place.`;
   }
 
   // Next song (or See where you landed): the recap's music fades out first.
@@ -1502,6 +1572,13 @@
       showCompare(result); // daily rides compare you with everyone first
       return;
     }
+    if (state.challenge) {
+      // a challenge ride: the friend's elevator against yours first (the VS screen, FRIEND for AVG)
+      result.friend = state.challenge.total;
+      finishChallenge(state.challenge);
+      showCompare(result);
+      return;
+    }
     renderFinal(result);
     Sfx.fanfare();
   }
@@ -1515,21 +1592,32 @@
     return { text: 'Right on today’s average!', tone: 'good' };
   }
 
+  // After a challenge ride the same screen races your friend's elevator (FRIEND) against yours.
+  function friendHeadline(result) {
+    const v = Challenge.verdict(result.floor, result.friend);
+    const mark = result.floor > result.friend ? '▲ ' : result.floor < result.friend ? '▼ ' : '';
+    return { text: mark + v.text, tone: v.tone };
+  }
+
   function showCompare(result) {
     state.result = result;
+    const friend = result.friend !== undefined;
+    const theirs = friend ? result.friend : result.average;
     showScreen('compare');
     const title = $('compareTitle');
-    title.textContent = 'Today’s average vs. you';
+    title.textContent = friend ? 'Your friend vs. you' : 'Today’s average vs. you';
     title.className = 'compare-title';
+    $('compareCanvas').setAttribute('aria-label', friend ? 'Two elevators: your friend and you' : 'Two elevators: today\'s average rider and you');
     $('compareSub').textContent = 'Both elevators start on the ground floor…';
     $('compareNext').textContent = 'Skip ▶';
     $('compareNext').focus();
-    compare.play(result.average, result.floor, {
+    compare.play(theirs, result.floor, {
+      label: friend ? 'FRIEND' : 'AVG',
       // the blips' tune resolves on each arrival: the lower car's, then the leader's
-      onPass: (floor) => Sfx.blip(floor, { target: floor <= Math.min(result.average, result.floor) ? Math.min(result.average, result.floor) : Math.max(result.average, result.floor) }),
+      onPass: (floor) => Sfx.blip(floor, { target: floor <= Math.min(theirs, result.floor) ? Math.min(theirs, result.floor) : Math.max(theirs, result.floor) }),
       onArrive: (who, floor) => {
         if (who === 'avg') {
-          $('compareSub').textContent = `Today’s average rider stopped at floor ${floor}.`;
+          $('compareSub').textContent = friend ? `Your friend stopped at floor ${floorLabel(floor)}.` : `Today’s average rider stopped at floor ${floor}.`;
           Sfx.ding(2);
         } else {
           $('compareSub').textContent = `You stopped at floor ${floorLabel(floor)}.`;
@@ -1537,12 +1625,14 @@
         }
       },
       onDone: () => {
-        const headline = compareHeadline(result);
+        const headline = friend ? friendHeadline(result) : compareHeadline(result);
         title.textContent = headline.text;
         title.className = `compare-title ${headline.tone}`;
-        $('compareSub').textContent = `Average: floor ${result.average} · You: floor ${result.floor}`;
+        $('compareSub').textContent = friend
+          ? `Your friend: floor ${floorLabel(theirs)} · You: floor ${floorLabel(result.floor)}`
+          : `Average: floor ${result.average} · You: floor ${result.floor}`;
         $('compareNext').textContent = 'See your results ▶';
-        if (result.floor > result.average) Sfx.fanfare();
+        if (result.floor > theirs) Sfx.fanfare();
       },
     });
   }
@@ -1607,14 +1697,16 @@
     for (const entry of result.rounds) {
       const item = el('li');
       item.append(
-        el('span', 'fr-song', `${entry.swapped ? '🔄 ' : ''}${entry.title} · ${entry.artist}`),
+        el('span', 'fr-song', `${entry.swapped || entry.standIn ? '🔄 ' : ''}${entry.title} · ${entry.artist}`),
         el('span', 'fr-pts', `+${entry.floors}F · found ${entry.found} of ${entry.total} facts`));
       list.appendChild(item);
     }
     if (!result.rounds.length) list.appendChild(el('li', 'muted', 'You left before finishing a song.'));
 
     if (daily && result.average === undefined) result.average = Daily.averageFloor(Daily.dateKey());
-    $('compareAgainBtn').hidden = !daily;
+    const friend = !daily && result.friend !== undefined;
+    $('compareAgainBtn').hidden = !daily && !friend;
+    $('compareAgainBtn').textContent = friend ? 'vs. friend' : 'vs. average';
     if (daily) {
       const days = currentStreak();
       // The streak's flame grows and changes colour with its length (js/streak-fire.js).
@@ -1625,19 +1717,29 @@
       $('finalNext').textContent = `Next daily ride in ${Daily.timeUntilNext()}`;
       $('againBtn').textContent = 'Unlimited ride ▶';
     } else {
-      const best = store.get('best', 0);
-      if (result.floor > best) {
-        store.set('best', result.floor);
-        $('finalBest').textContent = best > 0 ? `New personal best! (old best: floor ${best})` : 'New personal best!';
-      } else {
-        $('finalBest').textContent = `Your best unlimited ride: floor ${best}`;
+      // (worked out once per ride, so coming back from "vs. friend" doesn't change it)
+      if (result.bestLine === undefined) {
+        const best = store.get('best', 0);
+        if (result.floor > best) {
+          store.set('best', result.floor);
+          result.bestLine = best > 0 ? `New personal best! (old best: floor ${best})` : 'New personal best!';
+        } else {
+          result.bestLine = `Your best unlimited ride: floor ${best}`;
+        }
       }
-      $('finalNext').textContent = '';
+      // A challenge ride: how you did against your friend first, then your best
+      $('finalBest').textContent = friend ? Challenge.verdict(result.floor, result.friend).text : result.bestLine;
+      $('finalNext').textContent = friend ? result.bestLine : '';
       $('againBtn').textContent = 'Ride again ▶';
     }
+    // Share (the picture and two lines), Save image (desktop), and Challenge a friend (Unlimited)
+    $('saveImgBtn').hidden = touchScreen.matches;
+    $('challengeFriendBtn').hidden = daily || !result.rounds.length || result.rounds.some((r) => !r.id);
+    for (const id of ['shareBtn', 'saveImgBtn', 'challengeFriendBtn']) $(id).textContent = BUTTON_TEXT[id];
     $('shareText').hidden = true;
     showScreen('final');
     showArrival(result);
+    prepareSharePicture(result);
   }
 
   // ---------- the end of a ride: the lobby you reached ----------
@@ -1738,17 +1840,9 @@
     arrival.poke(p.x, p.y);
   }
 
+  // Two lines, no link and no average (share-card.js)
   function shareText() {
-    const result = state.result;
-    const tier = tierForFloor(result.floor);
-    const label = result.mode === 'daily' ? `Daily #${result.day}` : 'Unlimited';
-    let climbs = result.rounds.map((entry) => `⬆${entry.floors}`).join(' ');
-    if (result.mode === 'daily' && result.average !== undefined) {
-      const diff = result.floor - result.average;
-      climbs += `\n${diff >= 0 ? '+' : ''}${diff} vs today's average`;
-    }
-    const url = location.protocol.startsWith('http') ? `\n${location.origin}${location.pathname}` : '';
-    return `UPBEAT ${label} 🛗 Floor ${floorLabel(result.floor)} · ${TIERS[tier].name}\n${climbs}${url}`;
+    return ShareCard.text(state.result);
   }
 
   // ---------- title screen ----------
@@ -1760,6 +1854,9 @@
     $('dailyLabel').textContent = saved ? 'View today’s result' : `Play Daily Ride #${day}`;
     $('dailyArrow').toggleAttribute('hidden', Boolean(saved)); // (an SVG has no .hidden property)
     $('titleError').textContent = '';
+    // A friend's challenge (?c=…): a line and a button over the Daily one
+    $('challengeOffer').hidden = !pendingChallenge;
+    if (pendingChallenge) $('challengeLine').textContent = Challenge.lobbyLine(pendingChallenge.total);
 
     const last = lastDailyRide();
     const tier = last ? tierForFloor(last.floor) : 0;
@@ -2226,29 +2323,125 @@
     goHome();
   }
 
-  async function onShare() {
-    const message = shareText();
-    const button = $('shareBtn');
-    // Phones: the share sheet, with the same text (the link is its last line).
-    // Cancelling it is fine. If it fails another way, copy instead, as on desktop.
+  // ---------- sharing ----------
+  const BUTTON_TEXT = { shareBtn: 'Share', saveImgBtn: 'Save image', challengeFriendBtn: 'Challenge a friend' };
+  function flashButton(id, text) {
+    const button = $(id);
+    button.textContent = text;
+    clearTimeout(button.flashTimer);
+    button.flashTimer = setTimeout(() => { button.textContent = BUTTON_TEXT[id]; }, 1500);
+  }
+  // Phones: the share sheet (cancelling it is fine). Desktop, phones without a
+  // share sheet, or a share that fails another way: copy the text instead, or
+  // failing that show it, selected, to copy by hand.
+  async function shareOrCopy(data, copyText, buttonId) {
     if (touchScreen.matches && typeof navigator.share === 'function') {
       try {
-        await navigator.share({ text: message });
+        await navigator.share(data);
         return;
       } catch (err) {
         if (err && err.name === 'AbortError') return;
       }
     }
     try {
-      await navigator.clipboard.writeText(message);
-      button.textContent = 'Copied!';
-      setTimeout(() => { button.textContent = 'Share'; }, 1500);
+      await navigator.clipboard.writeText(copyText);
+      flashButton(buttonId, 'Copied!');
     } catch (e) {
       const box = $('shareText');
       box.hidden = false;
-      box.value = message;
+      box.value = copyText;
       box.select();
     }
+  }
+
+  // The share picture (share-card.js), made as the final screen opens so that
+  // Share can hand it straight to the share sheet: Safari only shares during
+  // the tap itself, with no waiting in between.
+  let sharePicture = null;   // { result, canvas, blob, file } (blob and file once the PNG is made)
+  function prepareSharePicture(result) {
+    if (sharePicture && sharePicture.result === result) return;
+    const mine = { result, canvas: null, blob: null, file: null };
+    sharePicture = mine;
+    setTimeout(() => {
+      if (sharePicture !== mine) return;
+      try { mine.canvas = ShareCard.draw(result, { rider: currentRider }); } catch (e) { return; }
+      ShareCard.toBlob(mine.canvas).then((blob) => {
+        if (!blob || sharePicture !== mine) return;
+        mine.blob = blob;
+        try { mine.file = new File([blob], ShareCard.fileName(result), { type: 'image/png' }); } catch (e) { mine.file = null; }
+      });
+    }, 60);
+  }
+  const readyPicture = () => (sharePicture && sharePicture.result === state.result ? sharePicture : null);
+
+  // Share: the two lines, and on phones that can share files, the picture with them.
+  function onShare() {
+    const message = shareText();
+    const pic = readyPicture();
+    const file = pic && pic.file;
+    const withPicture = Boolean(file && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file], text: message }));
+    shareOrCopy(withPicture ? { files: [file], text: message } : { text: message }, message, 'shareBtn');
+  }
+
+  // Save image (desktop): the picture as a PNG download
+  function onSaveImage() {
+    const result = state.result;
+    const pic = readyPicture();
+    const save = (blob) => {
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = ShareCard.fileName(result);
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      flashButton('saveImgBtn', 'Saved!');
+    };
+    if (pic && pic.blob) { save(pic.blob); return; }
+    let canvas = pic && pic.canvas;
+    try { if (!canvas) canvas = ShareCard.draw(result, { rider: currentRider }); } catch (e) { return; }
+    ShareCard.toBlob(canvas).then(save);
+  }
+
+  // Challenge a friend (Unlimited rides): a link with this ride's songs and floors (challenge.js)
+  function onChallengeFriend() {
+    const result = state.result;
+    if (!result || !result.rounds.length || result.rounds.some((r) => !r.id)) return;
+    const floors = result.rounds.map((r) => r.floors);
+    const code = Challenge.encode(result.rounds.map((r) => r.id), floors);
+    const url = Challenge.link(code, location.href);
+    const line = Challenge.shareLine(floors.reduce((a, b) => a + b, 0));
+    shareOrCopy({ text: line, url }, `${line}\n${url}`, 'challengeFriendBtn');
+  }
+
+  // ---------- a friend's challenge, from the link ----------
+  function readChallenge() {
+    let search = '';
+    try { search = location.search; } catch (e) { return; }
+    if (!/[?&]c=/.test(search)) return;
+    pendingChallenge = Challenge.fromAddress(search, SONGS, (song) => maxFloors(song));
+    if (!pendingChallenge) dropChallengeFromAddress();   // broken or edited: just the lobby, no error
+  }
+  // Take ?c= off the address (anything else there stays)
+  function dropChallengeFromAddress() {
+    try {
+      const url = new URL(location.href);
+      if (!url.searchParams.has('c')) return;
+      url.searchParams.delete('c');
+      history.replaceState(history.state, '', url.toString());
+    } catch (e) { /* (a file: page, an old browser: the address just stays) */ }
+  }
+  // Ridden to the end: it's no longer offered (open the link again to replay it)
+  function finishChallenge(challenge) {
+    if (pendingChallenge && pendingChallenge.code === challenge.code) {
+      pendingChallenge = null;
+      dropChallengeFromAddress();
+    }
+  }
+  function takeChallenge() {
+    if (pendingChallenge) startGame('unlimited', pendingChallenge);
   }
 
   // ---------- settings ----------
@@ -2505,6 +2698,7 @@
     setupSettings();
     setupPhone();
     sizeScene();
+    readChallenge();   // (before the lobby fills in its buttons)
     showScreen('title');
     // The season (atmosphere.js): when it changes (at midnight), the building's
     // floors are painted afresh; the lobbies pick it up on their next frame.
@@ -2575,6 +2769,9 @@
     $('swapBtn').addEventListener('click', onSwap);
     $('tapToPlay').addEventListener('click', () => { holdKeyboard(); playMusic(); });
     $('shareBtn').addEventListener('click', onShare);
+    $('saveImgBtn').addEventListener('click', onSaveImage);
+    $('challengeFriendBtn').addEventListener('click', onChallengeFriend);
+    $('challengeBtn').addEventListener('click', takeChallenge);
     for (const type of ['input', 'keydown']) $('guessInput').addEventListener(type, typed);   // (any key counts as typing)
     $('guessInput').addEventListener('animationend', (e) => e.target.classList.remove('shake'));
     music.addEventListener('error', () => {
