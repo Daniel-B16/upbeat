@@ -696,12 +696,16 @@
     }
 
     let last = performance.now();
+    state.lastInput = last;   // (the quiet spell for the hint nudge starts with the song)
+    nudgeHint(false);
     state.timer = setInterval(() => {
       const now = performance.now();
       state.timeLeft -= (now - last) / 1000;
       last = now;
       const left = Math.max(0, state.timeLeft);
       setTimer(left);
+      // quiet for HINT_NUDGE_AFTER seconds: the hint button pulses (not in the last 5, where the hurry is)
+      nudgeHint(left > 5 && (now - state.lastInput) / 1000 >= HINT_NUDGE_AFTER);
       if (left <= 5) {
         $('timer').classList.add('low');
         if (!state.hurried) { state.hurried = true; elevator.react('watch'); }   // a glance at the wrist
@@ -715,6 +719,15 @@
       if (left <= 0) endRound('time');
     }, 100);
   }
+
+  // The "Need an idea?" button pulses gently (in the zone's colour) after this many
+  // quiet seconds in a song; typing or pressing it stops it, and it can come back.
+  const HINT_NUDGE_AFTER = 8;
+  function nudgeHint(on) {
+    const btn = $('hintBtn');
+    if (btn.classList.contains('nudge') !== on) btn.classList.toggle('nudge', on);
+  }
+  function typed() { state.lastInput = performance.now(); nudgeHint(false); }
 
   function setTimer(secondsLeft) {
     $('timerFill').style.width = `${(secondsLeft / CONFIG.roundSeconds) * 100}%`;
@@ -871,6 +884,7 @@
   function onHint() {
     const round = state.round;
     if (!round || !state.playing) return;
+    typed();
     const open = CATEGORY_ORDER.filter((cat) => {
       if (cat === 'year') return !round.yearUsed;
       if (cat === 'link' && round.linksPaid >= CONFIG.paidConnections) return false;
@@ -956,6 +970,7 @@
     state.swapping = true;
     state.playing = false;
     clearInterval(state.timer);
+    nudgeHint(false);
     stopMusic();
     Sfx.padStop();
     elevator.react('scratch');   // the rider scratches their head as the song changes
@@ -993,6 +1008,7 @@
     updateSwapButton();
     $('closeDoorsBtn').disabled = true;   // the song is over: no second press
     clearInterval(state.timer);
+    nudgeHint(false);
     $('guessInput').disabled = true;
     $('tapToPlay').hidden = true;
     const round = state.round;
@@ -2187,6 +2203,7 @@
     state.inRide = false;
     state.playing = false;
     clearInterval(state.timer);
+    nudgeHint(false);
     stopAscension();
     recapMusic = null;
     stopMusic();
@@ -2558,6 +2575,7 @@
     $('swapBtn').addEventListener('click', onSwap);
     $('tapToPlay').addEventListener('click', () => { holdKeyboard(); playMusic(); });
     $('shareBtn').addEventListener('click', onShare);
+    for (const type of ['input', 'keydown']) $('guessInput').addEventListener(type, typed);   // (any key counts as typing)
     $('guessInput').addEventListener('animationend', (e) => e.target.classList.remove('shake'));
     music.addEventListener('error', () => {
       if (music.src && music.src !== SILENT_WAV) onAudioError();

@@ -267,6 +267,15 @@ body[data-tier="6"] .fly-pts.size-big { text-shadow: 3px 3px 0 #6e5bb8, -1px -1p
 .btn-big { font-size: 14px; padding: 14px 22px; }
 .btn-small { font-size: 9px; padding: 8px 10px; }
 .btn-ghost { background: transparent; color: inherit; box-shadow: none; border-width: 3px; }
+/* a quiet player: the hint button pulses gently in the zone's colour (game.js, nudgeHint) */
+@keyframes hint-nudge {
+  0%, 100% { border-color: var(--ink); box-shadow: 0 0 0 0 transparent; }
+  50% { border-color: var(--accent); box-shadow: 0 0 10px 2px var(--accent); }
+}
+#hintBtn.nudge { animation: hint-nudge 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  #hintBtn.nudge { animation: none; background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+}
 
 /* ---------- a round ---------- */
 .round-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
