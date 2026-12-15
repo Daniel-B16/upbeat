@@ -1,35 +1,38 @@
-✗ [chromium] page, manifest and icons load; nothing is fetched from outside the site: page.evaluate: TypeError: Cannot read properties of null (reading 'content')
-✗ [chromium] the pixel font loads from the site and the logo arrow is aligned to it: page.evaluate: TypeError: Cannot read properties of null (reading 'parentElement')
-✗ [chromium] a slow font: the page shows at once in the fallback, then swaps and the arrow re-aligns: page.evaluate: TypeError: Cannot read properties of null (reading 'parentElement')
-✗ [chromium] a blocked font: the game still works in the fallback: false == true
-✗ [chromium] the notch CSS is understood (env(safe-area-inset-*) inside max()); nothing moves where the insets are 0: page.evaluate: TypeError: Failed to execute 'getComputedStyle' on 'Window': parameter 1 is not of type 'Element'.
-✗ [chromium] a ride starts (Unlimited), the song plays, and "Listen on Apple Music" is the geo link with the track id: page.click: Timeout 30000ms exceeded.
-FAILED [chromium]: page, manifest and icons load; nothing is fetched from outside the site | the pixel font loads from the site and the logo arrow is aligned to it | a slow font: the page shows at once in the fallback, then swaps and the arrow re-aligns | a blocked font: the game still works in the fallback | the notch CSS is understood (env(safe-area-inset-*) inside max()); nothing moves where the insets are 0 | a ride starts (Unlimited), the song plays, and "Listen on Apple Music" is the geo link with the track id
-✗ [chromium-Pixel7] page, manifest and icons load; nothing is fetched from outside the site: page.evaluate: TypeError: Cannot read properties of null (reading 'content')
-✗ [chromium-Pixel7] the pixel font loads from the site and the logo arrow is aligned to it: page.evaluate: TypeError: Cannot read properties of null (reading 'parentElement')
-✗ [chromium-Pixel7] a slow font: the page shows at once in the fallback, then swaps and the arrow re-aligns: page.evaluate: TypeError: Cannot read properties of null (reading 'parentElement')
-✗ [chromium-Pixel7] a blocked font: the game still works in the fallback: false == true
-✗ [chromium-Pixel7] the notch CSS is understood (env(safe-area-inset-*) inside max()); nothing moves where the insets are 0: page.evaluate: TypeError: Failed to execute 'getComputedStyle' on 'Window': parameter 1 is not of type 'Element'.
-✗ [chromium-Pixel7] a ride starts (Unlimited), the song plays, and "Listen on Apple Music" is the geo link with the track id: page.click: Timeout 30000ms exceeded.
-FAILED [chromium-Pixel7]: page, manifest and icons load; nothing is fetched from outside the site | the pixel font loads from the site and the logo arrow is aligned to it | a slow font: the page shows at once in the fallback, then swaps and the arrow re-aligns | a blocked font: the game still works in the fallback | the notch CSS is understood (env(safe-area-inset-*) inside max()); nothing moves where the insets are 0 | a ride starts (Unlimited), the song plays, and "Listen on Apple Music" is the geo link with the track id
-✗ [firefox] page, manifest and icons load; nothing is fetched from outside the site: page.evaluate: can't access property "content", document.querySelector(...) is null
-✗ [firefox] the pixel font loads from the site and the logo arrow is aligned to it: page.evaluate: can't access property "parentElement", a is null
-✗ [firefox] a slow font: the page shows at once in the fallback, then swaps and the arrow re-aligns: page.evaluate: can't access property "parentElement", a is null
-✗ [firefox] a blocked font: the game still works in the fallback: false == true
-✗ [firefox] the notch CSS is understood (env(safe-area-inset-*) inside max()); nothing moves where the insets are 0: page.evaluate: Window.getComputedStyle: Argument 1 is not an object.
-✗ [firefox] a ride starts (Unlimited), the song plays, and "Listen on Apple Music" is the geo link with the track id: page.click: Timeout 30000ms exceeded.
-FAILED [firefox]: page, manifest and icons load; nothing is fetched from outside the site | the pixel font loads from the site and the logo arrow is aligned to it | a slow font: the page shows at once in the fallback, then swaps and the arrow re-aligns | a blocked font: the game still works in the fallback | the notch CSS is understood (env(safe-area-inset-*) inside max()); nothing moves where the insets are 0 | a ride starts (Unlimited), the song plays, and "Listen on Apple Music" is the geo link with the track id
-✗ [webkit] page, manifest and icons load; nothing is fetched from outside the site: page.evaluate: TypeError: null is not an object (evaluating 'document.querySelector('meta[name=viewport]').content')
-✗ [webkit] the pixel font loads from the site and the logo arrow is aligned to it: page.evaluate: TypeError: null is not an object (evaluating 'a.parentElement')
-✗ [webkit] a slow font: the page shows at once in the fallback, then swaps and the arrow re-aligns: page.evaluate: TypeError: null is not an object (evaluating 'a.parentElement')
-✗ [webkit] a blocked font: the game still works in the fallback: false == true
-✗ [webkit] the notch CSS is understood (env(safe-area-inset-*) inside max()); nothing moves where the insets are 0: page.evaluate: TypeError: Argument 1 ('element') to Window.getComputedStyle must be an instance of Element
-✗ [webkit] a ride starts (Unlimited), the song plays, and "Listen on Apple Music" is the geo link with the track id: page.click: Timeout 30000ms exceeded.
-FAILED [webkit]: page, manifest and icons load; nothing is fetched from outside the site | the pixel font loads from the site and the logo arrow is aligned to it | a slow font: the page shows at once in the fallback, then swaps and the arrow re-aligns | a blocked font: the game still works in the fallback | the notch CSS is understood (env(safe-area-inset-*) inside max()); nothing moves where the insets are 0 | a ride starts (Unlimited), the song plays, and "Listen on Apple Music" is the geo link with the track id
-✗ [webkit-iPhone13] page, manifest and icons load; nothing is fetched from outside the site: page.evaluate: TypeError: null is not an object (evaluating 'document.querySelector('meta[name=viewport]').content')
-✗ [webkit-iPhone13] the pixel font loads from the site and the logo arrow is aligned to it: page.evaluate: TypeError: null is not an object (evaluating 'a.parentElement')
-✗ [webkit-iPhone13] a slow font: the page shows at once in the fallback, then swaps and the arrow re-aligns: page.evaluate: TypeError: null is not an object (evaluating 'a.parentElement')
-✗ [webkit-iPhone13] a blocked font: the game still works in the fallback: false == true
-✗ [webkit-iPhone13] the notch CSS is understood (env(safe-area-inset-*) inside max()); nothing moves where the insets are 0: page.evaluate: TypeError: Argument 1 ('element') to Window.getComputedStyle must be an instance of Element
-✗ [webkit-iPhone13] a ride starts (Unlimited), the song plays, and "Listen on Apple Music" is the geo link with the track id: page.click: Timeout 30000ms exceeded.
-FAILED [webkit-iPhone13]: page, manifest and icons load; nothing is fetched from outside the site | the pixel font loads from the site and the logo arrow is aligned to it | a slow font: the page shows at once in the fallback, then swaps and the arrow re-aligns | a blocked font: the game still works in the fallback | the notch CSS is understood (env(safe-area-inset-*) inside max()); nothing moves where the insets are 0 | a ride starts (Unlimited), the song plays, and "Listen on Apple Music" is the geo link with the track id
+✓ [chromium] page, manifest and icons load; nothing is fetched from outside the site
+✓ [chromium]    arrow {"w":52,"h":51,"gapE":-1,"gapT":1.9,"status":"loaded"}
+✓ [chromium] the pixel font loads from the site and the logo arrow is aligned to it
+✓ [chromium] a slow font: the page shows at once in the fallback, then swaps and the arrow re-aligns
+✓ [chromium] a blocked font: the game still works in the fallback
+✓ [chromium] the notch CSS is understood (env(safe-area-inset-*) inside max()); nothing moves where the insets are 0
+✓ [chromium] a ride starts (Unlimited), the song plays, and "Listen on Apple Music" is the geo link with the track id
+ALL OK [chromium]
+✓ [chromium-Pixel7] page, manifest and icons load; nothing is fetched from outside the site
+✓ [chromium-Pixel7]    arrow {"w":40,"h":41,"gapE":-1,"gapT":1.6,"status":"loaded"}
+✓ [chromium-Pixel7] the pixel font loads from the site and the logo arrow is aligned to it
+✓ [chromium-Pixel7] a slow font: the page shows at once in the fallback, then swaps and the arrow re-aligns
+✓ [chromium-Pixel7] a blocked font: the game still works in the fallback
+✓ [chromium-Pixel7] the notch CSS is understood (env(safe-area-inset-*) inside max()); nothing moves where the insets are 0
+✓ [chromium-Pixel7] a ride starts (Unlimited), the song plays, and "Listen on Apple Music" is the geo link with the track id
+ALL OK [chromium-Pixel7]
+✓ [firefox] page, manifest and icons load; nothing is fetched from outside the site
+✓ [firefox]    arrow {"w":51.2,"h":51.2,"gapE":0,"gapT":3.4,"status":"loaded"}
+✓ [firefox] the pixel font loads from the site and the logo arrow is aligned to it
+✓ [firefox] a slow font: the page shows at once in the fallback, then swaps and the arrow re-aligns
+✓ [firefox] a blocked font: the game still works in the fallback
+✓ [firefox] the notch CSS is understood (env(safe-area-inset-*) inside max()); nothing moves where the insets are 0
+✓ [firefox] a ride starts (Unlimited), the song plays, and "Listen on Apple Music" is the geo link with the track id
+ALL OK [firefox]
+✓ [webkit] page, manifest and icons load; nothing is fetched from outside the site
+✗ [webkit] the pixel font loads from the site and the logo arrow is aligned to it: {"w":57.3,"h":57,"gapE":-1,"gapT":-3.1,"status":"loaded"}
+✓ [webkit] a slow font: the page shows at once in the fallback, then swaps and the arrow re-aligns
+✓ [webkit] a blocked font: the game still works in the fallback
+✓ [webkit] the notch CSS is understood (env(safe-area-inset-*) inside max()); nothing moves where the insets are 0
+✓ [webkit] a ride starts (Unlimited), the song plays, and "Listen on Apple Music" is the geo link with the track id
+FAILED [webkit]: the pixel font loads from the site and the logo arrow is aligned to it
+✓ [webkit-iPhone13] page, manifest and icons load; nothing is fetched from outside the site
+✗ [webkit-iPhone13] the pixel font loads from the site and the logo arrow is aligned to it: {"w":41.9,"h":42,"gapE":-1,"gapT":-2.2,"status":"loaded"}
+✓ [webkit-iPhone13] a slow font: the page shows at once in the fallback, then swaps and the arrow re-aligns
+✓ [webkit-iPhone13] a blocked font: the game still works in the fallback
+✓ [webkit-iPhone13] the notch CSS is understood (env(safe-area-inset-*) inside max()); nothing moves where the insets are 0
+✓ [webkit-iPhone13] a ride starts (Unlimited), the song plays, and "Listen on Apple Music" is the geo link with the track id
+FAILED [webkit-iPhone13]: the pixel font loads from the site and the logo arrow is aligned to it
