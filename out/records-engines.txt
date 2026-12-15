@@ -1,0 +1,20 @@
+✓ [chromium] a few weeks of history: the 7-day plaque, mentioned once; the panel: skyline, stats, crate, plaques; a building picked; Esc
+✓ [chromium] an Unlimited ride: a song with its artist and title found goes in the crate (one with only the artist doesn't)
+✓ [chromium] localStorage blocked: the panel shows a short note; the game still plays
+ALL OK [chromium]
+✓ [chromium-Pixel7] a few weeks of history: the 7-day plaque, mentioned once; the panel: skyline, stats, crate, plaques; a building picked; Esc
+✓ [chromium-Pixel7] an Unlimited ride: a song with its artist and title found goes in the crate (one with only the artist doesn't)
+✓ [chromium-Pixel7] localStorage blocked: the panel shows a short note; the game still plays
+ALL OK [chromium-Pixel7]
+✓ [firefox] a few weeks of history: the 7-day plaque, mentioned once; the panel: skyline, stats, crate, plaques; a building picked; Esc
+✓ [firefox] an Unlimited ride: a song with its artist and title found goes in the crate (one with only the artist doesn't)
+✓ [firefox] localStorage blocked: the panel shows a short note; the game still plays
+ALL OK [firefox]
+✓ [webkit] a few weeks of history: the 7-day plaque, mentioned once; the panel: skyline, stats, crate, plaques; a building picked; Esc
+✓ [webkit] an Unlimited ride: a song with its artist and title found goes in the crate (one with only the artist doesn't)
+✓ [webkit] localStorage blocked: the panel shows a short note; the game still plays
+ALL OK [webkit]
+✓ [webkit-iPhone13] a few weeks of history: the 7-day plaque, mentioned once; the panel: skyline, stats, crate, plaques; a building picked; Esc
+✓ [webkit-iPhone13] an Unlimited ride: a song with its artist and title found goes in the crate (one with only the artist doesn't)
+✓ [webkit-iPhone13] localStorage blocked: the panel shows a short note; the game still plays
+ALL OK [webkit-iPhone13]
