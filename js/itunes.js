@@ -37,6 +37,22 @@ const ITunes = (() => {
     });
   }
 
+  // The "Listen on Apple Music" link. Previews come from the US store (CONFIG.store), so
+  // Apple hands back a US link (music.apple.com/us/album/…?i=<track>). On geo.music.apple.com
+  // the same path opens in the player's own country's store instead (Apple redirects it
+  // to their storefront), and the song id stays on the end, so it's still that exact track.
+  // Anything that isn't an Apple Music or iTunes link is left alone.
+  function ownStoreLink(url) {
+    try {
+      const u = new URL(url);
+      if (u.protocol !== 'https:' || !/^(music|itunes|geo\.music|geo\.itunes)\.apple\.com$/.test(u.hostname)) return url;
+      u.hostname = 'geo.music.apple.com';
+      return u.toString();
+    } catch (e) {
+      return url;
+    }
+  }
+
   function toPreview(result) {
     if (!result || !result.previewUrl) return null;
     return {
@@ -44,7 +60,7 @@ const ITunes = (() => {
       // the cover: 600×600 for the recap (300×300 if that won't load: see coverFor() in game.js)
       artwork: (result.artworkUrl100 || '').replace('100x100bb', '600x600bb'),
       artworkSmall: (result.artworkUrl100 || '').replace('100x100bb', '300x300bb'),
-      link: result.trackViewUrl || '',
+      link: ownStoreLink(result.trackViewUrl || ''),
     };
   }
 
@@ -109,5 +125,5 @@ const ITunes = (() => {
     return cache.get(song.id) || null;
   }
 
-  return { prefetch, findPreview };
+  return { prefetch, findPreview, ownStoreLink };
 })();

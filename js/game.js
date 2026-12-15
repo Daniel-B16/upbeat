@@ -2544,7 +2544,7 @@
       resizeTimer = setTimeout(() => { fitKeyboard(); sizeScene(); sizeCompare(); sizeArrival(); layoutLobby(); placeDeskBubble(); }, 120);
     });
     if (document.fonts && document.fonts.ready) {
-      document.fonts.ready.then(() => { alignLogoArrow(); sizeScene(); sizeCompare(); layoutLobby(); });
+      document.fonts.ready.then(() => { alignLogoArrow(); sizeScene(); sizeCompare(); layoutLobby(); placeDeskBubble(); });   // (a late font moves things: the receptionist's bubble too)
     }
     alignLogoArrow();
     window.addEventListener('resize', alignLogoArrow);

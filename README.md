@@ -122,6 +122,14 @@ It's kept general (the weather, the lights, the cold; no religious symbols). To 
 
 Both go through the effects channel, so the **Sound effects** slider sets their volume, and at 0 they stop altogether. Each zone's sound is made once, in the background (an `OfflineAudioContext`, about a second's work per tune, more on a slow phone), into a few seconds of audio that loop seamlessly, and played as a looping buffer, which costs next to nothing; the last four zones' are kept. A bed is two loops of different lengths (the steady part and its events, 11 to 31 seconds), so the mix doesn't repeat for minutes. The levels are `AMBIENCE` in `js/ambience.js`: the music about 8 dB under the lobby's own sounds, the beds about 10 dB under the music.
 
+## Sharing and installing
+
+- **Link previews.** `index.html` carries Open Graph and Twitter tags (title, description, address and image, with absolute `https://playupbeat.io/…` URLs, taken from `CNAME`), so a shared link shows a card: `preview.png`, 1200 × 630, the UPBEAT sign beside the Grand Hotel lobby's elevator, desk and your rider. It's drawn by the game's own code (`js/lobby.js`, at 5 screen pixels to a game pixel, the logo in the pixel font at 80px: 10 to a font pixel), with the winter decorations off so it's right all year. To remake it: `node tools/make-preview.js` (needs Playwright and Chrome). Chat apps keep a link's card for a while, so a changed picture can take a day or so to show up; Facebook's [Sharing Debugger](https://developers.facebook.com/tools/debug/) and the X/LinkedIn post inspectors will re-read it on request.
+- **Install it.** `manifest.webmanifest` makes it an installable app (name, short name *Upbeat*, standalone, the lobby's colours `#14100c`), with icons in `icons/` (192, 512 and a maskable 512, made from the favicon's arrow by `tools/make-icons.py`). On Android Chrome: menu → *Install app* (or *Add to Home screen*). On iPhone, in Safari: Share → *Add to Home Screen* (it uses the `apple-mobile-web-app-*` tags and `apple-touch-icon.png`). Installed, it opens full screen with no browser bars: `viewport-fit=cover` lets it fill the iPhone's screen, and `css/style.css` keeps everything clear of the notch and home bar with `--safe-t/-r/-b/-l` (`env(safe-area-inset-*)`, which are 0 on screens without them, so nothing moves there).
+- **No service worker, on purpose.** Nothing is cached by the page, so an update you push is what players get the next time they open or reload it: nobody can be stuck on an old version. Chrome installs from the manifest alone (its own installability check reports nothing missing). If you ever add offline play, a service worker should cache nothing that isn't versioned.
+- **The font is ours.** `fonts/PressStart2P-Regular.woff2` (with its licence, `fonts/OFL.txt`) is served from the site with `font-display: swap`: the page shows at once in a fallback and swaps the pixel font in when it arrives, and `game.js` re-aligns the logo's arrow (`alignLogoArrow`) and the layout then. It's preloaded, and nothing loads from Google any more.
+- **Apple Music in your country.** Previews come from the US store (`CONFIG.store`), which makes Apple answer with US links. *Listen on Apple Music* turns those into `geo.music.apple.com/…` links (`ownStoreLink` in `js/itunes.js`): the same path and `?i=<track>`, so it's still that exact song, and Apple sends the player to their own country's store. If a song isn't in someone's store, Apple says so on its page.
+
 ## On a phone
 
 Most daily players are on phones, so a song works a little differently there (desktop is unchanged; this is all in `js/game.js` under "phones", with the layout in `css/style.css`):
@@ -191,7 +199,11 @@ Plain HTML, CSS and JavaScript. No frameworks and no build step, so every line y
 | `tests/gold.test.js` | Automatic checks of the gold records: remembered newest first (in memory when storage is blocked or full, never thrown), only well-formed ones read back; the receptionist's lines (within 40 characters, featured artists left off, the robot in capitals); every lobby drawing exactly as before with none; with 1, 5 and 15 in every lobby at four screen sizes, up to 10 and a "+N" plaque, never over each other, the sign, the elevator, the rider, the desk or the words above; each lobby's own frame, red and blue labels; a click glinting and naming the song |
 | `tests/atmosphere.test.js` | Automatic checks of the seasons (over New Year; the preview, and nonsense ignored); the building out of season drawing exactly what it did, the building and the lobby the same at any hour of the day, snow only where there's a view outside, falling, inside its windows (still with reduced motion), the hotel's windows; the lobby's tree (between the elevator and the desk, under the call button, in every zone and size), lights (twinkling, steady with reduced motion), hats (only above the head; the bubble moves up) and the lobby exactly as before out of season; the winter lines (within 40 characters, heard in season, never out of it); the beds' loops (minutes before the mix repeats), each tune 30–60 seconds, melodies in key, the levels, and the Elevator music switch |
 | `tests/talk.test.js` | Automatic checks of the lines: about 16 per character, none over 40 characters even with long numbers filled in, no daily spoilers or guilt-tripping, and no repeats until every line has been said |
-| `tools/` | The scripts that collected the chart hits (see `tools/README.md`) |
+| `manifest.webmanifest`, `icons/` | The installable app: its name and colours, and the icons (192, 512, maskable 512) |
+| `preview.png` | The picture a shared link shows (1200 × 630), made by `tools/make-preview.js` |
+| `fonts/` | The pixel font (Press Start 2P, woff2) and its licence (`OFL.txt`) |
+| `tests/share.test.js` | Automatic checks of the link-preview tags and image (absolute URLs, 1200 × 630), the manifest and its icons (the maskable one inside the safe zone), the iPhone tags, the notch CSS, no service worker, the self-hosted font and no Google Fonts, and the Apple Music link (the geo form, the track kept, anything else left alone) |
+| `tools/` | The scripts that collected the chart hits (see `tools/README.md`), and `make-preview.js` and `make-icons.py` (the preview image and the app icons) |
 
 ### Follow one round through the code
 
@@ -289,6 +301,7 @@ node tests/ascension.test.js
 node tests/gold.test.js
 node tests/ride-ends.test.js
 node tests/atmosphere.test.js
+node tests/share.test.js
 ```
 
 They check the guess logic, that no song's answers accidentally match each other (for example, a nickname that's also an album title), and that the daily picker gives everyone the same songs without repeats.
@@ -312,4 +325,4 @@ The song facts come from Wikipedia (the 30 hand-made songs were checked against 
 
 ## Credits
 
-Song previews provided courtesy of iTunes. Chart hits and song facts from [Wikipedia](https://en.wikipedia.org) (CC BY-SA) and [Wikidata](https://www.wikidata.org). Pixel font: [Press Start 2P](https://fonts.google.com/specimen/Press+Start+2P) by CodeMan38 (SIL Open Font License). 
+Song previews provided courtesy of iTunes. Chart hits and song facts from [Wikipedia](https://en.wikipedia.org) (CC BY-SA) and [Wikidata](https://www.wikidata.org). Pixel font: [Press Start 2P](https://fonts.google.com/specimen/Press+Start+2P) by CodeMan38 (SIL Open Font License, copy in `fonts/OFL.txt`). 

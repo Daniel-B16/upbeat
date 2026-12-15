@@ -62,9 +62,22 @@ body[data-tier="6"] { /* Spirit Realm: violet sky, aurora and moonlight */
   background-attachment: fixed;
 }
 
+/* ---------- the pixel font, served from this site (fonts/OFL.txt is its licence) ---------- */
+/* font-display: swap shows the fallback (Courier New) at once and swaps the pixel font in when it arrives */
+@font-face {
+  font-family: 'Press Start 2P';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../fonts/PressStart2P-Regular.woff2') format('woff2');
+}
+
 /* ---------- basics ---------- */
 * { box-sizing: border-box; }
 html, body { margin: 0; min-height: 100%; }
+/* The installed app runs full-screen (see manifest.webmanifest) under the iPhone's notch and
+   home bar: everything keeps clear of those (0 on screens without them, so nothing moves there). */
+:root { --safe-t: env(safe-area-inset-top, 0px); --safe-r: env(safe-area-inset-right, 0px); --safe-b: env(safe-area-inset-bottom, 0px); --safe-l: env(safe-area-inset-left, 0px); }
 body {
   font-family: 'Press Start 2P', 'Courier New', monospace;
   font-size: 12px;
@@ -95,7 +108,7 @@ a { color: var(--accent); }
 .app {
   max-width: 1680px;
   margin: 0 auto;
-  padding: 16px;
+  padding: max(16px, var(--safe-t)) max(16px, var(--safe-r)) max(16px, var(--safe-b)) max(16px, var(--safe-l));
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -167,12 +180,12 @@ body[data-tier="0"] .indicator .num { animation: flicker 3s steps(1) infinite; }
 /* The building fills this box; game.js sizes the canvas to fit it exactly. */
 .scene-box {
   position: relative;
-  height: calc(100vh - 190px);
+  height: calc(100vh - 190px - var(--safe-t) - var(--safe-b));
   min-height: 360px;
   display: grid;
   place-items: center;
 }
-.panel { max-height: calc(100vh - 150px); overflow-y: auto; min-width: 0; }
+.panel { max-height: calc(100vh - 150px - var(--safe-t) - var(--safe-b)); overflow-y: auto; min-width: 0; }
 #scene {
   display: block;
   image-rendering: pixelated;   /* keep the pixels crisp when scaled up */
@@ -474,7 +487,7 @@ body[data-tier="6"] .fly-pts.size-big { text-shadow: 3px 3px 0 #6e5bb8, -1px -1p
 
 /* ---------- small screens: stack the building on top ---------- */
 @media (max-width: 760px) {
-  .app { padding: 10px; gap: 10px; }
+  .app { padding: max(10px, var(--safe-t)) max(10px, var(--safe-r)) max(10px, var(--safe-b)) max(10px, var(--safe-l)); gap: 10px; }
   .logo { font-size: 20px; letter-spacing: 2px; }
   .indicator { min-width: 96px; padding: 6px 10px; }
   .indicator .num { font-size: 18px; }
@@ -539,7 +552,7 @@ body.in-lobby .footer { background: rgba(0, 0, 0, 0.78); padding: 8px 12px; }
   z-index: 20;
   display: grid;
   place-items: center;
-  padding: 16px;
+  padding: max(16px, var(--safe-t)) max(16px, var(--safe-r)) max(16px, var(--safe-b)) max(16px, var(--safe-l));
   background: rgba(0, 0, 0, 0.7);
 }
 .modal-box { max-width: 460px; }
@@ -629,11 +642,11 @@ body.in-lobby {
 @media (min-width: 800px) and (min-aspect-ratio: 5/4) {
   body.in-lobby { --sign-title: clamp(40px, min(4.4vw, 9.5vh), 76px); }
 }
-body.in-lobby .app { min-height: 100vh; min-height: 100dvh; padding: 12px 16px 10px; gap: 10px; }
+body.in-lobby .app { min-height: 100vh; min-height: 100dvh; padding: max(12px, var(--safe-t)) max(16px, var(--safe-r)) max(10px, var(--safe-b)) max(16px, var(--safe-l)); gap: 10px; }
 body.in-lobby .indicator { display: none; }  /* the floor display is only for rides */
 /* Short laptop screens: tighter spacing round the sign so the elevator gets the height */
 @media (min-width: 761px) and (max-height: 700px) {
-  body.in-lobby .app { padding-top: 8px; padding-bottom: 8px; gap: 6px; }
+  body.in-lobby .app { padding-top: max(8px, var(--safe-t)); padding-bottom: max(8px, var(--safe-b)); gap: 6px; }
 }
 
 /* ---- the sign: a compact hotel sign that wraps the wordmark ---- */
@@ -894,8 +907,8 @@ body.in-lobby[data-tier="6"] .error-line { background: rgba(58, 42, 116, 0.92); 
   display: flex;
   flex-direction: column;
   width: min(100%, 640px);
-  max-height: calc(100vh - 32px);
-  max-height: calc(100dvh - 32px);
+  max-height: calc(100vh - 32px - var(--safe-t) - var(--safe-b));
+  max-height: calc(100dvh - 32px - var(--safe-t) - var(--safe-b));
   padding: 0;
 }
 .how-head {
@@ -940,7 +953,7 @@ body.in-lobby[data-tier="6"] .error-line { background: rgba(58, 42, 116, 0.92); 
 
 @media (max-width: 760px) {
   /* Phones: everything in the lobby has to fit one screen, so trim the spacing */
-  body.in-lobby .app { padding: 6px 8px; gap: 8px; }
+  body.in-lobby .app { padding: max(6px, var(--safe-t)) max(8px, var(--safe-r)) max(6px, var(--safe-b)) max(8px, var(--safe-l)); gap: 8px; }
   body.in-lobby .footer { padding: 6px 10px; gap: 6px 12px; }
   body.in-lobby .credit-line { font-size: 9px; }
   .menu-row { gap: 8px; margin-top: 10px; }
@@ -1075,7 +1088,7 @@ body.kb .app {
   top: var(--vv-top, 0px);
   height: var(--vv-h, 100vh);
   min-height: 0;
-  padding: 6px;
+  padding: max(6px, var(--safe-t)) max(6px, var(--safe-r)) 6px max(6px, var(--safe-l));   /* (the keyboard covers the home bar) */
   gap: 6px;
   overflow: hidden;
 }
